@@ -10,7 +10,7 @@ import msav
 
 repo, out, names = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
 TILE = 16
-ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium"]      # ids 1..10
+ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy"]      # ids 1..13
 
 files = {p.stem: p for p in (repo / "core/assets-raw/sprites").rglob("*.png")}
 
@@ -227,8 +227,9 @@ def convert(number, name):
             solid = b != "air" and not ("boulder" in b or "bush" in b)
             # shallow water can be walked and built on; bit 6 lets a pump stand there
             water = "water" in floor[src]
-            solid = solid or "tar" == floor[src] or "slag" in floor[src] or (water and "deep" in floor[src])
-            tiles[dst] = code | (0x40 if water else 0) | (0x80 if solid else 0)
+            tar = floor[src] == "tar"
+            solid = solid or tar or "slag" in floor[src] or (water and "deep" in floor[src])
+            tiles[dst] = code | (0x40 if water else 0) | (0x60 if tar else 0) | (0x80 if solid else 0)
     # multiblocks are stored on their centre only: mark the whole core
     for i, b in enumerate(block):
         if b.startswith("core"):

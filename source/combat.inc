@@ -46,18 +46,18 @@ static bool spawnPlace(const Game *g, int sx, int sy, bool single, int type, flo
     *x = sx + 0.5f;
     *y = sy + 0.5f;
     if (unitFlies(type)) return true;
-    bool want = unitSails(type), good = want ? g->tiles[cell] & 0x40 : !(g->tiles[cell] & 0x80);
+    bool want = unitSails(type), good = want ? SAILABLE(g->tiles[cell]) : !(g->tiles[cell] & 0x80);
     if (good) return true;
     for (int q = 0; !single && q < g->spawnCount; q++) {  // another point suits it: leave this one out
         int other = g->spawn[q][1] * g->w + g->spawn[q][0];
-        if (want ? g->tiles[other] & 0x40 : !(g->tiles[other] & 0x80)) return false;
+        if (want ? SAILABLE(g->tiles[other]) : !(g->tiles[other] & 0x80)) return false;
     }
     for (int r = 1; r < 60; r++)
         for (int dy = -r; dy <= r; dy++)
             for (int dx = -r; dx <= r; dx += (dy == -r || dy == r) ? 1 : 2 * r) {
                 if (!inside(g, sx + dx, sy + dy)) continue;
                 int t = g->tiles[(sy + dy) * g->w + sx + dx];
-                if (want ? !(t & 0x40) : (t & 0x80)) continue;
+                if (want ? !SAILABLE(t) : (t & 0x80)) continue;
                 *x = sx + dx + 0.5f;
                 *y = sy + dy + 0.5f;
                 return true;
@@ -174,13 +174,13 @@ static void findWaterPaths(Game *g) {
     float best = 1e9f;
     for (int y = 0; y < g->h; y++)
         for (int x = 0; x < g->w; x++) {
-            if (!(g->tiles[y * g->w + x] & 0x40)) continue;
+            if (!SAILABLE(g->tiles[y * g->w + x])) continue;
             float d = hypotf(x - g->coreX, y - g->coreY);
             if (d < best) best = d;
         }
     for (int y = 0; y < g->h; y++)
         for (int x = 0; x < g->w; x++)
-            if ((g->tiles[y * g->w + x] & 0x40) && hypotf(x - g->coreX, y - g->coreY) <= best + 8) {
+            if (SAILABLE(g->tiles[y * g->w + x]) && hypotf(x - g->coreX, y - g->coreY) <= best + 8) {
                 g->waterDist[y * g->w + x] = 0;
                 heapPush(0, y * g->w + x);
             }
@@ -191,7 +191,7 @@ static void findWaterPaths(Game *g) {
         if (cost > g->waterDist[cell]) continue;
         for (int d = 0; d < 4; d++) {
             int x = cell % g->w + DX[d], y = cell / g->w + DY[d];
-            if (!inside(g, x, y) || !(g->tiles[y * g->w + x] & 0x40)) continue;
+            if (!inside(g, x, y) || !SAILABLE(g->tiles[y * g->w + x])) continue;
             int n = y * g->w + x;
             if (cost + 1 < g->waterDist[n]) { g->waterDist[n] = cost + 1; heapPush(cost + 1, n); }
         }
@@ -331,7 +331,7 @@ static void tickUnit(Game *g, Unit *u) {
     bool move = true;
     int cx = (int)u->x, cy = (int)u->y;
     if (u->effect == STATUS_OVERDRIVE && u->hp < unitHealth(u->type, u->effect) * g->healthScale) u->hp += 0.01f;
-    bool sails = unitSails(u->type) && inside(g, cx, cy) && (g->tiles[cy * g->w + cx] & 0x40);
+    bool sails = unitSails(u->type) && inside(g, cx, cy) && SAILABLE(g->tiles[cy * g->w + cx]);
     if (unitFlies(u->type)) {
         // Flares hunt generators first, Horizons factories
         const int *goal = u->type == UNIT_FLARE ? generators : factories;
@@ -591,7 +591,7 @@ static void tickTurret(Game *g, Defense *t, int kind) {
 
 #define MINE_RANGE 8.75f
 static bool droneCanMine(const Game *g, int cell) {
-    int item = g->tiles[cell] & 0x3f;                 // tier 1: no coal
+    int item = g->tiles[cell] & TILE_ITEM;                 // tier 1: no coal
     return item && item != ITEM_COAL && item != ITEM_TITANIUM && !(g->tiles[cell] & 0x80) && g->kind[cell] == CELL_EMPTY
         && !g->foeAt[cell];
 }

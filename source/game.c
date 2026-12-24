@@ -1,6 +1,7 @@
 // GPL-3.0. Simplified from Mindustry's Drill, Conveyor and core behaviour.
 #include "game.h"
 #include <math.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,14 +21,15 @@
 #define DRONE_TRANSFER 27.5f
 
 static const int DX[4] = {1, 0, -1, 0}, DY[4] = {0, 1, 0, -1};
-static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0, 0, 0, 3, 4};
+static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0, 0, 0, 3, 4, 0, 0, 0};
+#define SAILABLE(tile) (((tile) & 0x60) == 0x40)        // water, not tar
 
 void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles) {
     memset(g, 0, sizeof *g);
     g->w = w; g->h = h; g->coreX = coreX; g->coreY = coreY; g->tiles = tiles;
     g->inventory[ITEM_COPPER] = 100;
     g->coreHealth = CORE_HEALTH;
-    g->unlocked = ~0ull;
+    memset(&g->unlocked, 0xff, sizeof g->unlocked);
     g->building = -1;
     g->drone.mineCell = -1;
     g->drone = (Drone){.x = coreX + 2.5f, .y = coreY + 0.5f, .angle = -1.5708f, .hp = DRONE_HEALTH, .mineCell = -1};
@@ -76,7 +78,7 @@ static int drillOre(const Game *g, int x, int y, int tool, int *amount) {
     int count[ITEM_COUNT] = {0}, best = ITEM_NONE;
     for (int dy = 1 - size; dy <= 0; dy++)
         for (int dx = 0; dx < size; dx++)
-            if (inside(g, x + dx, y + dy)) count[g->tiles[(y + dy) * g->w + x + dx] & 0x3f]++;
+            if (inside(g, x + dx, y + dy)) count[g->tiles[(y + dy) * g->w + x + dx] & TILE_ITEM]++;
     // sand and scrap only win when there is nothing better, as in the game
     for (int i = 1; i < ITEM_COUNT; i++) {
         if (!count[i] || HARDNESS[i] > tier) continue;
@@ -89,7 +91,7 @@ static int drillOre(const Game *g, int x, int y, int tool, int *amount) {
 }
 
 bool gameCanBuild(const Game *g, int tool, int x, int y) {
-    if (g->state != STATE_PLAYING || !(g->unlocked >> tool & 1) || !gameAffordable(g->inventory, tool)) return false;
+    if (g->state != STATE_PLAYING || !bitHas(&g->unlocked, tool) || !gameAffordable(g->inventory, tool)) return false;
     int size = gameSize(tool), amount;
     for (int dy = 1 - size; dy <= 0; dy++)
         for (int dx = 0; dx < size; dx++)
@@ -234,6 +236,7 @@ static void erase(Game *g, int cell, bool refund) {
     sound(g, bySize(refund ? BREAK_SOUNDS : BLAST_SOUNDS, size), x, y);
     g->damage[at] = 0;
     g->liquid[at] = 0;
+    g->fluid[at] = FLUID_NONE;
     g->todo[at] = 0;
     g->removing[at] = 0;
     if (refund && unfinished) {                              // never built: everything back
@@ -348,7 +351,7 @@ static int footprint(const Game *g, int tool, int x, int y, int *cells) {
 bool gameCanReplace(const Game *g, int tool, int x, int y) {
     int cells[25], n = footprint(g, tool, x, y, cells), taken = 0, amount;
     bool drill = isDrillTool(tool);
-    if (!n || g->state != STATE_PLAYING || !(g->unlocked >> tool & 1)) return false;
+    if (!n || g->state != STATE_PLAYING || !bitHas(&g->unlocked, tool)) return false;
     for (int i = 0; i < n; i++) {
         if (tool == TOOL_PUMP ? !(g->tiles[cells[i]] & 0x40) : (g->tiles[cells[i]] & 0x80)) return false;
         if (g->foeAt[cells[i]]) return false;
@@ -377,11 +380,11 @@ bool gameReplace(Game *g, int tool, int x, int y, int dir) {
 
 bool researchOpen(const Progress *p, int tool) {
     int parent = RESEARCH[tool].parent, sector = RESEARCH[tool].sector;
-    return (parent < 0 || (p->researched >> parent & 1)) && (sector < 0 || (p->captured >> sector & 1));
+    return (parent < 0 || bitHas(&p->researched, parent)) && (sector < 0 || (p->captured >> sector & 1));
 }
 
 bool researchSpend(Progress *p, int tool, int *inventory) {
-    if ((p->researched >> tool & 1) || !researchOpen(p, tool)) return false;
+    if (bitHas(&p->researched, tool) || !researchOpen(p, tool)) return false;
     bool paid = false, done = true;
     for (int i = 1; i < ITEM_COUNT; i++) {
         int need = RESEARCH[tool].cost[i] - p->paid[tool][i];
@@ -389,13 +392,14 @@ bool researchSpend(Progress *p, int tool, int *inventory) {
         if (give > 0) { inventory[i] -= give; p->paid[tool][i] += give; paid = true; }
         if (p->paid[tool][i] < RESEARCH[tool].cost[i]) done = false;
     }
-    if (done) p->researched |= 1ull << tool;
+    if (done) bitSet(&p->researched, tool);
     return paid;
 }
 
 bool sectorUnlocked(const Progress *p, int sector) {
     const Sector *s = &SECTORS[sector];
-    return (p->captured & s->after) == s->after && (p->researched & s->blocks) == s->blocks;
+    for (int i = 0; i < TOOL_WORDS; i++) if (s->blocks.word[i] & ~p->researched.word[i]) return false;
+    return (p->captured & s->after) == s->after;
 }
 
 int progressTurn(Progress *p, uint32_t eligible, const uint32_t *near, uint32_t roll) {

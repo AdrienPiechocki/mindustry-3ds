@@ -16,10 +16,11 @@ static void sectorStatus(int i, char *status, size_t size) {
     if (progress.contested >> i & 1) { snprintf(status, size, "%s", L("Under attack!", "Attaqué !")); return; }
     if (!unlocked(i)) {                                  // name the first thing still missing
         uint32_t after = SECTORS[i].after & ~progress.captured;
-        uint64_t blocks = SECTORS[i].blocks & ~progress.researched;
+        Bits blocks = SECTORS[i].blocks;
+        for (int k = 0; k < TOOL_WORDS; k++) blocks.word[k] &= ~progress.researched.word[k];
         int n = 0;
         while (after && !(after >> n & 1)) n++;
-        while (!after && blocks && !(blocks >> n & 1)) n++;
+        while (!after && n < TOOL_COUNT - 1 && !bitHas(&blocks, n)) n++;
         snprintf(status, size, "%s · %s : %s", kind, after ? L("capture", "capturer") : L("research", "rechercher"),
                  after ? PLANET_TEXT[settings.french][n].name : BLOCK_NAMES[settings.french][n]);
     } else snprintf(status, size, "%s · %s", kind, hasSave(i) ? L("game in progress", "partie en cours")

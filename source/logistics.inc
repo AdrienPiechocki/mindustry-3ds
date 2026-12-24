@@ -1,7 +1,6 @@
 // Sorters, gates, bridges, stores and unloaders. Included by game.c. GPL-3.0.
-// None of them needed a new field in Defense, so saved games keep their layout:
-// sorters and unloaders keep their item in ammo; a bridge keeps the tile it reaches (plus one) in ammo,
-// the items on their way in queue[0] and those that arrived in queue[1]; stores count items in queue.
+// Sorters and unloaders keep their item in ammo; a bridge keeps the tile it reaches (plus one) in ammo,
+// the items on their way in queue[0] and those that arrived in queue[1]; stores count items in held.
 
 static bool offer(Game *g, int x, int y, int dir, int item);
 
@@ -11,15 +10,10 @@ static bool isSorter(int kind) { return kind == CELL_SORTER || kind == CELL_INVS
 
 int gameStored(const Game *g, const Defense *d, int item) {
     (void)g;
-    uint16_t held;
-    memcpy(&held, (const uint8_t *)d->queue + 2 * (item - 1), sizeof held);
-    return held;
+    return d->held[item];
 }
 
-static void store(Defense *d, int item, int count) {
-    uint16_t held = count;
-    memcpy((uint8_t *)d->queue + 2 * (item - 1), &held, sizeof held);
-}
+static void store(Defense *d, int item, int count) { d->held[item] = count; }
 
 bool gameConfigurable(const Game *g, int x, int y) {
     if (!inside(g, x, y)) return false;

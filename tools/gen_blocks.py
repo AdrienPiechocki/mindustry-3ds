@@ -19,7 +19,7 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "laser-drill", "titanium-wall", "titanium-wall-large", "thorium-wall", "thorium-wall-large", "arc", "lancer", "ripple", "fuse", "air-factory", "additive-reconstructor", "multiplicative-reconstructor",
          "titanium-conveyor", "bridge-conveyor", "sorter", "inverted-sorter", "overflow-gate", "underflow-gate", "distributor",
          "container", "vault", "unloader", "bridge-conduit", "battery", "battery-large", "power-node-large", "solar-panel"]
-ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium"]     # ids 1..10
+ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy"]     # ids 1..13
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
 def amounts(stacks):
     got = {s["item"]: s["amount"] for s in stacks}

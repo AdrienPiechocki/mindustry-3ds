@@ -195,7 +195,7 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
             sprite(sheet, SPR_PIPE_BOTTOM[shape], cx, cy, turn, 0.55f, NULL);
             float full = game.liquid[cell] / CONDUIT_LIQUID;
             if (full > 0.01f)
-                C2D_DrawRectSolid(cx - 4, cy - 4, 0.56f, 8, 8, C2D_Color32(89, 122, 232, (u8)(90 + 165 * (full > 1 ? 1 : full))));
+                C2D_DrawRectSolid(cx - 4, cy - 4, 0.56f, 8, 8, game.fluid[cell] == FLUID_OIL ? C2D_Color32(49, 49, 49, 255) : C2D_Color32(89, 122, 232, (u8)(90 + 165 * (full > 1 ? 1 : full))));
             sprite(sheet, SPR_PIPE[shape], cx, cy, turn, 0.6f, NULL);
         } else {
             blockIcon(sheet, kind - 1, cx, cy);
@@ -336,7 +336,7 @@ static void drawObjective(bool building) {
     if (!lesson || game.state != STATE_PLAYING) return;
     int have, need, tool = gameTutorialTool(&game);
     gameTutorialProgress(&game, &have, &need);
-    bool research = tool >= 0 && !(game.unlocked >> tool & 1);
+    bool research = tool >= 0 && !bitHas(&game.unlocked, tool);
     float x = building ? 70 : 4, y = building ? 160 : 4, h = research ? 74 : 60;
     C2D_DrawRectSolid(x, y, 0.85f, 260, h, C2D_Color32(0, 0, 0, 240));
     C2D_DrawRectSolid(x, y, 0.86f, 2, h, C2D_Color32(255, 211, 127, 255));
@@ -543,6 +543,11 @@ static void drawCost(C2D_SpriteSheet sheet, float x, float y, const int *cost, c
 
 #include "info.inc"
 
+static bool bitsNone(const Bits *b) {
+    for (int i = 0; i < TOOL_WORDS; i++) if (b->word[i]) return false;
+    return true;
+}
+
 static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     char line[64];
 
@@ -567,7 +572,7 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     int shown = 0;
     for (int i = 1; i < ITEM_COUNT; i++) {
         if (i != ITEM_COPPER && !game.inventory[i]) continue;
-        float x = 9 + (shown % 4) * 35, y = 53 + (shown / 4) * 10;
+        float x = 9 + (shown % 4) * 35, y = 51 + (shown / 4) * 8;
         sprite(sheet, SPR_ITEM[i - 1], x, y, 0, 0.6f, NULL);
         snprintf(line, sizeof line, "%d", game.inventory[i]);
         text(x + 5, y - 6, 0.36f, WHITE, line);
@@ -582,7 +587,7 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     blockThumb(sheet, tool, PANEL_X + 22, 24, 34);
     text(PANEL_X + 156, 6, 0.45f, ACCENT, "?");            // the block's card
     text(PANEL_X + 44, 8, 0.45f, WHITE, BLOCK_NAMES[settings.french][tool]);
-    if (game.unlocked >> tool & 1) drawCost(sheet, PANEL_X + 44, 20, BLOCKS[tool].cost, game.inventory, 2);
+    if (bitHas(&game.unlocked, tool)) drawCost(sheet, PANEL_X + 44, 20, BLOCKS[tool].cost, game.inventory, 2);
     else text(PANEL_X + 44, 24, 0.43f, GRAY, L("to research", "à rechercher"));
     static const float TURN[4] = {0, (float)M_PI / 2, (float)M_PI, -(float)M_PI / 2};
     frameRect(PANEL_X + 6, 46, 158, 36, BORDER);
@@ -596,11 +601,11 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     int category = categoryOf(tool);
     for (int i = 0; i < 12 && MENU[category][i]; i++) {
         float x = PANEL_X + 2 + (i % 4) * CELL, y = GRID_Y + 2 + (i / 4) * CELL;
-        if (!(game.unlocked >> (MENU[category][i] - 1) & 1)) continue;
+        if (!(bitHas(&game.unlocked, MENU[category][i] - 1))) continue;
         blockThumb(sheet, MENU[category][i] - 1, x + CELL / 2, y + CELL / 2, CELL - 4);
         if (MENU[category][i] == B(tool)) frameRect(x, y, CELL, CELL, ACCENT);
     }
-    if (!game.unlocked) text(PANEL_X + 8, GRID_Y + 40, 0.42f, ACCENT, L("No block yet:\nopen the tech\ntree below.", "Aucun bloc :\nouvre l'arbre\nci-dessous."));
+    if (bitsNone(&game.unlocked)) text(PANEL_X + 8, GRID_Y + 40, 0.42f, ACCENT, L("No block yet:\nopen the tech\ntree below.", "Aucun bloc :\nouvre l'arbre\nci-dessous."));
     for (int i = 0; i < 10; i++) {
         float x = CAT_X + (i % 2) * CELL, y = GRID_Y + (i / 2) * CELL + 4;
         C2D_ImageTint tint;
@@ -622,7 +627,7 @@ static int menuBlockAt(int px, int py, int tool) {
     if (px < PANEL_X + 2 || px >= CAT_X || py < GRID_Y + 2 || py >= GRID_Y + 2 + 3 * CELL) return -1;
     int i = (py - GRID_Y - 2) / CELL * 4 + (px - PANEL_X - 2) / CELL, c = categoryOf(tool);
     int block = MENU[c][i] - 1;
-    return block >= 0 && (game.unlocked >> block & 1) ? block : -1;
+    return block >= 0 && (bitHas(&game.unlocked, block)) ? block : -1;
 }
 
 static bool touchMenu(int px, int py, int *tool, int *dir, bool *paused) {
@@ -679,7 +684,7 @@ static void drawToolbar(C2D_SpriteSheet sheet, int tool, bool erasing, int dir, 
     text(4, BAR_Y + 11, 0.4f, ACCENT, L("Blocks", "Blocs"));
     if (palette) frameRect(2, BAR_Y + 1, SLOT - 4, 34, ACCENT);
     for (int i = 0; i < RECENT; i++) {
-        if (!(game.unlocked >> recent[i] & 1)) continue;
+        if (!(bitHas(&game.unlocked, recent[i]))) continue;
         blockThumb(sheet, recent[i], (i + 1) * SLOT + SLOT / 2, BAR_Y + 18, 28);
         if (!erasing && recent[i] == tool) frameRect((i + 1) * SLOT + 3, BAR_Y + 1, SLOT - 6, 34, ACCENT);
     }
@@ -695,7 +700,7 @@ static void drawToolbar(C2D_SpriteSheet sheet, int tool, bool erasing, int dir, 
     pane(PAL_X - 6, PAL_Y - 6, PALETTE_COLS * CELL + 2 * CELL + 12, PALETTE_ROWS * CELL + 12);
     for (int i = 0; MENU[tab][i]; i++) {
         float x = PAL_X + (i % PALETTE_COLS) * CELL, y = PAL_Y + (i / PALETTE_COLS) * CELL;
-        if (!(game.unlocked >> (MENU[tab][i] - 1) & 1)) continue;
+        if (!(bitHas(&game.unlocked, MENU[tab][i] - 1))) continue;
         blockThumb(sheet, MENU[tab][i] - 1, x + CELL / 2, y + CELL / 2, CELL - 4);
         if (MENU[tab][i] == B(tool)) frameRect(x, y, CELL, CELL, ACCENT);
     }
@@ -718,7 +723,7 @@ static void touchPalette(int px, int py, int *tool, int *tab, bool *erasing, boo
             if (MENU[category][0]) *tab = category;
         } else {
             int block = MENU[*tab][row * PALETTE_COLS + (px - PAL_X) / CELL] - 1;
-            if (block >= 0 && (game.unlocked >> block & 1)) { *tool = block; *erasing = false; *palette = false; remember(block); }
+            if (block >= 0 && (bitHas(&game.unlocked, block))) { *tool = block; *erasing = false; *palette = false; remember(block); }
         }
     } else *palette = false;
 }
@@ -1049,7 +1054,7 @@ static void drawTree(C2D_SpriteSheet sheet, int selected, const int *inventory) 
     for (int i = 0; i < TOOL_COUNT; i++) {
         float x = NODE[i][0], y = NODE[i][1] - treeScroll;
         if (y < -NODE_SIZE || y > TREE_HEIGHT) continue;
-        bool done = progress.researched >> i & 1;
+        bool done = bitHas(&progress.researched, i);
         pane(x, y, NODE_SIZE, NODE_SIZE);
         blockThumb(sheet, i, x + NODE_SIZE / 2, y + NODE_SIZE / 2, NODE_SIZE - 4);
         if (!done) C2D_DrawRectSolid(x + 2, y + 2, 0.7f, NODE_SIZE - 4, NODE_SIZE - 4,
@@ -1059,7 +1064,7 @@ static void drawTree(C2D_SpriteSheet sheet, int selected, const int *inventory) 
     }
     C2D_DrawRectSolid(0, TREE_HEIGHT, 0.8f, 320, 240 - TREE_HEIGHT, C2D_Color32(0, 0, 0, 255));
     text(272, 6, 0.36f, GRAY, "Stick");
-    bool can = !(progress.researched >> selected & 1) && researchOpen(&progress, selected);
+    bool can = !(bitHas(&progress.researched, selected)) && researchOpen(&progress, selected);
     pane(8, 206, 96, 30);
     text(30, 213, 0.45f, WHITE, L("Back", "Retour"));
     pane(112, 206, 56, 30);                                     // the block's card
@@ -1074,13 +1079,13 @@ static void drawTreeInfo(C2D_SpriteSheet sheet, int selected, const int *invento
     text(20, 16, 0.6f, ACCENT, L("Tech Tree", "Arbre technologique"));
     blockThumb(sheet, selected, 36, 70, 40);
     text(64, 62, 0.55f, WHITE, BLOCK_NAMES[settings.french][selected]);
-    bool done = progress.researched >> selected & 1;
+    bool done = bitHas(&progress.researched, selected);
     if (done) text(20, 100, 0.45f, C2D_Color32(130, 220, 130, 255), L("Researched", "Recherché"));
     else {
         text(20, 96, 0.4f, WHITE, L("Paid:", "Payé :"));
         drawCost(sheet, 70, 96, RESEARCH[selected].cost, progress.paid[selected], 4);
         int parent = RESEARCH[selected].parent, sector = RESEARCH[selected].sector;
-        if (parent >= 0 && !(progress.researched >> parent & 1)) {
+        if (parent >= 0 && !(bitHas(&progress.researched, parent))) {
             snprintf(line, sizeof line, L("First: %s", "D'abord : %s"), BLOCK_NAMES[settings.french][parent]);
             text(20, 118, 0.45f, C2D_Color32(230, 80, 80, 255), line);
         } else if (sector >= 0 && !(progress.captured >> sector & 1)) {
@@ -1092,7 +1097,7 @@ static void drawTreeInfo(C2D_SpriteSheet sheet, int selected, const int *invento
     int shown = 0;
     for (int i = 1; i < ITEM_COUNT; i++) {
         if (i != ITEM_COPPER && !inventory[i]) continue;
-        float x = 24 + (shown % 4) * 70, y = 168 + (shown / 4) * 16;
+        float x = 24 + (shown % 4) * 70, y = 162 + (shown / 4) * 13;
         sprite(sheet, SPR_ITEM[i - 1], x, y, 0, 0.7f, NULL);
         snprintf(line, sizeof line, "%d", inventory[i]);
         text(x + 8, y - 7, 0.4f, WHITE, line);
@@ -1353,7 +1358,7 @@ int main(void) {
         if (ok) {
             bool look = false, toggle = down & KEY_R;
             float lookX = 0, lookY = 0;
-            if (buildMode && (down & KEY_L)) { for (int k = 0; k < TOOL_COUNT; k++) { tool = (tool + 1) % TOOL_COUNT; if (game.unlocked >> tool & 1) break; }
+            if (buildMode && (down & KEY_L)) { for (int k = 0; k < TOOL_COUNT; k++) { tool = (tool + 1) % TOOL_COUNT; if (bitHas(&game.unlocked, tool)) break; }
                 erasing = false; remember(tool); }
             if (buildMode && (down & KEY_Y)) dir = (dir + 1) % 4;
             if (card && (down & KEY_B)) card = false;
@@ -1388,7 +1393,7 @@ int main(void) {
                     else {
                         palette = false;
                         if (slot <= RECENT) {
-                            if (game.unlocked >> recent[slot - 1] & 1) { tool = recent[slot - 1]; erasing = false; }
+                            if (bitHas(&game.unlocked, recent[slot - 1])) { tool = recent[slot - 1]; erasing = false; }
                         }
                         else if (slot == 6) erasing = !erasing;
                         else toggle = true;

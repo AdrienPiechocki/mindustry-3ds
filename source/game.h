@@ -5,7 +5,17 @@
 #include <stdint.h>
 #include <stdio.h>
 
-enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM_GRAPHITE, ITEM_METAGLASS, ITEM_SILICON, ITEM_TITANIUM, ITEM_THORIUM, ITEM_COUNT };
+enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM_GRAPHITE, ITEM_METAGLASS, ITEM_SILICON, ITEM_TITANIUM, ITEM_THORIUM,
+       ITEM_PLASTANIUM, ITEM_PHASE, ITEM_SURGE, ITEM_COUNT };
+enum { FLUID_NONE, FLUID_WATER, FLUID_OIL };
+// Low bits of a map tile: the ore. 0x20: the liquid is oil, 0x40: liquid, 0x80: nothing can be built.
+#define TILE_ITEM 0x1f
+#define TILE_OIL 0x20
+// One bit per block: more than fit in one number.
+#define TOOL_WORDS 5
+typedef struct { uint32_t word[TOOL_WORDS]; } Bits;
+static inline bool bitHas(const Bits *b, int tool) { return b->word[tool / 32] >> (tool % 32) & 1; }
+static inline void bitSet(Bits *b, int tool) { b->word[tool / 32] |= 1u << (tool % 32); }
 enum { UNIT_DAGGER, UNIT_MACE, UNIT_FLARE, UNIT_CRAWLER,
        UNIT_ZENITH, UNIT_NOVA, UNIT_ATRAX, UNIT_SPIROCT,
        UNIT_FORTRESS, UNIT_HORIZON, UNIT_PULSAR };     // the others follow, see gen_blocks.py
@@ -64,6 +74,7 @@ typedef struct {
     int item, from, next;                              // router: held item, round robin
     float progress;
     uint8_t queue[4][JUNCTION_CAPACITY], queued[4], wait[4][JUNCTION_CAPACITY];   // junction
+    uint16_t held[ITEM_COUNT];                         // stores and factories with several inputs
 } Defense;
 // The wave effects of the game, numbered as in gen_sectors.py.
 enum { STATUS_NONE, STATUS_BOSS, STATUS_FAST, STATUS_SLOW, STATUS_OVERDRIVE, STATUS_OVERCLOCK };
@@ -99,7 +110,7 @@ typedef struct {
 // Campaign progress, shared by every sector.
 typedef struct {
     uint32_t captured;                 // one bit per sector
-    uint64_t researched;               // one bit per block
+    Bits researched;                   // one bit per block
     int reserve[ITEM_COUNT];           // brought back from captured sectors
     int paid[TOOL_COUNT][ITEM_COUNT];  // partial research, as in the game
     uint32_t contested;                // captured sectors under attack, one bit each
@@ -113,7 +124,7 @@ typedef struct { uint8_t id; float x, y; } Heard;
 
 typedef struct {
     int w, h, coreX, coreY;
-    uint64_t unlocked;                 // blocks that may be built, one bit per tool
+    Bits unlocked;                     // blocks that may be built, one bit per tool
     const uint8_t *tiles;              // bit 7 solid, low bits item
     uint8_t kind[MAX_SIDE * MAX_SIDE];
     uint16_t index[MAX_SIDE * MAX_SIDE];
@@ -131,7 +142,8 @@ typedef struct {
     float inputX, inputY;              // stick, -1..1
     bool mineOff;                      // the drone does not mine (build mode)
     float damage[MAX_SIDE * MAX_SIDE]; // taken by the building anchored on this tile
-    float liquid[MAX_SIDE * MAX_SIDE]; // water held by the building anchored on this tile
+    float liquid[MAX_SIDE * MAX_SIDE]; // liquid held by the building anchored on this tile
+    uint8_t fluid[MAX_SIDE * MAX_SIDE];    // FLUID_: which liquid
     uint32_t dist[MAX_SIDE * MAX_SIDE];// walking cost to the core
     int spawn[MAX_SPAWNS][2], spawnCount, sector;
     int wave, waveTimer, state, pathAge;

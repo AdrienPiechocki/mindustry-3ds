@@ -16,6 +16,12 @@ static float liquidRoom(int kind) {
 
 // Move water from the block anchored on `from` into the tile (x, y), going in direction dir.
 // level: only let it run towards a block that is emptier, so that routers do not trade it back and forth.
+// Whether a block takes this liquid: pipes take any, the rest what they burn or cool with.
+static bool takes(int kind, int fluid) {
+    if (kind == CELL_CONDUIT || kind == CELL_LROUTER || kind == CELL_BCONDUIT) return true;
+    return fluid == FLUID_WATER;
+}
+
 static void pour(Game *g, int from, int x, int y, int dir, bool level) {
     for (int hops = 0; hops < 8; hops++) {
         if (!inside(g, x, y) || g->kind[y * g->w + x] != CELL_LJUNCTION || !gameReady(g, y * g->w + x)) break;
@@ -27,7 +33,9 @@ static void pour(Game *g, int from, int x, int y, int dir, bool level) {
     if (kind == CELL_CONDUIT && g->defenses[g->index[cell]].from == (dir + 2) % 4) return;   // head on
     int to = anchor(g, cell);
     float room = liquidRoom(kind);
-    if (to == from || room <= 0) return;
+    int fluid = g->fluid[from];
+    if (to == from || room <= 0 || !takes(g->kind[to], fluid)) return;
+    if (g->liquid[to] > 0.001f && g->fluid[to] != fluid) return;   // one liquid at a time
     float amount = g->liquid[from], space = room - g->liquid[to];
     if (level) {
         float above = g->liquid[from] / liquidRoom(g->kind[from]) - g->liquid[to] / room;
@@ -39,6 +47,7 @@ static void pour(Game *g, int from, int x, int y, int dir, bool level) {
     if (amount <= 0) return;
     g->liquid[from] -= amount;
     g->liquid[to] += amount;
+    g->fluid[to] = fluid;
 }
 
 static void tickLiquids(Game *g) {
@@ -48,6 +57,7 @@ static void tickLiquids(Game *g) {
         if (kind != CELL_PUMP && kind != CELL_CONDUIT && kind != CELL_LROUTER && kind != CELL_BCONDUIT) continue;
         if (g->todo[cell]) continue;
         if (kind == CELL_PUMP) {
+            g->fluid[cell] = g->tiles[cell] & TILE_OIL ? FLUID_OIL : FLUID_WATER;
             g->liquid[cell] += PUMP_RATE;
             if (g->liquid[cell] > PUMP_LIQUID) g->liquid[cell] = PUMP_LIQUID;
         }

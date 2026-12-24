@@ -1,5 +1,6 @@
 #include <math.h>
 #include <assert.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,6 +9,14 @@
 
 static Game g;
 static uint8_t tiles[32 * 32];
+static Bits bits(int n, ...) {
+    Bits b = {{0}};
+    va_list list;
+    va_start(list, n);
+    while (n--) bitSet(&b, va_arg(list, int));
+    va_end(list);
+    return b;
+}
 static void run(int ticks) { while (ticks--) gameTick(&g); }
 
 static bool heard(int id) {
@@ -275,7 +284,7 @@ int main(void) {
     Progress p = {0};
     int bag[ITEM_COUNT] = {0, 30};
     assert(!researchOpen(&p, TOOL_ROUTER) && !researchSpend(&p, TOOL_JUNCTION, bag));
-    assert(researchSpend(&p, TOOL_CONVEYOR, bag) && bag[ITEM_COPPER] == 25 && (p.researched & 1));
+    assert(researchSpend(&p, TOOL_CONVEYOR, bag) && bag[ITEM_COPPER] == 25 && bitHas(&p.researched, 0));
     assert(researchSpend(&p, TOOL_JUNCTION, bag) && bag[ITEM_COPPER] == 0 && p.paid[TOOL_JUNCTION][ITEM_COPPER] == 25);
     bag[ITEM_COPPER] = 200;
     assert(researchSpend(&p, TOOL_JUNCTION, bag) && bag[ITEM_COPPER] == 125);
@@ -283,7 +292,7 @@ int main(void) {
     p.captured = 1;
     assert(sectorUnlocked(&p, 1));
     gameInit(&g, 64, 64, 50, 50, ground);
-    g.unlocked = 1ull << TOOL_CONVEYOR;
+    g.unlocked = bits(1, TOOL_CONVEYOR);
     assert(!gameBuild(&g, TOOL_DUO, 5, 5, 0) && gameBuild(&g, TOOL_CONVEYOR, 5, 5, 0));
     assert(!gameReplace(&g, TOOL_WALL, 5, 5, 0) && g.kind[5 * 64 + 5] == CELL_CONVEYOR);
     // mining follows the drone while it moves, stops in build mode and out of range
@@ -352,7 +361,7 @@ int main(void) {
     Progress r = {0};
     int stock[ITEM_COUNT] = {0, 5000, 5000, 0, 0, 0, 5000, 5000, 5000, 5000, 5000};
     assert(researchSpend(&r, TOOL_DUO, stock) && researchSpend(&r, TOOL_SCATTER, stock));
-    assert((r.researched >> TOOL_SCATTER & 1) && stock[ITEM_LEAD] == 4930);
+    assert(bitHas(&r.researched, TOOL_SCATTER) && stock[ITEM_LEAD] == 4930);
     assert(researchSpend(&r, TOOL_DRILL, stock) && researchSpend(&r, TOOL_PRESS, stock));
     assert(!researchOpen(&r, TOOL_PDRILL));
     r.captured = 2;
@@ -369,7 +378,7 @@ int main(void) {
     pf = tmpfile();
     fwrite(&old, sizeof old, 1, pf);
     rewind(pf);
-    assert(progressRead(&back, pf) && back.captured == 1 && back.researched == 5);
+    assert(progressRead(&back, pf) && back.captured == 1 && back.researched.word[0] == 5);
     assert(back.reserve[ITEM_COPPER] == 70 && back.reserve[ITEM_LEAD] == 8 && back.paid[2][ITEM_COPPER] == 50);
     fclose(pf);
     // a generator fed with coal powers a mender through a node; without power nothing heals
@@ -392,10 +401,11 @@ int main(void) {
     Progress u = {0};
     assert(sectorUnlocked(&u, 0) && !sectorUnlocked(&u, 1) && !sectorUnlocked(&u, 2) && !sectorUnlocked(&u, 3));
     u.captured = 3;
-    u.researched = 1ull << TOOL_MENDER | 1ull << TOOL_GENERATOR;
+    u.researched = bits(2, TOOL_MENDER, TOOL_GENERATOR);
     assert(sectorUnlocked(&u, 2) && !sectorUnlocked(&u, 3));
     u.captured = 7;
-    u.researched |= 1ull << TOOL_NODE | 1ull << TOOL_SCATTER | 1ull << TOOL_PRESS | 1ull << TOOL_STEAM | 1ull << TOOL_FACTORY;
+    bitSet(&u.researched, TOOL_NODE); bitSet(&u.researched, TOOL_SCATTER); bitSet(&u.researched, TOOL_PRESS);
+    bitSet(&u.researched, TOOL_STEAM); bitSet(&u.researched, TOOL_FACTORY);
     assert(sectorUnlocked(&u, 3));
 
     // the previous progress file (11 blocks) is still read
@@ -405,7 +415,7 @@ int main(void) {
     FILE *old2 = tmpfile();
     fwrite(v2, sizeof v2, 1, old2);
     rewind(old2);
-    assert(progressRead(&back, old2) && back.captured == 3 && back.researched == 5);
+    assert(progressRead(&back, old2) && back.captured == 3 && back.researched.word[0] == 5);
     assert(back.reserve[ITEM_COPPER] == 90 && back.paid[TOOL_DUO][ITEM_COPPER] == 50);
     fclose(old2);
 
@@ -670,12 +680,12 @@ int main(void) {
     }
     assert(g.allyCount == 1 && g.allies[0].type == UNIT_MACE);
     Progress wide = {0}, again5;
-    wide.researched = 1ull << TOOL_MULTI | 1ull << TOOL_DUO;
+    wide.researched = bits(2, TOOL_MULTI, TOOL_DUO);
     wide.paid[TOOL_MULTI][ITEM_THORIUM] = 77;
     FILE *wf2 = tmpfile();
     assert(progressWrite(&wide, wf2));
     rewind(wf2);
-    assert(progressRead(&again5, wf2) && again5.researched == wide.researched && again5.paid[TOOL_MULTI][ITEM_THORIUM] == 77);
+    assert(progressRead(&again5, wf2) && !memcmp(&again5.researched, &wide.researched, sizeof wide.researched) && again5.paid[TOOL_MULTI][ITEM_THORIUM] == 77);
     fclose(wf2);
     // the campaign cannot get stuck: playing every sector as it opens reaches all sectors and all research
     {
@@ -697,26 +707,27 @@ int main(void) {
             }
             bool have[ITEM_COUNT];
             for (int i = 0; i < ITEM_COUNT; i++) have[i] = ore[i];
-            have[ITEM_TITANIUM] = ore[ITEM_TITANIUM] && (all.researched >> TOOL_PDRILL & 1);
-            have[ITEM_THORIUM] = ore[ITEM_THORIUM] && (all.researched >> TOOL_LDRILL & 1);
-            have[ITEM_GRAPHITE] = have[ITEM_COAL] && (all.researched >> TOOL_PRESS & 1);
-            have[ITEM_METAGLASS] = have[ITEM_SAND] && have[ITEM_LEAD] && (all.researched >> TOOL_KILN & 1);
-            have[ITEM_SILICON] = have[ITEM_SAND] && have[ITEM_COAL] && (all.researched >> TOOL_SMELTER & 1);
+            have[ITEM_TITANIUM] = ore[ITEM_TITANIUM] && bitHas(&all.researched, TOOL_PDRILL);
+            have[ITEM_THORIUM] = ore[ITEM_THORIUM] && bitHas(&all.researched, TOOL_LDRILL);
+            have[ITEM_GRAPHITE] = have[ITEM_COAL] && bitHas(&all.researched, TOOL_PRESS);
+            have[ITEM_METAGLASS] = have[ITEM_SAND] && have[ITEM_LEAD] && bitHas(&all.researched, TOOL_KILN);
+            have[ITEM_SILICON] = have[ITEM_SAND] && have[ITEM_COAL] && bitHas(&all.researched, TOOL_SMELTER);
             for (int tool = 0; tool < TOOL_COUNT; tool++) {
-                if ((all.researched >> tool & 1) || !researchOpen(&all, tool)) continue;
+                if (bitHas(&all.researched, tool) || !researchOpen(&all, tool)) continue;
                 bool can = true;
                 for (int i = 1; i < ITEM_COUNT; i++) can = can && (!RESEARCH[tool].cost[i] || have[i]);
-                if (can) { all.researched |= 1ull << tool; moved = true; }
+                if (can) { bitSet(&all.researched, tool); moved = true; }
             }
         }
         for (int s = 0; s < SECTOR_COUNT; s++)
             if (!(all.captured >> s & 1))
                 printf("unreachable sector %s (after %x, blocks missing %llx)\n", SECTORS[s].name, SECTORS[s].after & ~all.captured,
-                       (unsigned long long)(SECTORS[s].blocks & ~all.researched));
+                       (unsigned long long)(SECTORS[s].blocks.word[0] & ~all.researched.word[0]));
         for (int tool = 0; tool < TOOL_COUNT; tool++)
-            if (!(all.researched >> tool & 1))
+            if (!bitHas(&all.researched, tool))
                 printf("unreachable research %s (parent %d, sector %d)\n", BLOCKS[tool].name, RESEARCH[tool].parent, RESEARCH[tool].sector);
-        assert(all.captured == (1u << SECTOR_COUNT) - 1 && all.researched == (1ull << TOOL_COUNT) - 1);
+        assert(all.captured == (1u << SECTOR_COUNT) - 1);
+        for (int t = 0; t < TOOL_COUNT; t++) assert(bitHas(&all.researched, t));
     }
     // your units gather where you say, then go back to attacking
     gameInit(&g, 64, 64, 60, 60, ground);
@@ -901,8 +912,7 @@ static void source(int x, int y, int item) {
     gameConfigure(&g, x, y, item);
 }
 static void fill(int x, int y, int item, int count) {
-    uint16_t held = count;
-    memcpy((uint8_t *)at(x, y)->queue + 2 * (item - 1), &held, 2);
+    at(x, y)->held[item] = count;
 }
 static int held(int x, int y, int item) { return gameStored(&g, at(x, y), item); }
 
