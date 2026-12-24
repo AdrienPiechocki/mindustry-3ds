@@ -1,5 +1,6 @@
 // Saved games. Included by game.c. GPL-3.0.
-#define SAVE_MAGIC 0x3653444du     // "MDS6"
+#define SAVE_MAGIC 0x3753444du     // "MDS7"
+#define SAVE_V6 0x3653444du        // no enemy base
 #define SAVE_V5 0x3553444du        // 9 items, 16-bit queue
 #define SAVE_V4 0x3453444du        // 7 items and no water
 #define PROGRESS_MAGIC 0x3450444du // "MDP4"
@@ -32,14 +33,17 @@ bool gameSave(const Game *g, FILE *f) {
     for (int i = 0; i < g->pendingCount; i++) { PUT(g->pending[i]); PUT(g->todo[g->pending[i]]); PUT(g->removing[g->pending[i]]); }
     for (int i = 0; i < g->defenseCount; i++) PUT(g->liquid[g->defenses[i].y * g->w + g->defenses[i].x]);
     for (int i = 0; i < g->drillCount; i++) PUT(g->liquid[g->drills[i].y * g->w + g->drills[i].x]);
+    PUT(g->foeCount); PUT(g->allyCount);
+    for (int i = 0; i < g->foeCount; i++) PUT(g->foes[i]);
+    for (int i = 0; i < g->allyCount; i++) PUT(g->allies[i]);
     return true;
 }
 
 bool gameLoad(Game *g, FILE *f) {
     uint32_t head[6], want[6] = {SAVE_MAGIC, sizeof(Conveyor), sizeof(Drill), sizeof(Defense), sizeof(Unit), sizeof(Drone)};
     GET(head);
-    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5;
-    if (v4 || v5) want[0] = head[0];
+    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6;
+    if (v4 || v5 || v6) want[0] = head[0];
     if (memcmp(head, want, sizeof head)) return false;
     size_t items = (v4 ? 7 : v5 ? 9 : ITEM_COUNT) * sizeof(int);
     int w, h, sector;
@@ -97,13 +101,28 @@ bool gameLoad(Game *g, FILE *f) {
         for (int i = 0; i < g->defenseCount; i++) GET(g->liquid[g->defenses[i].y * g->w + g->defenses[i].x]);
         for (int i = 0; i < g->drillCount; i++) GET(g->liquid[g->drills[i].y * g->w + g->drills[i].x]);
     }
+    if (!v4 && !v5 && !v6) {                             // the enemy base replaces the map's
+        int foes, allies;
+        GET(foes); GET(allies);
+        if ((unsigned)foes > MAX_FOES || (unsigned)allies > MAX_ALLIES) return false;
+        memset(g->foeAt, 0, sizeof g->foeAt);
+        g->foeCount = foes;
+        for (int i = 0; i < foes; i++) {
+            Foe *o = &g->foes[i];
+            GET(*o);
+            if (o->size < 1 || !inside(g, o->x, o->y - o->size + 1) || !inside(g, o->x + o->size - 1, o->y)) return false;
+            foeMark(g, i, i + 1);
+        }
+        g->allyCount = allies;
+        for (int i = 0; i < allies; i++) GET(g->allies[i]);
+    }
     g->bulletCount = 0;
-    g->pathDirty = true;
+    g->pathDirty = g->allyDirty = true;
     return true;
 }
 bool gameSaveUsable(FILE *f) {
     uint32_t magic;
-    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_V5 || magic == SAVE_V4);
+    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
 }
 
 bool progressWrite(const Progress *p, FILE *f) {

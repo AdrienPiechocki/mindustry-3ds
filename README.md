@@ -12,11 +12,14 @@ restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). 
   Scatter, Scorch, murs de cuivre petit et grand, nœud électrique, générateur à charbon, réparateur,
   pompe mécanique, tuyau, routeur et jonction à eau, générateur à vapeur, four, fonderie de silicium,
   Hail (artillerie, sol seulement) et Salvo (rafales). Le titane demande la foreuse pneumatique.
-- Cinq secteurs, dont Stained Mountains (300×300) avec les Fortress, Horizon et Pulsar.
+- Cinq secteurs de survie, dont Stained Mountains (300×300) avec les Fortress, Horizon et Pulsar.
+- Un secteur d'attaque, Fungal Pass : détruire les deux noyaux ennemis. L'usine terrestre (silicium, plomb, courant)
+  produit des Daggers qui avancent seuls ; le drone et les tourelles tirent aussi sur la base.
 - L'eau accélère les foreuses et refroidit les tourelles. L'arbre de recherche défile avec le stick.
 - Arbre de recherche (coûts du jeu) et sauvegarde sur la carte SD (`/3ds/mindustry-3ds/`).
 
-Pas encore : autres liquides que l'eau, secteurs d'attaque (bases ennemies) et navals.
+Pas encore : autres liquides que l'eau, autres secteurs d'attaque et secteurs navals.
+Sur Fungal Pass, les tourelles ennemies ne manquent jamais de munitions et les Daggers ne se commandent pas.
 Écarts avec le jeu : un seul noyau par carte,
 les Nova ne soignent pas et les Atrax et Spiroct ne franchissent pas les murs.
 
@@ -41,7 +44,7 @@ Inutile pour compiler. Avec une copie du code de Mindustry (Python 3 et Pillow) 
 
     python3 tools/gen_blocks.py .
     python3 tools/gen_sectors.py <dossier Mindustry> .
-    python3 tools/convert.py <dossier Mindustry> . groundZero frozenForest crateredBattleground biomassFacility stainedMountains
+    python3 tools/convert.py <dossier Mindustry> . groundZero frozenForest crateredBattleground biomassFacility stainedMountains fungalPass
 
 `data/content-160.9.zip` contient les données extraites avec `tools/ExtractContent.java` et
 `server-release.jar` (publication officielle de Mindustry) :

@@ -2,6 +2,7 @@
 """Convert a Mindustry sector map and the sprites it uses into 3DS assets.
 Usage: convert.py <Mindustry checkout> <project dir> <map name>...
 """
+import json, zipfile
 import struct, sys
 from pathlib import Path
 from PIL import Image
@@ -15,7 +16,7 @@ files = {p.stem: p for p in (repo / "core/assets-raw/sprites").rglob("*.png")}
 
 def variants(base):
     found = [f"{base}{k}" for k in range(1, 10) if f"{base}{k}" in files]
-    return found or [k for k in (base, f"{base}-0-0", f"{base}-preview") if k in files][:1]
+    return found or [k for k in (base, f"{base}-0-0", f"{base}-preview", f"{base}-top-0") if k in files][:1]
 
 images, index, missing = [], {}, set()
 
@@ -91,6 +92,7 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_HAIL": [sprite("block-1"), sprite("hail")],
        "SPR_SALVO": [sprite("block-2"), sprite("salvo-preview" if "salvo-preview" in files else "salvo")],
        "SPR_JUNCTION": [sprite("junction")],
+       "SPR_FACTORY": [sprite("ground-factory")],
        "SPR_UNIT": [sprite(k) for k in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar")],
        "SPR_LEGS": [sprite(k if k in files else k.replace("-base", "")) for k in
                     ("dagger-base", "mace-base", "flare", "crawler-base", "zenith", "nova-base", "atrax-base", "spiroct-base", "fortress-base", "horizon", "pulsar-base")],
@@ -99,9 +101,27 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_CATEGORY": [icon(c) for c in (59505, 59486, 59412, 59484, 59810, 59469, 59440, 59501, 59475, 59406)],
        "SPR_ICON": [icon(c) for c in (59433, 59398, 59427, 59509)]}           # play, pause, rotate
 
+BLOCKS = {b["name"]: b for b in json.load(zipfile.ZipFile(out / "data/content-160.9.zip").open("block.json")) if b}
+
 def convert(number, name):
-    w, h, floor, ore, block = msav.read(repo / f"core/assets/maps/serpulo/{name}.msav")
+    teams = {}
+    w, h, floor, ore, block = msav.read(repo / f"core/assets/maps/serpulo/{name}.msav", teams)
     n = w * h
+    # enemy buildings are not part of the ground: they can be destroyed
+    foes = []
+    for i, b in enumerate(block):
+        if teams.get(i) != 2 or b not in BLOCKS: continue
+        size = BLOCKS[b].get("size", 1)
+        x = i % w - (size - 1) // 2
+        y = h - 1 - i // w + (size - 1) // 2                # bottom-left tile on screen
+        kind = 6 if b.startswith("core") else {"duo": 2, "scatter": 3, "scorch": 4, "hail": 5}.get(b, 1 if "wall" in b else 0)
+        art = pick(b, i % w, i // w)
+        if art >= 0 or kind == 6: foes.append((x, y, size, kind, BLOCKS[b]["health"], max(art, 0)))
+        block[i] = "air"
+    foe_cores = [(x + size // 2, y - size // 2) for x, y, size, kind, *_ in foes if kind == 6]
+    with open(out / f"romfs/foe{number}.bin", "wb") as f:
+        f.write(struct.pack("<H", len(foes)))
+        for foe in foes: f.write(struct.pack("<6H", *foe))
     # layers, row 0 = top of screen (Mindustry's y axis points up)
     layers = [[-1] * n for _ in range(3)]
     for y in range(h):
@@ -144,9 +164,10 @@ def convert(number, name):
                 minimap.putpixel((i % w, i // w), colors[s][:3])
 
     # mapN.bin: width, height, core x, core y, spawn count, spawns, then 3 layers of int16 sprite ids
-    cores = [(i % w, h - 1 - i // w) for i, b in enumerate(block) if b.startswith("core")]
+    cores = [(i % w, h - 1 - i // w) for i, b in enumerate(block) if b.startswith("core") and teams.get(i) == 1]
     core = cores[len(cores) // 2] if cores else (w // 2, h // 2)     # the port plays with one core
     spawns = [(i % w, h - 1 - i // w) for i, o in enumerate(ore) if o == "spawn"][:4]
+    spawns = spawns or foe_cores[:4]                  # attack waves come out of the enemy cores
     with open(out / f"romfs/map{number}.bin", "wb") as f:
         f.write(struct.pack("<5H", w, h, *core, len(spawns)))
         for sx, sy in spawns + [(0, 0)] * (4 - len(spawns)): f.write(struct.pack("<2H", sx, sy))

@@ -178,7 +178,12 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
                 sprite(sheet, SPR_ITEM[ITEM_COAL - 1], cx + 10, cy - 10, 0, 0.7f, NULL);
             if (kind == CELL_GENERATOR && !d->ammo && d->progress <= 0)
                 sprite(sheet, SPR_ITEM[ITEM_COAL - 1], cx + 5, cy - 5, 0, 0.7f, NULL);
-            if ((kind == CELL_KILN || kind == CELL_SMELTER) && d->angle <= 0)
+            if (kind == CELL_FACTORY) {                  // progress of the next dagger
+                C2D_DrawRectSolid(cx - 20, cy + 18, 0.75f, 40 * d->progress / FACTORY_TIME, 3, C2D_Color32(255, 211, 127, 255));
+                if (d->ammo < FACTORY_SILICON) sprite(sheet, SPR_ITEM[ITEM_SILICON - 1], cx - 6, cy - 18, 0, 0.75f, NULL);
+                if (d->from < FACTORY_LEAD) sprite(sheet, SPR_ITEM[ITEM_LEAD - 1], cx + 6, cy - 18, 0, 0.75f, NULL);
+            }
+            if ((kind == CELL_KILN || kind == CELL_SMELTER || kind == CELL_FACTORY) && d->angle <= 0)
                 C2D_DrawCircleSolid(cx + 10, cy - 10, 0.7f, 2, C2D_Color32(240, 70, 70, 255));
             if (kind == CELL_STEAM && game.liquid[cell] < STEAM_WATER)
                 C2D_DrawCircleSolid(cx + 10, cy - 10, 0.7f, 3, C2D_Color32(80, 130, 240, 255));
@@ -189,6 +194,33 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
             float left = 1 - game.damage[cell] / BLOCKS[kind - 1].health, half = size * 7;
             C2D_DrawRectSolid(cx - half, cy + size * 8 - 2, 0.75f, 2 * half * left, 2, C2D_Color32(240, 90, 90, 255));
         }
+    }
+    // the enemy base, tinted red
+    C2D_ImageTint red;
+    C2D_PlainImageTint(&red, C2D_Color32(230, 70, 70, 255), 0.25f);
+    for (int i = 0; i < game.foeCount; i++) {
+        const Foe *o = &game.foes[i];
+        float cx = o->x * TILE + o->size * 8 - camX, cy = o->y * TILE + 16 - o->size * 8 - camY;
+        if (cx < -32 || cy < -32 || cx > viewW + 32 || cy > SCREEN_H + 32) continue;
+        if (o->type >= FOE_DUO && o->type <= FOE_HAIL) {
+            const int *art = o->type == FOE_DUO ? SPR_DUO : o->type == FOE_SCATTER ? SPR_SCATTER
+                           : o->type == FOE_HAIL ? SPR_HAIL : SPR_SCORCH;
+            sprite(sheet, art[0], cx, cy, 0, 0.55f, &red);
+            sprite(sheet, art[1], cx, cy, o->angle + (float)M_PI / 2, 0.65f, &red);
+        } else sprite(sheet, o->sprite, cx, cy, 0, 0.55f, &red);
+        if (o->hp < o->max) {
+            float half = o->size * 7;
+            C2D_DrawRectSolid(cx - half, cy + o->size * 8 - 2, 0.75f, 2 * half * o->hp / o->max, 2,
+                              C2D_Color32(240, 90, 90, 255));
+        }
+    }
+    for (int i = 0; i < game.allyCount; i++) {          // your own units, ringed in yellow
+        const Unit *u = &game.allies[i];
+        float cx = u->x * TILE - camX, cy = u->y * TILE - camY, a = u->angle + (float)M_PI / 2;
+        if (cx < -24 || cy < -24 || cx > viewW + 24 || cy > SCREEN_H + 24) continue;
+        C2D_DrawCircleSolid(cx, cy, 0.56f, 7, C2D_Color32(255, 211, 127, 110));
+        sprite(sheet, SPR_LEGS[u->type], cx, cy, a, 0.76f, NULL);
+        sprite(sheet, SPR_UNIT[u->type], cx, cy, a, 0.78f, NULL);
     }
     for (int i = 0; i < game.unitCount; i++) {
         const Unit *u = &game.units[i];
@@ -249,7 +281,7 @@ static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, i
     static const int *const GHOST[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, &SPR_DUO[1], SPR_WALL, SPR_ROUTER,
         SPR_JUNCTION, SPR_BIGWALL, &SPR_SCATTER[1], &SPR_SCORCH[1], SPR_PRESS, SPR_PDRILL, SPR_NODE, SPR_GENERATOR, SPR_MENDER,
         SPR_PUMP, &SPR_CONDUIT[1], &SPR_LROUTER[1], SPR_LJUNCTION, SPR_STEAM, SPR_KILN, SPR_SMELTER,
-        &SPR_HAIL[1], &SPR_SALVO[1]};
+        &SPR_HAIL[1], &SPR_SALVO[1], SPR_FACTORY};
     int size = gameSize(tool), ghost = *GHOST[tool];
     float px = x * TILE - camX, py = (y - size + 1) * TILE - camY, side = size * TILE;
     bool turn = (tool == TOOL_CONVEYOR || tool == TOOL_CONDUIT) && game.kind[y * game.w + x] == tool + 1;
@@ -305,7 +337,7 @@ static const int MENU[10][PALETTE_COLS * PALETTE_ROWS] = {
     [0] = {B(TOOL_DUO), B(TOOL_SCATTER), B(TOOL_SCORCH), B(TOOL_HAIL), B(TOOL_SALVO)}, [1] = {B(TOOL_DRILL), B(TOOL_PDRILL)},
     [2] = {B(TOOL_CONVEYOR), B(TOOL_JUNCTION), B(TOOL_ROUTER)}, [5] = {B(TOOL_WALL), B(TOOL_BIGWALL)}, [6] = {B(TOOL_PRESS), B(TOOL_SMELTER), B(TOOL_KILN)},
     [3] = {B(TOOL_PUMP), B(TOOL_CONDUIT), B(TOOL_LJUNCTION), B(TOOL_LROUTER)},
-    [4] = {B(TOOL_NODE), B(TOOL_GENERATOR), B(TOOL_STEAM)}, [8] = {B(TOOL_MENDER)}};
+    [4] = {B(TOOL_NODE), B(TOOL_GENERATOR), B(TOOL_STEAM)}, [7] = {B(TOOL_FACTORY)}, [8] = {B(TOOL_MENDER)}};
 
 static int categoryOf(int tool) {
     for (int c = 0; c < 10; c++)
@@ -316,7 +348,7 @@ static int categoryOf(int tool) {
 static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy) {
     static const int *const ART[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, SPR_DUO, SPR_WALL, SPR_ROUTER,
         SPR_JUNCTION, SPR_BIGWALL, SPR_SCATTER, SPR_SCORCH, SPR_PRESS, SPR_PDRILL, SPR_NODE, SPR_GENERATOR, SPR_MENDER,
-        SPR_PUMP, SPR_CONDUIT, SPR_LROUTER, SPR_LJUNCTION, SPR_STEAM, SPR_KILN, SPR_SMELTER, SPR_HAIL, SPR_SALVO};
+        SPR_PUMP, SPR_CONDUIT, SPR_LROUTER, SPR_LJUNCTION, SPR_STEAM, SPR_KILN, SPR_SMELTER, SPR_HAIL, SPR_SALVO, SPR_FACTORY};
     int layers = tool == TOOL_DRILL || tool == TOOL_PDRILL ? 3
                : tool == TOOL_DUO || tool == TOOL_SCATTER || tool == TOOL_SCORCH
                || tool == TOOL_CONDUIT || tool == TOOL_LROUTER || tool == TOOL_HAIL || tool == TOOL_SALVO ? 2 : 1;
@@ -326,7 +358,7 @@ static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy) {
 static const char *BLOCK_NAMES[TOOL_COUNT] = {"Convoyeur", "Foreuse méca.", "Duo", "Mur de cuivre", "Routeur",
     "Jonction", "Grand mur", "Scatter", "Scorch", "Presse graphite", "Foreuse pneu.",
     "Nœud électrique", "Générateur", "Réparateur",
-    "Pompe méca.", "Tuyau", "Routeur à eau", "Jonction à eau", "Gén. à vapeur", "Four", "Fonderie", "Hail", "Salvo"};
+    "Pompe méca.", "Tuyau", "Routeur à eau", "Jonction à eau", "Gén. à vapeur", "Four", "Fonderie", "Hail", "Salvo", "Usine terrestre"};
 
 // "85 [copper] 45 [lead]": each resource of a cost, red when there is not enough of it.
 static void drawCost(C2D_SpriteSheet sheet, float x, float y, const int *cost, const int *have, int perRow) {
@@ -349,7 +381,8 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     // wave panel, with pause and "next wave" buttons
     pane(2, 2, 144, 42);
     sprite(sheet, SPR_ICON[paused ? 0 : 1], 16, 23, 0, 0.6f, NULL);
-    snprintf(line, sizeof line, "Vague %d/%d", game.wave, SECTORS[game.sector].lastWave);
+    if (SECTORS[game.sector].attack) snprintf(line, sizeof line, "Vague %d  Daggers %d", game.wave, game.allyCount);
+    else snprintf(line, sizeof line, "Vague %d/%d", game.wave, SECTORS[game.sector].lastWave);
     text(32, 7, 0.45f, ACCENT, line);
     int seconds = game.waveTimer / 60;
     if (game.wave < SECTORS[game.sector].lastWave) snprintf(line, sizeof line, "dans %d:%02d", seconds / 60, seconds % 60);
@@ -434,6 +467,10 @@ static bool touchMenu(int px, int py, int *tool, int *dir, bool *paused) {
 static void drawMinimap(C2D_SpriteSheet mini, float scale, float camX, float camY, int viewH) {
     pane(MAP_X - 2, MAP_Y - 2, MAP_SIZE + 4, MAP_SIZE + 4);
     C2D_DrawImageAt(C2D_SpriteSheetGetImage(mini, 0), MAP_X, MAP_Y, 0.6f, NULL, MAP_SIZE / (float)mapW, scale);
+    for (int i = 0; i < game.foeCount; i++)
+        if (game.foes[i].type == FOE_CORE)
+            C2D_DrawCircleSolid(MAP_X + game.foes[i].x * scale, MAP_Y + game.foes[i].y * scale, 0.7f, 3,
+                                C2D_Color32(240, 70, 70, 255));
     float rx = MAP_X + camX / TILE * scale, ry = MAP_Y + camY / TILE * scale;
     float rw = viewW / TILE * scale, rh = viewH / TILE * scale;
     C2D_DrawRectSolid(rx, ry, 0.7f, rw, 1, ACCENT);
@@ -573,6 +610,14 @@ static void newGame(int sector) {
     game.unlocked = progress.researched;
     banked = false;
     for (int i = 0; i < spawnCount; i++) gameAddSpawn(&game, spawns[i][0], spawns[i][1]);
+    char path[64];
+    snprintf(path, sizeof path, "romfs:/foe%d.bin", sector);     // the enemy base
+    FILE *f = fopen(path, "rb");
+    u16 count = 0, foe[6];
+    if (f && fread(&count, sizeof count, 1, f) != 1) count = 0;
+    for (int i = 0; i < count && fread(foe, sizeof foe, 1, f) == 1; i++)
+        gameAddFoe(&game, foe[0], foe[1], foe[2], foe[3], foe[4], foe[5]);
+    if (f) fclose(f);
 }
 
 static bool startSector(int sector) {
@@ -803,14 +848,14 @@ static void backButton(void) {
 static void drawSectorList(bool loading) {
     text(loading ? 92 : 100, 2, 0.45f, ACCENT, loading ? "Charger une partie" : "Campagne : Serpulo");
     for (int i = 0; i < SECTOR_COUNT; i++) {
-        float y = 16 + i * 36;
+        float y = 16 + i * 31;
         bool usable = unlocked(i) && (!loading || hasSave(i));
-        pane(20, y, 280, 34);
-        if (usable) frameRect(20, y, 280, 34, ACCENT);
-        text(34, y + 3, 0.45f, usable ? WHITE : GRAY, SECTORS[i].name);
+        pane(20, y, 280, 29);
+        if (usable) frameRect(20, y, 280, 29, ACCENT);
+        text(34, y + 2, 0.42f, usable ? WHITE : GRAY, SECTORS[i].name);
         const char *status = loading && !hasSave(i) ? "Aucune sauvegarde" : !unlocked(i) ? "Capture le secteur précédent et recherche" : hasSave(i) ? "Partie en cours : toucher pour reprendre"
                            : progress.captured & (1u << i) ? "Capturé : toucher pour rejouer" : "Toucher pour commencer";
-        text(34, y + 19, 0.36f, GRAY, status);
+        text(34, y + 16, 0.33f, GRAY, status);
     }
     backButton();
     if (!loading) {
@@ -882,8 +927,8 @@ int main(void) {
                 else if (screen == SCREEN_CAMPAIGN && t.py >= 206 && t.px >= 216) screen = SCREEN_TREE;
                 else if (screen == SCREEN_SETTINGS) tapSettings(t.px, t.py);
                 else if (screen != SCREEN_ABOUT) {
-                    int i = (t.py - 16) / 36;
-                    if (t.px >= 20 && t.px < 300 && t.py >= 16 && i < SECTOR_COUNT && (t.py - 16) % 36 < 34
+                    int i = (t.py - 16) / 31;
+                    if (t.px >= 20 && t.px < 300 && t.py >= 16 && i < SECTOR_COUNT && (t.py - 16) % 31 < 29
                             && unlocked(i) && (screen == SCREEN_CAMPAIGN || hasSave(i))) {
                         ok = startSector(i);
                         inMenu = false;
@@ -999,11 +1044,11 @@ int main(void) {
                 else if (drawing && t.py >= BAR_Y) drawing = false;       // slide onto the bar to cancel
                 else if ((fresh || drawing) && t.py < BAR_Y) {
                     float wx = t.px + (int)camX, wy = t.py + (int)camY;
-                    // the 2x2 drill is centred under the stylus
-                    bool big = gameSize(tool) == 2 && !erasing;
-                    int tx = (int)((wx - (big ? 8 : 0)) / TILE), ty = (int)((wy + (big ? 8 : 0)) / TILE);
-                    tx = tx < 0 ? 0 : tx > mapW - 2 ? mapW - 2 : tx;
-                    ty = ty < 1 ? 1 : ty > mapH - 1 ? mapH - 1 : ty;
+                    // large blocks are centred under the stylus
+                    int size = erasing ? 1 : gameSize(tool), shift = (size - 1) * 8;
+                    int tx = (int)((wx - shift) / TILE), ty = (int)((wy + shift) / TILE);
+                    tx = tx < 0 ? 0 : tx > mapW - 3 ? mapW - 3 : tx;
+                    ty = ty < 2 ? 2 : ty > mapH - 1 ? mapH - 1 : ty;
                     if (fresh) { startX = tx; startY = ty; drawing = true; }
                     else gameLineEnd(startX, startY, &tx, &ty);
                     curX = tx; curY = ty;

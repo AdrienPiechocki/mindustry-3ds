@@ -37,6 +37,8 @@ void gameCallWave(Game *g) {
         if (shield < 0) shield = 0;
         // as in the game, every spawn point receives the whole group
         for (int p = 0; p < g->spawnCount; p++)
+            if (sector->attack && g->hadCores && !g->foeAt[g->spawn[p][1] * g->w + g->spawn[p][0]]) continue;
+            else
             for (int i = 0; i < n && g->unitCount < MAX_UNITS; i++) {
                 float spread = (g->unitCount % 5) - 2;
                 g->units[g->unitCount++] = (Unit){.type = s->type, .hp = UNITS[s->type].hp + shield,
@@ -103,6 +105,10 @@ static int findTarget(const Game *g, const Unit *u) {
         float d = hypotf(g->drone.x - u->x, g->drone.y - u->y);
         if (d < best) { best = d; target = -2; }
     }
+    for (int i = 0; i < g->allyCount; i++) {
+        float d = hypotf(g->allies[i].x - u->x, g->allies[i].y - u->y);
+        if (d < best) { best = d; target = -3 - i; }
+    }
     #define CONSIDER(bx, by) do { float d = hypotf((bx) + 0.5f - u->x, (by) + 0.5f - u->y); \
         if (d < best) { best = d; target = (by) * g->w + (bx); } } while (0)
     for (int i = 0; i < g->defenseCount; i++) CONSIDER(g->defenses[i].x, g->defenses[i].y);
@@ -135,6 +141,7 @@ static void hurtBuilding(Game *g, int cell, float damage) {
 }
 
 #define BLAST_RADIUS 5.5f
+static void hurtUnit(Unit *u, float damage);
 static void explode(Game *g, float x, float y) {
     float damage = UNITS[UNIT_CRAWLER].damage;
     if (!g->drone.respawn && hypotf(g->drone.x - x, g->drone.y - y) < BLAST_RADIUS) {
@@ -143,6 +150,8 @@ static void explode(Game *g, float x, float y) {
     }
     if (hypotf(g->coreX + 0.5f - x, g->coreY + 0.5f - y) < BLAST_RADIUS + 1.5f)
         hurtBuilding(g, g->coreY * g->w + g->coreX, damage);
+    for (int i = 0; i < g->allyCount; i++)
+        if (hypotf(g->allies[i].x - x, g->allies[i].y - y) < BLAST_RADIUS) hurtUnit(&g->allies[i], damage);
     for (int dy = -6; dy <= 6; dy++)
         for (int dx = -6; dx <= 6; dx++) {
             int cx = (int)x + dx, cy = (int)y + dy;
@@ -189,8 +198,9 @@ static void tickUnit(Game *g, Unit *u) {
     if (u->reload > 0) { u->reload--; return; }
     int target = findTarget(g, u);
     if (target == -1) { u->reload = 10; return; }   // look again shortly
-    float ax = target == -2 ? g->drone.x : target % g->w + 0.5f;
-    float ay = target == -2 ? g->drone.y : target / g->w + 0.5f;
+    float ax = target == -2 ? g->drone.x : target <= -3 ? g->allies[-3 - target].x : target % g->w + 0.5f;
+    float ay = target == -2 ? g->drone.y : target <= -3 ? g->allies[-3 - target].y : target / g->w + 0.5f;
+    if (target <= -3) target = -3;
     if (!move) u->angle = atan2f(ay - u->y, ax - u->x);
     float speed = u->type == UNIT_MACE ? 0.525f : u->type == UNIT_NOVA ? 0.65f
                 : u->type == UNIT_SPIROCT || u->type == UNIT_PULSAR ? 2.0f
@@ -205,11 +215,15 @@ static void hurtUnit(Unit *u, float damage) {
     u->hp -= dealt > damage * 0.1f ? dealt : damage * 0.1f;
 }
 
+#include "attack.inc"
+
 static void land(Game *g, const Bullet *b) {
     const AmmoDef *a = &HAIL_AMMO[-b->flak - 1];
     for (int i = 0; i < g->unitCount; i++)
         if (!unitFlies(g->units[i].type) && hypotf(g->units[i].x - b->x, g->units[i].y - b->y) <= a->radius + 0.5f)
             hurtUnit(&g->units[i], a->damage);
+    for (int i = g->foeCount - 1; i >= 0; i--)
+        if (foeDistance(&g->foes[i], b->x, b->y) <= a->radius) hurtFoe(g, i, a->damage);
 }
 
 static void burst(Game *g, const Bullet *b) {
@@ -242,6 +256,8 @@ static void tickTurret(Game *g, Defense *t, int kind) {
         float d = hypotf(g->units[i].x - cx, g->units[i].y - cy);
         if (d < best) { best = d; target = &g->units[i]; }
     }
+    Unit building;                                       // no unit in reach: shoot the enemy base
+    if (!target && kind != CELL_SCATTER && nearestFoe(g, cx, cy, best, &building)) target = &building;
     if (kind == CELL_HAIL || kind == CELL_SALVO) {
         const AmmoDef *a = kind == CELL_HAIL ? HAIL_AMMO : SALVO_AMMO;
         while (t->item && a->item != t->item) a++;          // the loaded shell
@@ -296,6 +312,7 @@ static void tickTurret(Game *g, Defense *t, int kind) {
             float off = remainderf(atan2f(u->y - cy, u->x - cx) - t->angle, 6.2831853f);
             if (fabsf(off) * d <= 0.8f) hurtUnit(u, SCORCH_DAMAGE);   // the dead are removed next tick
         }
+        flameFoes(g, cx, cy, t->angle);
         t->progress = 6;
         t->reload = SCORCH_RELOAD;
     }
@@ -304,7 +321,8 @@ static void tickTurret(Game *g, Defense *t, int kind) {
 #define MINE_RANGE 8.75f
 static bool droneCanMine(const Game *g, int cell) {
     int item = g->tiles[cell] & 0x3f;                 // tier 1: no coal
-    return item && item != ITEM_COAL && item != ITEM_TITANIUM && !(g->tiles[cell] & 0x80) && g->kind[cell] == CELL_EMPTY;
+    return item && item != ITEM_COAL && item != ITEM_TITANIUM && !(g->tiles[cell] & 0x80) && g->kind[cell] == CELL_EMPTY
+        && !g->foeAt[cell];
 }
 
 static void tickDrone(Game *g) {
@@ -330,6 +348,8 @@ static void tickDrone(Game *g) {
         float dist = hypotf(g->units[i].x - d->x, g->units[i].y - d->y);
         if (dist < best) { best = dist; enemy = &g->units[i]; }
     }
+    Unit building;
+    if (!enemy && nearestFoe(g, d->x, d->y, DRONE_RANGE, &building)) enemy = &building;
     if (d->reload) d->reload--;
     if (enemy) {
         d->angle = atan2f(enemy->y - d->y, enemy->x - d->x);
@@ -393,6 +413,9 @@ static void tickCombat(Game *g) {
             tickTurret(g, &g->defenses[i], kind);
     }
 
+    tickFactories(g);
+    tickAllies(g);
+    tickFoes(g);
     for (int i = 0; i < g->bulletCount; i++) {
         Bullet *b = &g->bullets[i];
         b->x += b->vx; b->y += b->vy;
@@ -403,6 +426,7 @@ static void tickCombat(Game *g) {
                 g->drone.hp -= b->damage;
                 if (g->drone.hp <= 0) { g->drone.respawn = 180; g->drone.carried = 0; }
             }
+            if (done && b->target == -3) hitAlly(g, b->x, b->y, b->damage);
         } else {
             if (b->flak > 0 && b->ttl > FLAK_DELAY)             // close to an aircraft: fuse the shell
                 for (int k = 0; k < g->unitCount; k++)
@@ -421,10 +445,19 @@ static void tickCombat(Game *g) {
                 done = true;
                 break;
             }
+            // enemy buildings stop shots too
+            if (!done && !b->flak && inside(g, (int)b->x, (int)b->y)) {
+                int foe = g->foeAt[(int)b->y * g->w + (int)b->x];
+                if (foe) { hurtFoe(g, foe - 1, b->damage); done = true; }
+            }
         }
         if (done && b->flak > 0) burst(g, b);
         if (done && b->flak < 0) land(g, b);                 // dead units are removed next tick
         if (done) g->bullets[i--] = g->bullets[--g->bulletCount];
     }
-    if (g->state == STATE_PLAYING && g->wave >= SECTORS[g->sector].lastWave && g->unitCount == 0) g->state = STATE_WON;
+    if (g->state == STATE_PLAYING && SECTORS[g->sector].attack) {
+        bool left = false;
+        for (int i = 0; i < g->foeCount; i++) left = left || g->foes[i].type == FOE_CORE;
+        if (g->hadCores && !left) g->state = STATE_WON;
+    } else if (g->state == STATE_PLAYING && g->wave >= SECTORS[g->sector].lastWave && g->unitCount == 0) g->state = STATE_WON;
 }

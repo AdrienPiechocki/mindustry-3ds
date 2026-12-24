@@ -15,9 +15,9 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "copper-wall-large", "scatter", "scorch", "graphite-press", "pneumatic-drill",
          "power-node", "combustion-generator", "mender",
          "mechanical-pump", "conduit", "liquid-router", "liquid-junction", "steam-generator", "kiln", "silicon-smelter",
-         "hail", "salvo"]
+         "hail", "salvo", "ground-factory"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium"]     # ids 1..9
-SECTORS = ["groundZero", "frozenForest", "crateredBattleground", "biomassFacility", "stainedMountains"]
+SECTORS = ["groundZero", "frozenForest", "crateredBattleground", "biomassFacility", "stainedMountains", "fungalPass"]
 def amounts(stacks):
     got = {s["item"]: s["amount"] for s in stacks}
     assert set(got) <= set(ITEMS), got
@@ -124,6 +124,12 @@ for name, block, items in (("HAIL", hail, ("graphite", "silicon")), ("SALVO", sa
         out.append(f"    {{ITEM_{item.upper()}, {int(a['ammoMultiplier'])}, {round(block['reload'] / a['reloadMultiplier'])}, "
                    f"(float){a['speed'] / 8:g}, (float){damage:g}, (float){max(a['splashDamageRadius'], 0) / 8:g}}},")
     out.append("};")
+factory = blocks["ground-factory"]
+plan = next(p for p in factory["plans"] if p["unit"] == "dagger")
+out.append(f"#define FACTORY_TIME {int(plan['time'])}")
+out.append(f"#define FACTORY_POWER ((float){power_use(factory):g})")
+for stack in plan["requirements"]:
+    out.append(f"#define FACTORY_{stack['item'].upper()} {stack['amount']}")
 # research cost and parent of each block, from the game's tech tree
 tree = {}
 def walk(node, parent):

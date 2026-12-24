@@ -10,7 +10,6 @@
 #define ROUTER_SPEED (BLOCKS[TOOL_ROUTER].speed)
 #define DRILL_STORAGE 10
 #define DUMP_TICKS 5
-#define DROP_ZONE 37.0f                 // no building this close to the spawn
 #define DUO_DAMAGE 9.0f
 #define DUO_BULLET_SPEED 0.3125f
 #define DRONE_HEALTH 150.0f
@@ -56,8 +55,11 @@ static bool isCore(const Game *g, int x, int y) {
 // water: a pump, which needs water under it and may stand on deep water.
 static bool isFree(const Game *g, int x, int y, bool water) {
     for (int i = 0; i < g->spawnCount; i++)
-        if (hypotf(x - g->spawn[i][0], y - g->spawn[i][1]) < DROP_ZONE) return false;
-    if (!inside(g, x, y) || g->kind[y * g->w + x] != CELL_EMPTY) return false;
+        if (hypotf(x - g->spawn[i][0], y - g->spawn[i][1]) < SECTORS[g->sector].dropZone) return false;
+    if (!inside(g, x, y) || g->kind[y * g->w + x] != CELL_EMPTY || g->foeAt[y * g->w + x]) return false;
+    for (int i = 0; i < g->foeCount; i++)                  // enemy cores keep builders away
+        if (g->foes[i].type == FOE_CORE && hypotf(x - g->foes[i].x - (g->foes[i].size - 1) * 0.5f,
+                y - g->foes[i].y + (g->foes[i].size - 1) * 0.5f) < SECTORS[g->sector].noBuild) return false;
     return water ? (g->tiles[y * g->w + x] & 0x40) != 0 : !(g->tiles[y * g->w + x] & 0x80);
 }
 
@@ -175,7 +177,7 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
     } else {
         g->defenses[g->defenseCount] = (Defense){.x = x, .y = y, .angle = -1.5708f};
         if (tool == TOOL_CONDUIT) g->defenses[g->defenseCount].from = dir;
-        if (tool == TOOL_KILN || tool == TOOL_SMELTER) g->defenses[g->defenseCount].angle = 0;
+        if (tool == TOOL_KILN || tool == TOOL_SMELTER || tool == TOOL_FACTORY) g->defenses[g->defenseCount].angle = 0;
         occupy(g, x, y, tool + 1, g->defenseCount++);
     }
     queueBuild(g, y * g->w + x, tool);
@@ -284,11 +286,12 @@ static int footprint(const Game *g, int tool, int x, int y, int *cells) {
 }
 
 bool gameCanReplace(const Game *g, int tool, int x, int y) {
-    int cells[4], n = footprint(g, tool, x, y, cells), taken = 0, amount;
+    int cells[9], n = footprint(g, tool, x, y, cells), taken = 0, amount;
     bool drill = tool == TOOL_DRILL || tool == TOOL_PDRILL;
     if (!n || g->state != STATE_PLAYING || !(g->unlocked >> tool & 1)) return false;
     for (int i = 0; i < n; i++) {
         if (tool == TOOL_PUMP ? !(g->tiles[cells[i]] & 0x40) : (g->tiles[cells[i]] & 0x80)) return false;
+        if (g->foeAt[cells[i]]) return false;
         int kind = g->kind[cells[i]];
         if (kind == CELL_EMPTY) continue;
         taken++;
@@ -305,7 +308,7 @@ bool gameCanReplace(const Game *g, int tool, int x, int y) {
 
 bool gameReplace(Game *g, int tool, int x, int y, int dir) {
     if (gameCanReplace(g, tool, x, y)) {
-        int cells[4], n = footprint(g, tool, x, y, cells);
+        int cells[9], n = footprint(g, tool, x, y, cells);
         for (int i = 0; i < n; i++) erase(g, cells[i], true);
     }
     return gameBuild(g, tool, x, y, dir);
@@ -357,6 +360,13 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
             return true;
         }
         return false;
+    }
+    if (kind == CELL_FACTORY) {                              // silicon in ammo, lead in from
+        Defense *k = &g->defenses[g->index[y * g->w + x]];
+        int *held = item == ITEM_SILICON ? &k->ammo : item == ITEM_LEAD ? &k->from : NULL;
+        if (!held || *held >= 2 * FACTORY_SILICON) return false;
+        (*held)++;
+        return true;
     }
     if (kind == CELL_KILN || kind == CELL_SMELTER) {         // two inputs
         Defense *k = &g->defenses[g->index[y * g->w + x]];

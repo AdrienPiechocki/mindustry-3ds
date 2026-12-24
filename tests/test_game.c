@@ -1,3 +1,4 @@
+#include <math.h>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -360,7 +361,7 @@ int main(void) {
     u.researched = 1u << TOOL_MENDER | 1u << TOOL_GENERATOR;
     assert(sectorUnlocked(&u, 2) && !sectorUnlocked(&u, 3));
     u.captured = 7;
-    u.researched |= 1u << TOOL_NODE | 1u << TOOL_SCATTER | 1u << TOOL_PRESS | 1u << TOOL_STEAM;
+    u.researched |= 1u << TOOL_NODE | 1u << TOOL_SCATTER | 1u << TOOL_PRESS | 1u << TOOL_STEAM | 1u << TOOL_FACTORY;
     assert(sectorUnlocked(&u, 3));
 
     // the previous progress file (11 blocks) is still read
@@ -491,6 +492,72 @@ int main(void) {
                    1000 - g.units[0].hp, g.defenses[0].ammo);
             assert((g.units[0].hp < 1000) == !(turret == TOOL_HAIL && unit == UNIT_FLARE));
         }
+    // Fungal Pass: daggers from a few factories must be able to take both enemy cores
+    {
+        int attack = SECTOR_COUNT - 1;
+        static uint8_t pass[MAX_SIDE * MAX_SIDE];
+        FILE *f = fopen("romfs/map5.bin", "rb");
+        uint16_t head[13];
+        assert(f && fread(head, 2, 13, f) == 13);
+        fclose(f);
+        f = fopen("romfs/tiles5.bin", "rb");
+        assert(f && fread(pass, 1, head[0] * head[1], f) == (size_t)head[0] * head[1]);
+        fclose(f);
+        gameInit(&g, head[0], head[1], head[2], head[3], pass);
+        gameSetSector(&g, attack);
+        for (int i = 0; i < head[4]; i++) gameAddSpawn(&g, head[5 + 2 * i], head[6 + 2 * i]);
+        f = fopen("romfs/foe5.bin", "rb");
+        uint16_t count, foe[6];
+        assert(f && fread(&count, 2, 1, f) == 1);
+        int cores = 0;
+        for (int i = 0; i < count; i++) {
+            assert(fread(foe, 2, 6, f) == 6);
+            gameAddFoe(&g, foe[0], foe[1], foe[2], foe[3], foe[4], foe[5]);
+            cores += foe[3] == FOE_CORE;
+        }
+        fclose(f);
+        printf("Fungal Pass: %d enemy buildings, %d cores, core at %d,%d\n", g.foeCount, cores, g.coreX, g.coreY);
+        assert(cores == 2);
+        for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 5000;
+        // four factories, each with two generators and a node
+        int built = 0;
+        for (int y = g.coreY - 24; y < g.coreY + 15 && built < 4; y++)
+            for (int x = 4; x < g.w - 10 && built < 4; x++) {
+                if (hypotf(x - g.coreX, y - g.coreY) > 30 || !gameCanBuild(&g, TOOL_FACTORY, x, y)
+                    || !gameCanBuild(&g, TOOL_NODE, x + 3, y) || !gameCanBuild(&g, TOOL_GENERATOR, x + 4, y)
+                    || !gameCanBuild(&g, TOOL_GENERATOR, x + 3, y - 1)) continue;
+                gameBuild(&g, TOOL_FACTORY, x, y, 0);
+                gameBuild(&g, TOOL_NODE, x + 3, y, 0);
+                gameBuild(&g, TOOL_GENERATOR, x + 4, y, 0);
+                gameBuild(&g, TOOL_GENERATOR, x + 3, y - 1, 0);
+                built++;
+            }
+        assert(built == 4);
+        g.coreHealth = 1e9f;                          // only the attack is measured here
+        g.drone.x = g.coreX; g.drone.y = g.coreY;
+        int second, alive = g.foeCount;
+        for (second = 0; second < 1800 && g.state == STATE_PLAYING; second++) {
+            for (int i = 0; i < g.defenseCount; i++) {
+                Defense *d = &g.defenses[i];
+                int kind = g.kind[d->y * g.w + d->x];
+                if (kind == CELL_FACTORY) { d->ammo = 2 * FACTORY_SILICON; d->from = 2 * FACTORY_LEAD; }
+                if (kind == CELL_GENERATOR) d->ammo = 10;
+                g.damage[d->y * g.w + d->x] = 0;
+            }
+            for (int k = 0; k < 60; k++) gameTick(&g);
+            if (second % 120 == 0) printf("  %4d s: %d enemy buildings, %d daggers, wave %d\n", second, g.foeCount, g.allyCount, g.wave);
+        }
+        printf("attack ended after %d s, state %d, %d buildings destroyed\n", second, g.state, alive - g.foeCount);
+        assert(alive > g.foeCount);
+        FILE *as = tmpfile();
+        assert(gameSave(&g, as));
+        rewind(as);
+        static Game again;
+        gameInit(&again, g.w, g.h, g.coreX, g.coreY, pass);
+        gameSetSector(&again, attack);
+        assert(gameLoad(&again, as) && again.foeCount == g.foeCount && again.allyCount == g.allyCount);
+        fclose(as);
+    }
     puts("all tests passed");
     return 0;
 }

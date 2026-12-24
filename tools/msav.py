@@ -7,7 +7,7 @@ class _R:
     def utf(s): return s.f.read(s.u("H")).decode()
     def chunk(s): return _R(s.f.read(s.u("i")))
 
-def read(path):
+def read(path, teams=None):
     """Returns width, height and three lists of block names (floor, ore, block), y pointing up."""
     r = _R(zlib.decompress(path.read_bytes()))
     assert r.f.read(4) == b"MSAV"
@@ -40,7 +40,9 @@ def read(path):
         if entity: center = m.u("?")
         if center: block[i] = b
         if entity:
-            if center: m.f.read(m.u("H" if short else "i"))
+            if center:
+                raw = m.f.read(m.u("H" if short else "i"))
+                if teams is not None: teams[i] = raw[6]     # revision, health (4), rotation, team
         elif old_data:
             m.f.read(1)
             block[i] = b

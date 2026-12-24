@@ -18,19 +18,21 @@ enum { TOOL_CONVEYOR, TOOL_DRILL, TOOL_DUO, TOOL_WALL, TOOL_ROUTER, TOOL_JUNCTIO
        TOOL_BIGWALL, TOOL_SCATTER, TOOL_SCORCH, TOOL_PRESS, TOOL_PDRILL,
        TOOL_NODE, TOOL_GENERATOR, TOOL_MENDER,
        TOOL_PUMP, TOOL_CONDUIT, TOOL_LROUTER, TOOL_LJUNCTION, TOOL_STEAM, TOOL_KILN, TOOL_SMELTER,
-       TOOL_HAIL, TOOL_SALVO, TOOL_COUNT };
+       TOOL_HAIL, TOOL_SALVO, TOOL_FACTORY, TOOL_COUNT };
 enum { DIR_EAST, DIR_SOUTH, DIR_WEST, DIR_NORTH };   // screen directions
 enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, CELL_JUNCTION,
        CELL_BIGWALL, CELL_SCATTER, CELL_SCORCH, CELL_PRESS, CELL_PDRILL,
        CELL_NODE, CELL_GENERATOR, CELL_MENDER,
        CELL_PUMP, CELL_CONDUIT, CELL_LROUTER, CELL_LJUNCTION, CELL_STEAM, CELL_KILN, CELL_SMELTER,
-       CELL_HAIL, CELL_SALVO };   // always tool + 1
+       CELL_HAIL, CELL_SALVO, CELL_FACTORY };   // always tool + 1
 enum { UNIT_DAGGER, UNIT_MACE, UNIT_FLARE, UNIT_CRAWLER,
        UNIT_ZENITH, UNIT_NOVA, UNIT_ATRAX, UNIT_SPIROCT,
        UNIT_FORTRESS, UNIT_HORIZON, UNIT_PULSAR, UNIT_TYPES };
 enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 
 #define MAX_DEFENSES 2048
+#define MAX_FOES 1024
+#define MAX_ALLIES 16
 #define MAX_UNITS 192
 #define MAX_SPAWNS 4
 #define MAX_PENDING 4096
@@ -53,6 +55,10 @@ typedef struct {
 } Defense;
 typedef struct { int type, reload; float x, y, hp, angle, vx, vy; } Unit;   // position and speed in tiles
 typedef struct { float x, y, vx, vy, damage; int ttl, target; bool enemy, flame; int flak; } Bullet;  // flak: 1 + FLAK index, -1 - HAIL_AMMO index
+
+// An enemy building, with its bottom-left tile.
+enum { FOE_OTHER, FOE_WALL, FOE_DUO, FOE_SCATTER, FOE_SCORCH, FOE_HAIL, FOE_CORE };
+typedef struct { int x, y, size, type, sprite, reload; float hp, max, angle; } Foe;
 
 typedef struct {
     int x, y, dir, count;
@@ -109,6 +115,13 @@ typedef struct {
     uint8_t removing[MAX_SIDE * MAX_SIDE];   // the work is a demolition
     uint32_t pending[MAX_PENDING];     // anchors waiting to be built, oldest first
     int pendingCount, building;        // building: anchor being worked on, or -1
+    // attack sectors: the enemy base, and the units made to destroy it
+    Foe foes[MAX_FOES];
+    uint16_t foeAt[MAX_SIDE * MAX_SIDE];     // foe number + 1
+    Unit allies[MAX_ALLIES];
+    int foeCount, allyCount, allyAge;
+    bool hadCores, allyDirty;
+    uint32_t allyDist[MAX_SIDE * MAX_SIDE];  // walking cost to the enemy core
 } Game;
 
 void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles);
@@ -139,6 +152,7 @@ bool gameReady(const Game *g, int cell);             // false while still under 
 void gameSetSpawn(Game *g, int x, int y);          // a single spawn point
 void gameAddSpawn(Game *g, int x, int y);
 void gameSetSector(Game *g, int sector);            // waves and starting copper
+void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite);
 // Saved games. gameLoad expects a game already set up for the same map and sector.
 bool gameSave(const Game *g, FILE *f);
 bool gameSaveUsable(FILE *f);                       // written by this version
