@@ -2,7 +2,7 @@
 """Convert a Mindustry sector map and the sprites it uses into 3DS assets.
 Usage: convert.py <Mindustry checkout> <project dir> <map name>...
 """
-import json, zipfile
+import json, re, zipfile
 import struct, sys
 from pathlib import Path
 from PIL import Image
@@ -16,7 +16,7 @@ files = {p.stem: p for p in (repo / "core/assets-raw/sprites").rglob("*.png")}
 
 def variants(base):
     found = [f"{base}{k}" for k in range(1, 10) if f"{base}{k}" in files]
-    return found or [k for k in (base, f"{base}-0-0", f"{base}-preview", f"{base}-top-0") if k in files][:1]
+    return found or [k for k in (base, f"{base}-0-0", f"{base}-preview", f"{base}-top-0", f"{base}-mid-5", "metal-tiles-1" if base.startswith("metal-tiles") else base) if k in files][:1]
 
 images, index, missing = [], {}, set()
 
@@ -61,6 +61,9 @@ def logo():
     images.append(im.resize((384, round(im.height * 384 / im.width)), Image.LANCZOS))
     return len(images) - 1
 
+MORE_UNITS = ("poly", "mega", "quad", "oct", "quasar", "vela", "corvus", "antumbra", "eclipse", "scepter", "reign",
+              "arkyid", "toxopid", "risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires",
+              "navanax", "mono")
 ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_LOGO": [logo()],
        # campaign, custom game, load, editor, settings, about, quit
@@ -93,14 +96,16 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_SALVO": [sprite("block-2"), sprite("salvo-preview" if "salvo-preview" in files else "salvo")],
        "SPR_JUNCTION": [sprite("junction")],
        "SPR_FACTORY": [sprite("ground-factory")],
-       "SPR_UNIT": [sprite(k) for k in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar")],
-       "SPR_LEGS": [sprite(k if k in files else k.replace("-base", "")) for k in
-                    ("dagger-base", "mace-base", "flare", "crawler-base", "zenith", "nova-base", "atrax-base", "spiroct-base", "fortress-base", "horizon", "pulsar-base")],
+       "SPR_BASE": [sprite(f"block-{k}") for k in (1, 2, 3, 4)],
+       "SPR_UNIT": [sprite(k) for k in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar") + MORE_UNITS],
+       "SPR_LEGS": [sprite(f"{n}-base" if f"{n}-base" in files else n) for n in
+                    ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar") + MORE_UNITS],
        "SPR_ALPHA": [sprite("alpha")],
        # turret, production, distribution, liquid, power, defense, crafting, units, effect, logic
        "SPR_CATEGORY": [icon(c) for c in (59505, 59486, 59412, 59484, 59810, 59469, 59440, 59501, 59475, 59406)],
        "SPR_ICON": [icon(c) for c in (59433, 59398, 59427, 59509)]}           # play, pause, rotate
 
+TURRETS = re.findall(r'"([\w-]+)"', re.search(r"TURRET_NAMES = \[(.*?)\]", (out / "tools/gen_blocks.py").read_text(), re.S).group(1))
 BLOCKS = {b["name"]: b for b in json.load(zipfile.ZipFile(out / "data/content-160.9.zip").open("block.json")) if b}
 
 def convert(number, name):
@@ -114,11 +119,14 @@ def convert(number, name):
         size = BLOCKS[b].get("size", 1)
         x = i % w - (size - 1) // 2
         y = h - 1 - i // w + (size - 1) // 2                # bottom-left tile on screen
-        kind = 6 if b.startswith("core") else {"duo": 2, "scatter": 3, "scorch": 4, "hail": 5}.get(b, 1 if "wall" in b else 0)
-        art = pick(b, i % w, i // w)
-        if art >= 0 or kind == 6: foes.append((x, y, size, kind, BLOCKS[b]["health"], max(art, 0)))
+        kind = 2 if b.startswith("core") else 1 if "wall" in b else 0
+        if b in TURRETS:                                    # drawn as a base and a head
+            kind = 16 + TURRETS.index(b)
+            art = pick(f"{b}-preview" if f"{b}-preview" in files else b, 0, 0)
+        else: art = pick(b, i % w, i // w)
+        if art >= 0 or kind == 2: foes.append((x, y, size, kind, min(BLOCKS[b]["health"], 65535), max(art, 0)))
         block[i] = "air"
-    foe_cores = [(x + size // 2, y - size // 2) for x, y, size, kind, *_ in foes if kind == 6]
+    foe_cores = [(x + size // 2, y - size // 2) for x, y, size, kind, *_ in foes if kind == 2]
     with open(out / f"romfs/foe{number}.bin", "wb") as f:
         f.write(struct.pack("<H", len(foes)))
         for foe in foes: f.write(struct.pack("<6H", *foe))
@@ -166,11 +174,11 @@ def convert(number, name):
     # mapN.bin: width, height, core x, core y, spawn count, spawns, then 3 layers of int16 sprite ids
     cores = [(i % w, h - 1 - i // w) for i, b in enumerate(block) if b.startswith("core") and teams.get(i) == 1]
     core = cores[len(cores) // 2] if cores else (w // 2, h // 2)     # the port plays with one core
-    spawns = [(i % w, h - 1 - i // w) for i, o in enumerate(ore) if o == "spawn"][:4]
-    spawns = spawns or foe_cores[:4]                  # attack waves come out of the enemy cores
+    spawns = [(i % w, h - 1 - i // w) for i, o in enumerate(ore) if o == "spawn"][:32]
+    spawns = spawns or foe_cores[:32]                 # attack waves come out of the enemy cores
     with open(out / f"romfs/map{number}.bin", "wb") as f:
         f.write(struct.pack("<5H", w, h, *core, len(spawns)))
-        for sx, sy in spawns + [(0, 0)] * (4 - len(spawns)): f.write(struct.pack("<2H", sx, sy))
+        for sx, sy in spawns + [(0, 0)] * (32 - len(spawns)): f.write(struct.pack("<2H", sx, sy))
         for layer in layers: f.write(struct.pack(f"<{n}h", *layer))
     minimap.save(gfx / f"minimap{number}.png")
     (gfx / f"minimap{number}.t3s").write_text(f"-f rgb565 -z auto\nminimap{number}.png\n")

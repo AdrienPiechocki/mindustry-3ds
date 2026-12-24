@@ -1,5 +1,6 @@
 // Saved games. Included by game.c. GPL-3.0.
-#define SAVE_MAGIC 0x3753444du     // "MDS7"
+#define SAVE_MAGIC 0x3853444du     // "MDS8"
+#define SAVE_V7 0x3753444du        // the same layout, older enemy type numbers
 #define SAVE_V6 0x3653444du        // no enemy base
 #define SAVE_V5 0x3553444du        // 9 items, 16-bit queue
 #define SAVE_V4 0x3453444du        // 7 items and no water
@@ -42,8 +43,8 @@ bool gameSave(const Game *g, FILE *f) {
 bool gameLoad(Game *g, FILE *f) {
     uint32_t head[6], want[6] = {SAVE_MAGIC, sizeof(Conveyor), sizeof(Drill), sizeof(Defense), sizeof(Unit), sizeof(Drone)};
     GET(head);
-    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6;
-    if (v4 || v5 || v6) want[0] = head[0];
+    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6, v7 = head[0] == SAVE_V7;
+    if (v4 || v5 || v6 || v7) want[0] = head[0];
     if (memcmp(head, want, sizeof head)) return false;
     size_t items = (v4 ? 7 : v5 ? 9 : ITEM_COUNT) * sizeof(int);
     int w, h, sector;
@@ -105,13 +106,19 @@ bool gameLoad(Game *g, FILE *f) {
         int foes, allies;
         GET(foes); GET(allies);
         if ((unsigned)foes > MAX_FOES || (unsigned)allies > MAX_ALLIES) return false;
-        memset(g->foeAt, 0, sizeof g->foeAt);
-        g->foeCount = foes;
+        // the map already gave the base: keep the buildings still standing, with their health
+        static float left[MAX_FOES];
+        for (int i = 0; i < g->foeCount; i++) left[i] = 0;
         for (int i = 0; i < foes; i++) {
-            Foe *o = &g->foes[i];
-            GET(*o);
-            if (o->size < 1 || !inside(g, o->x, o->y - o->size + 1) || !inside(g, o->x + o->size - 1, o->y)) return false;
-            foeMark(g, i, i + 1);
+            Foe o;
+            GET(o);
+            if (!inside(g, o.x, o.y)) return false;
+            int at = g->foeAt[o.y * g->w + o.x];
+            if (at) left[at - 1] = o.hp;
+        }
+        for (int i = g->foeCount - 1; i >= 0; i--) {
+            if (left[i] > 0) g->foes[i].hp = left[i];
+            else hurtFoe(g, i, 1e9f);
         }
         g->allyCount = allies;
         for (int i = 0; i < allies; i++) GET(g->allies[i]);
@@ -122,7 +129,7 @@ bool gameLoad(Game *g, FILE *f) {
 }
 bool gameSaveUsable(FILE *f) {
     uint32_t magic;
-    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
+    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_V7 || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
 }
 
 bool progressWrite(const Progress *p, FILE *f) {

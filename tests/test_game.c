@@ -380,7 +380,7 @@ int main(void) {
         char path[64];
         snprintf(path, sizeof path, "romfs/map%d.bin", s);
         FILE *mf = fopen(path, "rb");
-        uint16_t head[5], spawn[4][2];
+        uint16_t head[5], spawn[32][2];
         assert(mf && fread(head, 2, 5, mf) == 5 && fread(spawn, sizeof spawn, 1, mf) == 1);
         fclose(mf);
         snprintf(path, sizeof path, "romfs/tiles%d.bin", s);
@@ -494,11 +494,11 @@ int main(void) {
         }
     // Fungal Pass: daggers from a few factories must be able to take both enemy cores
     {
-        int attack = SECTOR_COUNT - 1;
+        int attack = 5;
         static uint8_t pass[MAX_SIDE * MAX_SIDE];
         FILE *f = fopen("romfs/map5.bin", "rb");
-        uint16_t head[13];
-        assert(f && fread(head, 2, 13, f) == 13);
+        uint16_t head[69];
+        assert(f && fread(head, 2, 69, f) == 69);
         fclose(f);
         f = fopen("romfs/tiles5.bin", "rb");
         assert(f && fread(pass, 1, head[0] * head[1], f) == (size_t)head[0] * head[1]);
@@ -555,8 +555,43 @@ int main(void) {
         static Game again;
         gameInit(&again, g.w, g.h, g.coreX, g.coreY, pass);
         gameSetSector(&again, attack);
+        f = fopen("romfs/foe5.bin", "rb");
+        assert(f && fread(&count, 2, 1, f) == 1);
+        for (int i = 0; i < count && fread(foe, 2, 6, f) == 6; i++)
+            gameAddFoe(&again, foe[0], foe[1], foe[2], foe[3], foe[4], foe[5]);
+        fclose(f);
         assert(gameLoad(&again, as) && again.foeCount == g.foeCount && again.allyCount == g.allyCount);
         fclose(as);
+    }
+    // every sector loads, its waves come and its units move
+    for (int sector = 0; sector < SECTOR_COUNT; sector++) {
+        static uint8_t ground2[MAX_SIDE * MAX_SIDE];
+        char path[64];
+        uint16_t head[69], foe[6], count = 0;
+        snprintf(path, sizeof path, "romfs/map%d.bin", sector);
+        FILE *f = fopen(path, "rb");
+        assert(f && fread(head, 2, 69, f) == 69);
+        fclose(f);
+        snprintf(path, sizeof path, "romfs/tiles%d.bin", sector);
+        f = fopen(path, "rb");
+        assert(f && fread(ground2, 1, head[0] * head[1], f) == (size_t)head[0] * head[1]);
+        fclose(f);
+        gameInit(&g, head[0], head[1], head[2], head[3], ground2);
+        gameSetSector(&g, sector);
+        for (int i = 0; i < head[4]; i++) gameAddSpawn(&g, head[5 + 2 * i], head[6 + 2 * i]);
+        snprintf(path, sizeof path, "romfs/foe%d.bin", sector);
+        f = fopen(path, "rb");
+        assert(f && fread(&count, 2, 1, f) == 1);
+        for (int i = 0; i < count && fread(foe, 2, 6, f) == 6; i++)
+            gameAddFoe(&g, foe[0], foe[1], foe[2], foe[3], foe[4], foe[5]);
+        fclose(f);
+        g.coreHealth = 1e9f;
+        for (int i = 0; i < 8; i++) gameCallWave(&g);
+        int units = g.unitCount;
+        for (int k = 0; k < 1200; k++) gameTick(&g);
+        printf("%-22s %dx%d, %d spawns, %d enemy buildings, %d cores, %d units\n", SECTORS[sector].name, g.w, g.h,
+               g.spawnCount, g.foeCount, g.coreCount, units);
+        assert(g.spawnCount && units && (!SECTORS[sector].attack || g.coreCount));
     }
     puts("all tests passed");
     return 0;

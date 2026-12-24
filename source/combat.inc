@@ -1,9 +1,10 @@
 // Waves, enemy units, turrets and bullets. Included by game.c. GPL-3.0.
 // Unit, turret and wave values come from Mindustry (groundZero.msav rules).
-typedef struct { float hp, speed, armor, range, damage; int reload; } UnitStats;
+typedef struct { float hp, speed, armor, range, damage; int reload; float shot; int flags; } UnitStats;   // flags: 1 flies, 2 sails
 static const UnitStats UNITS[UNIT_TYPES] = { UNIT_STATS_TABLE };
 
-bool unitFlies(int type) { return type == UNIT_FLARE || type == UNIT_ZENITH || type == UNIT_HORIZON; }
+bool unitFlies(int type) { return UNITS[type].flags & 1; }
+static bool unitSails(int type) { return UNITS[type].flags & 2; }
 bool isTurret(int kind) {
     return kind == CELL_DUO || kind == CELL_SCATTER || kind == CELL_SCORCH || kind == CELL_HAIL || kind == CELL_SALVO;
 }
@@ -33,11 +34,12 @@ void gameCallWave(Game *g) {
         const SpawnGroup *s = &sector->group[k];
         if (g->wave < s->begin || g->wave > s->end || (g->wave - s->begin) % s->spacing) continue;
         int n = s->amount + (int)(((g->wave - s->begin) / s->spacing) / s->scaling);
+        if (n > s->max) n = s->max;
         float shield = s->shields + s->shieldScaling * (g->wave - s->begin);    // extra health
         if (shield < 0) shield = 0;
         // as in the game, every spawn point receives the whole group
         for (int p = 0; p < g->spawnCount; p++)
-            if (sector->attack && g->hadCores && !g->foeAt[g->spawn[p][1] * g->w + g->spawn[p][0]]) continue;
+            if ((g->coreSpawns >> p & 1) && !g->foeAt[g->spawn[p][1] * g->w + g->spawn[p][0]]) continue;
             else
             for (int i = 0; i < n && g->unitCount < MAX_UNITS; i++) {
                 float spread = (g->unitCount % 5) - 2;
@@ -50,10 +52,12 @@ void gameCallWave(Game *g) {
 }
 
 // ---- path to the core: Dijkstra, player buildings cost more than open ground
-static uint64_t heapKey[MAX_SIDE * MAX_SIDE * 4];
+#define HEAP_SIZE (MAX_SIDE * MAX_SIDE * 2)
+static uint64_t heapKey[HEAP_SIZE];
 static int heapSize;
 static void heapPush(uint32_t cost, int cell) {
     uint64_t key = (uint64_t)cost << 32 | (uint32_t)cell;
+    if (heapSize >= HEAP_SIZE) return;
     int i = heapSize++;
     while (i && heapKey[(i - 1) / 2] > key) { heapKey[i] = heapKey[(i - 1) / 2]; i = (i - 1) / 2; }
     heapKey[i] = key;
@@ -91,6 +95,37 @@ static void findPaths(Game *g) {
             int n = y * g->w + x;
             uint32_t next = cost + 1 + (g->kind[n] == CELL_WALL || g->kind[n] == CELL_BIGWALL ? 24 : g->kind[n] ? 8 : 0);
             if (next < g->dist[n]) { g->dist[n] = next; heapPush(next, n); }
+        }
+    }
+}
+
+// Ships only move on water, towards the water closest to the core.
+static void findWaterPaths(Game *g) {
+    memset(g->waterDist, 0xff, sizeof g->waterDist[0] * g->w * g->h);
+    heapSize = 0;
+    float best = 1e9f;
+    for (int y = 0; y < g->h; y++)
+        for (int x = 0; x < g->w; x++) {
+            if (!(g->tiles[y * g->w + x] & 0x40)) continue;
+            float d = hypotf(x - g->coreX, y - g->coreY);
+            if (d < best) best = d;
+        }
+    for (int y = 0; y < g->h; y++)
+        for (int x = 0; x < g->w; x++)
+            if ((g->tiles[y * g->w + x] & 0x40) && hypotf(x - g->coreX, y - g->coreY) <= best + 8) {
+                g->waterDist[y * g->w + x] = 0;
+                heapPush(0, y * g->w + x);
+            }
+    while (heapSize) {
+        uint64_t key = heapPop();
+        uint32_t cost = key >> 32;
+        int cell = (uint32_t)key;
+        if (cost > g->waterDist[cell]) continue;
+        for (int d = 0; d < 4; d++) {
+            int x = cell % g->w + DX[d], y = cell / g->w + DY[d];
+            if (!inside(g, x, y) || !(g->tiles[y * g->w + x] & 0x40)) continue;
+            int n = y * g->w + x;
+            if (cost + 1 < g->waterDist[n]) { g->waterDist[n] = cost + 1; heapPush(cost + 1, n); }
         }
     }
 }
@@ -166,16 +201,18 @@ static void tickUnit(Game *g, Unit *u) {
     const UnitStats *s = &UNITS[u->type];
     float tx = g->coreX + 0.5f, ty = g->coreY + 0.5f;
     bool move = true;
+    int cx = (int)u->x, cy = (int)u->y;
+    bool sails = unitSails(u->type) && inside(g, cx, cy) && (g->tiles[cy * g->w + cx] & 0x40);
     if (unitFlies(u->type)) {
         move = hypotf(tx - u->x, ty - u->y) > (u->type == UNIT_HORIZON ? 1.0f : 7.0f);
     } else {
-        int cx = (int)u->x, cy = (int)u->y;
+        const uint32_t *way = sails ? g->waterDist : g->dist;
         if (inside(g, cx, cy)) {
-            uint32_t best = g->dist[cy * g->w + cx];
+            uint32_t best = way[cy * g->w + cx];
             int bx = cx, by = cy;
             for (int d = 0; d < 4; d++) {
                 int x = cx + DX[d], y = cy + DY[d];
-                if (inside(g, x, y) && g->dist[y * g->w + x] < best) { best = g->dist[y * g->w + x]; bx = x; by = y; }
+                if (inside(g, x, y) && way[y * g->w + x] < best) { best = way[y * g->w + x]; bx = x; by = y; }
             }
             tx = bx + 0.5f; ty = by + 0.5f;
             if (g->kind[by * g->w + bx] != CELL_EMPTY || isCore(g, bx, by)) move = false;   // blocked: shoot it
@@ -197,14 +234,12 @@ static void tickUnit(Game *g, Unit *u) {
     }
     if (u->reload > 0) { u->reload--; return; }
     int target = findTarget(g, u);
-    if (target == -1) { u->reload = 10; return; }   // look again shortly
+    if (target == -1 || s->damage <= 0) { u->reload = 10; return; }   // look again shortly
     float ax = target == -2 ? g->drone.x : target <= -3 ? g->allies[-3 - target].x : target % g->w + 0.5f;
     float ay = target == -2 ? g->drone.y : target <= -3 ? g->allies[-3 - target].y : target / g->w + 0.5f;
     if (target <= -3) target = -3;
     if (!move) u->angle = atan2f(ay - u->y, ax - u->x);
-    float speed = u->type == UNIT_MACE ? 0.525f : u->type == UNIT_NOVA ? 0.65f
-                : u->type == UNIT_SPIROCT || u->type == UNIT_PULSAR ? 2.0f
-                : u->type == UNIT_FORTRESS ? 0.25f : 0.3125f;
+    float speed = s->shot;
     shoot(g, u->x, u->y, ax, ay, speed, s->damage, target, true, u->type == UNIT_MACE);
     u->reload = s->reload;
 }
@@ -257,7 +292,7 @@ static void tickTurret(Game *g, Defense *t, int kind) {
         if (d < best) { best = d; target = &g->units[i]; }
     }
     Unit building;                                       // no unit in reach: shoot the enemy base
-    if (!target && kind != CELL_SCATTER && nearestFoe(g, cx, cy, best, &building)) target = &building;
+    if (!target && kind != CELL_SCATTER && nearestFoe(g, (int)(t - g->defenses), cx, cy, best, &building)) target = &building;
     if (kind == CELL_HAIL || kind == CELL_SALVO) {
         const AmmoDef *a = kind == CELL_HAIL ? HAIL_AMMO : SALVO_AMMO;
         while (t->item && a->item != t->item) a++;          // the loaded shell
@@ -349,7 +384,7 @@ static void tickDrone(Game *g) {
         if (dist < best) { best = dist; enemy = &g->units[i]; }
     }
     Unit building;
-    if (!enemy && nearestFoe(g, d->x, d->y, DRONE_RANGE, &building)) enemy = &building;
+    if (!enemy && nearestFoe(g, MAX_DEFENSES, d->x, d->y, DRONE_RANGE, &building)) enemy = &building;
     if (d->reload) d->reload--;
     if (enemy) {
         d->angle = atan2f(enemy->y - d->y, enemy->x - d->x);
@@ -399,7 +434,14 @@ static void tickCombat(Game *g) {
     tickDrone(g);
     if (g->wave < SECTORS[g->sector].lastWave && --g->waveTimer <= 0) gameCallWave(g);
     g->pathAge++;
-    if (g->unitCount && g->pathDirty && g->pathAge >= 30) { findPaths(g); g->pathDirty = false; g->pathAge = 0; }
+    // on large maps the search takes a moment: do it less often
+    if (g->unitCount && g->pathDirty && g->pathAge >= (g->w * g->h > 100000 ? 180 : 30)) {
+        findPaths(g);
+        for (int i = 0; i < g->unitCount; i++)
+            if (unitSails(g->units[i].type)) { findWaterPaths(g); break; }
+        g->pathDirty = false;
+        g->pathAge = 0;
+    }
     for (int i = 0; i < g->unitCount; i++) tickUnit(g, &g->units[i]);
     for (int i = 0; i < g->unitCount; i++) {     // remove the dead, crawlers explode
         if (g->units[i].hp > 0) continue;
@@ -456,8 +498,6 @@ static void tickCombat(Game *g) {
         if (done) g->bullets[i--] = g->bullets[--g->bulletCount];
     }
     if (g->state == STATE_PLAYING && SECTORS[g->sector].attack) {
-        bool left = false;
-        for (int i = 0; i < g->foeCount; i++) left = left || g->foes[i].type == FOE_CORE;
-        if (g->hadCores && !left) g->state = STATE_WON;
+        if (g->hadCores && !g->coreCount) g->state = STATE_WON;
     } else if (g->state == STATE_PLAYING && g->wave >= SECTORS[g->sector].lastWave && g->unitCount == 0) g->state = STATE_WON;
 }

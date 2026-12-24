@@ -61,18 +61,57 @@ out.append("};")
 out.append(f"#define FLAK_TRIGGER ((float){ammo['scatter']['lead']['explodeRange'] / 8:g})")
 out.append(f"#define FLAK_DELAY {int(ammo['scatter']['lead']['explodeDelay'])}")
 # hp, speed, armor, range (tiles), damage and reload for one volley
+UNIT_NAMES = ["dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar",
+              "poly", "mega", "quad", "oct", "quasar", "vela", "corvus", "antumbra", "eclipse", "scepter", "reign",
+              "arkyid", "toxopid", "risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires",
+              "navanax", "mono"]
+NAVAL = ("risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires", "navanax")
+# bullet speeds of the first units, as tuned for them; the others come from their first weapon
+SPEEDS = {"mace": 0.525, "nova": 0.65, "spiroct": 2.0, "pulsar": 2.0, "fortress": 0.25}
+for n in UNIT_NAMES[:11]: SPEEDS.setdefault(n, 0.3125)
+def hit(bullet):
+    return (bullet.get("damage") or 0) + max(bullet.get("splashDamage") or 0, 0)
+out.append(f"#define UNIT_TYPES {len(UNIT_NAMES)}")
 out.append("#define UNIT_STATS_TABLE \\")
-for n in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar"):
+for n in UNIT_NAMES:
     u = units[n]
-    weapons = u["weapons"]
-    bullet = weapons[0]["bullet"]
-    shots = (weapons[0].get("shoot") or {}).get("shots", 1)
-    reload = int(weapons[0]["reload"] / len(weapons))
-    if n in ("zenith", "fortress", "horizon"):           # their shots also splash
-        bullet = dict(bullet, damage=bullet["damage"] + bullet["splashDamage"])
-    out.append(f"    {{{u['health']:g}, (float){u['speed'] / 8:g}, {u['armor']:g}, (float){(20 if n == 'horizon' else u['range']) / 8:g}, "
-               f"{(bullet.get('splashDamage') if n == 'crawler' else bullet['damage'] * shots):g}, {reload}}}, /* {n} */ \\")
+    weapons = [w for w in u["weapons"] if w.get("bullet")]
+    reload = max(float(weapons[0].get("reload") or 60), 1) if weapons else 60
+    damage = 0
+    for w in weapons:
+        own = hit(w["bullet"]) if n in ("zenith", "fortress", "horizon") or n not in UNIT_NAMES[:11] else (w["bullet"].get("damage") or 0)
+        damage += own * ((w.get("shoot") or {}).get("shots") or 1) * reload / max(float(w.get("reload") or 60), 1)
+    if n in UNIT_NAMES[:11]:                              # as tuned for the first sectors
+        bullet = weapons[0]["bullet"]
+        shots = (weapons[0].get("shoot") or {}).get("shots") or 1
+        reload = weapons[0]["reload"] / len(u["weapons"])
+        if n in ("zenith", "fortress", "horizon"): bullet = dict(bullet, damage=hit(bullet))
+        damage = bullet.get("splashDamage") if n == "crawler" else bullet["damage"] * shots
+        reload = int(reload)
+    speed = SPEEDS.get(n) or (min(max((weapons[0]["bullet"].get("speed") or 16) / 8, 0.2), 2.0) if weapons else 0.3125)
+    reach = (20 if n == "horizon" else u["range"]) / 8
+    flags = (1 if u.get("flying") else 0) | (2 if n in NAVAL else 0)
+    out.append(f"    {{(float){u['health']:g}, (float){u['speed'] / 8:g}, (float){u['armor']:g}, (float){reach:g}, "
+               f"(float){damage:.4g}, {round(reload)}, (float){speed:g}, {flags}}}, \\")
 out.append("")
+# every turret an enemy base may hold
+TURRET_NAMES = ["duo", "scatter", "scorch", "hail", "arc", "wave", "lancer", "salvo", "swarmer", "cyclone", "ripple",
+                "fuse", "spectre", "meltdown", "foreshadow", "parallax", "segment", "tsunami"]
+FALLBACK = {"arc": 20, "lancer": 140, "meltdown": 300, "foreshadow": 1350, "parallax": 5, "segment": 0, "wave": 4,
+            "tsunami": 8, "fuse": 66}
+out.append("typedef struct { float range, speed, damage; int reload, air, ground; } FoeTurret;")
+out.append(f"static const FoeTurret FOE_TURRETS[{len(TURRET_NAMES)}] = {{")
+for n in TURRET_NAMES:
+    b = blocks[n]
+    ammo = b.get("ammoTypes")
+    bullet = ammo[0][1] if ammo else b.get("shootType") or {}
+    shots = (b.get("shoot") or {}).get("shots") or 1
+    damage = (hit(bullet) or FALLBACK.get(n, 10)) * (1 if n == "fuse" else shots)
+    speed = min(max((bullet.get("speed") or 16) / 8, 0.2), 2.0)
+    out.append(f"    {{(float){b.get('range', 100) / 8:g}, (float){speed:g}, (float){damage:g}, "
+               f"{max(round(b.get('reload') or 30), 2)}, {int(bool(b.get('targetAir', True)))}, "
+               f"{int(bool(b.get('targetGround', True)))}}},     // {n}")
+out.append("};")
 node, gen, mender = (blocks[n] for n in ("power-node", "combustion-generator", "mender"))
 out.append(f"#define NODE_RANGE ((float){node['laserRange']:g})")
 out.append(f"#define BURN_TIME {int(gen['itemDuration'])}")

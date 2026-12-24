@@ -9,7 +9,7 @@ enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM
 #include "blocks_gen.h"
 #include "sectors_gen.h"
 
-#define MAX_SIDE 320
+#define MAX_SIDE 600
 #define MAX_CONVEYORS 4096
 #define MAX_DRILLS 512
 #define CONVEYOR_CAPACITY 3
@@ -27,14 +27,15 @@ enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, 
        CELL_HAIL, CELL_SALVO, CELL_FACTORY };   // always tool + 1
 enum { UNIT_DAGGER, UNIT_MACE, UNIT_FLARE, UNIT_CRAWLER,
        UNIT_ZENITH, UNIT_NOVA, UNIT_ATRAX, UNIT_SPIROCT,
-       UNIT_FORTRESS, UNIT_HORIZON, UNIT_PULSAR, UNIT_TYPES };
+       UNIT_FORTRESS, UNIT_HORIZON, UNIT_PULSAR };     // the others follow, see gen_blocks.py
 enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 
 #define MAX_DEFENSES 2048
-#define MAX_FOES 1024
+#define MAX_FOES 16384
+#define MAX_CORES 32
 #define MAX_ALLIES 16
-#define MAX_UNITS 192
-#define MAX_SPAWNS 4
+#define MAX_UNITS 384
+#define MAX_SPAWNS 32
 #define MAX_PENDING 4096
 #define BUILD_RANGE 27.5f
 #define MAX_BULLETS 512
@@ -57,7 +58,7 @@ typedef struct { int type, reload; float x, y, hp, angle, vx, vy; } Unit;   // p
 typedef struct { float x, y, vx, vy, damage; int ttl, target; bool enemy, flame; int flak; } Bullet;  // flak: 1 + FLAK index, -1 - HAIL_AMMO index
 
 // An enemy building, with its bottom-left tile.
-enum { FOE_OTHER, FOE_WALL, FOE_DUO, FOE_SCATTER, FOE_SCORCH, FOE_HAIL, FOE_CORE };
+enum { FOE_OTHER, FOE_WALL, FOE_CORE, FOE_TURRET = 16 };      // turrets: FOE_TURRET + FOE_TURRETS number
 typedef struct { int x, y, size, type, sprite, reload; float hp, max, angle; } Foe;
 
 typedef struct {
@@ -121,6 +122,10 @@ typedef struct {
     Unit allies[MAX_ALLIES];
     int foeCount, allyCount, allyAge;
     bool hadCores, allyDirty;
+    uint32_t coreSpawns;                     // spawn points that are an enemy core, one bit each
+    int coreCount;                           // enemy cores still standing, and their centres
+    float cores[MAX_CORES][2];
+    uint32_t waterDist[MAX_SIDE * MAX_SIDE]; // the way to the core for ships
     uint32_t allyDist[MAX_SIDE * MAX_SIDE];  // walking cost to the enemy core
 } Game;
 

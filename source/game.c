@@ -57,9 +57,8 @@ static bool isFree(const Game *g, int x, int y, bool water) {
     for (int i = 0; i < g->spawnCount; i++)
         if (hypotf(x - g->spawn[i][0], y - g->spawn[i][1]) < SECTORS[g->sector].dropZone) return false;
     if (!inside(g, x, y) || g->kind[y * g->w + x] != CELL_EMPTY || g->foeAt[y * g->w + x]) return false;
-    for (int i = 0; i < g->foeCount; i++)                  // enemy cores keep builders away
-        if (g->foes[i].type == FOE_CORE && hypotf(x - g->foes[i].x - (g->foes[i].size - 1) * 0.5f,
-                y - g->foes[i].y + (g->foes[i].size - 1) * 0.5f) < SECTORS[g->sector].noBuild) return false;
+    for (int i = 0; i < g->coreCount; i++)                  // enemy cores keep builders away
+        if (hypotf(x + 0.5f - g->cores[i][0], y + 0.5f - g->cores[i][1]) < SECTORS[g->sector].noBuild) return false;
     return water ? (g->tiles[y * g->w + x] & 0x40) != 0 : !(g->tiles[y * g->w + x] & 0x80);
 }
 
@@ -334,7 +333,7 @@ bool researchSpend(Progress *p, int tool, int *inventory) {
 
 bool sectorUnlocked(const Progress *p, int sector) {
     const Sector *s = &SECTORS[sector];
-    return (s->after < 0 || (p->captured >> s->after & 1)) && (p->researched & s->blocks) == s->blocks;
+    return (p->captured & s->after) == s->after && (p->researched & s->blocks) == s->blocks;
 }
 
 static void coreAdd(Game *g, int item) {

@@ -53,19 +53,65 @@ static const FlakDef FLAK[2] = {
 };
 #define FLAK_TRIGGER ((float)3.75)
 #define FLAK_DELAY 5
+#define UNIT_TYPES 35
 #define UNIT_STATS_TABLE \
-    {150, (float)0.0625, 0, (float)18.25, 9, 13}, /* dagger */ \
-    {550, (float)0.0625, 4, (float)6.325, 74, 22}, /* mace */ \
-    {70, (float)0.3375, 0, (float)9.5, 27, 80}, /* flare */ \
-    {150, (float)0.125, 0, (float)5, 80, 24}, /* crawler */ \
-    {700, (float)0.2125, 5, (float)17.5, 58, 40}, /* zenith */ \
-    {200, (float)0.06875, 1, (float)19, 13, 30}, /* nova */ \
-    {600, (float)0.075, 3, (float)13.4824, 13, 9}, /* atrax */ \
-    {1000, (float)0.0675, 9, (float)4.5, 23, 7}, /* spiroct */ \
-    {900, (float)0.05375, 9, (float)29.5, 100, 60}, /* fortress */ \
-    {340, (float)0.20625, 3, (float)2.5, 40.5, 12}, /* horizon */ \
-    {320, (float)0.0875, 4, (float)8.125, 45, 36}, /* pulsar */ \
+    {(float)150, (float)0.0625, (float)0, (float)18.25, (float)9, 13, (float)0.3125, 0}, \
+    {(float)550, (float)0.0625, (float)4, (float)6.325, (float)74, 22, (float)0.525, 0}, \
+    {(float)70, (float)0.3375, (float)0, (float)9.5, (float)27, 80, (float)0.3125, 1}, \
+    {(float)150, (float)0.125, (float)0, (float)5, (float)80, 24, (float)0.3125, 0}, \
+    {(float)700, (float)0.2125, (float)5, (float)17.5, (float)58, 40, (float)0.3125, 1}, \
+    {(float)200, (float)0.06875, (float)1, (float)19, (float)13, 30, (float)0.65, 0}, \
+    {(float)600, (float)0.075, (float)3, (float)13.4824, (float)13, 9, (float)0.3125, 0}, \
+    {(float)1000, (float)0.0675, (float)9, (float)4.5, (float)23, 7, (float)2, 0}, \
+    {(float)900, (float)0.05375, (float)9, (float)29.5, (float)100, 60, (float)0.25, 0}, \
+    {(float)340, (float)0.20625, (float)3, (float)2.5, (float)40.5, 12, (float)0.3125, 1}, \
+    {(float)320, (float)0.0875, (float)4, (float)8.125, (float)45, 36, (float)2, 0}, \
+    {(float)400, (float)0.325, (float)0, (float)16.25, (float)24, 60, (float)0.5, 1}, \
+    {(float)460, (float)0.3125, (float)3, (float)22.25, (float)45.6, 48, (float)0.65, 1}, \
+    {(float)6000, (float)0.15, (float)10, (float)17.5, (float)374, 55, (float)2, 1}, \
+    {(float)24000, (float)0.1, (float)20, (float)8.75, (float)0, 60, (float)0.3125, 1}, \
+    {(float)640, (float)0.0625, (float)9, (float)18.25, (float)90, 110, (float)2, 0}, \
+    {(float)8200, (float)0.055, (float)16, (float)22, (float)190, 155, (float)2, 0}, \
+    {(float)18000, (float)0.0375, (float)14, (float)57, (float)560, 350, (float)2, 0}, \
+    {(float)7200, (float)0.1, (float)17, (float)21.2563, (float)356.2, 40, (float)0.3375, 1}, \
+    {(float)22000, (float)0.0675, (float)22, (float)23, (float)1630, 90, (float)2, 1}, \
+    {(float)9000, (float)0.045, (float)20, (float)25.5, (float)690, 90, (float)1, 0}, \
+    {(float)24000, (float)0.05, (float)30, (float)23.875, (float)196, 18, (float)1.625, 0}, \
+    {(float)8000, (float)0.0775, (float)14, (float)6.375, (float)195, 18, (float)2, 0}, \
+    {(float)22000, (float)0.0625, (float)22, (float)10.75, (float)475.7, 60, (float)2, 0}, \
+    {(float)280, (float)0.1375, (float)2, (float)18.25, (float)40.88, 26, (float)0.3125, 2}, \
+    {(float)600, (float)0.1125, (float)4, (float)27.0625, (float)127, 20, (float)0.525, 2}, \
+    {(float)910, (float)0.10625, (float)7, (float)25.7454, (float)228, 65, (float)0.4, 2}, \
+    {(float)11000, (float)0.09125, (float)12, (float)30.125, (float)650.2, 45, (float)0.525, 2}, \
+    {(float)22000, (float)0.0775, (float)16, (float)62, (float)1250, 110, (float)2, 2}, \
+    {(float)270, (float)0.1125, (float)3, (float)12.5, (float)2.912, 1, (float)0.2, 2}, \
+    {(float)560, (float)0.10375, (float)4, (float)7.15, (float)64.89, 10, (float)0.425, 2}, \
+    {(float)870, (float)0.1075, (float)6, (float)27.7078, (float)3.667, 2, (float)0.2, 2}, \
+    {(float)12000, (float)0.0875, (float)12, (float)22.5, (float)120, 8, (float)0.2, 2}, \
+    {(float)20000, (float)0.08125, (float)20, (float)11.375, (float)522.6, 130, (float)0.625, 2}, \
+    {(float)100, (float)0.1875, (float)0, (float)6.25, (float)0, 60, (float)0.3125, 1}, \
 
+typedef struct { float range, speed, damage; int reload, air, ground; } FoeTurret;
+static const FoeTurret FOE_TURRETS[18] = {
+    {(float)20, (float)0.3125, (float)9, 20, 1, 1},     // duo
+    {(float)27.5, (float)0.5, (float)72, 18, 1, 0},     // scatter
+    {(float)7.5, (float)0.41875, (float)17, 6, 0, 1},     // scorch
+    {(float)29.375, (float)0.375, (float)53, 60, 0, 1},     // hail
+    {(float)11.25, (float)2, (float)12, 35, 0, 1},     // arc
+    {(float)13.75, (float)0.4375, (float)4, 3, 1, 1},     // wave
+    {(float)20.625, (float)2, (float)140, 80, 0, 1},     // lancer
+    {(float)23.75, (float)0.3125, (float)60, 29, 1, 1},     // salvo
+    {(float)30, (float)0.4625, (float)220, 34, 1, 1},     // swarmer
+    {(float)25, (float)0.5, (float)51, 10, 1, 1},     // cyclone
+    {(float)36.25, (float)0.375, (float)440, 120, 0, 1},     // ripple
+    {(float)11.25, (float)2, (float)66, 35, 1, 1},     // fuse
+    {(float)32.5, (float)0.9375, (float)50, 7, 1, 1},     // spectre
+    {(float)24.375, (float)2, (float)78, 90, 1, 1},     // meltdown
+    {(float)62.5, (float)2, (float)1350, 200, 1, 1},     // foreshadow
+    {(float)37.5, (float)2, (float)5, 30, 1, 0},     // parallax
+    {(float)22.5, (float)2, (float)0, 8, 1, 1},     // segment
+    {(float)23.75, (float)0.5, (float)0.4, 3, 1, 1},     // tsunami
+};
 #define NODE_RANGE ((float)6)
 #define BURN_TIME 120
 #define GENERATOR_POWER ((float)1)

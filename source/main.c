@@ -201,12 +201,10 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
     for (int i = 0; i < game.foeCount; i++) {
         const Foe *o = &game.foes[i];
         float cx = o->x * TILE + o->size * 8 - camX, cy = o->y * TILE + 16 - o->size * 8 - camY;
-        if (cx < -32 || cy < -32 || cx > viewW + 32 || cy > SCREEN_H + 32) continue;
-        if (o->type >= FOE_DUO && o->type <= FOE_HAIL) {
-            const int *art = o->type == FOE_DUO ? SPR_DUO : o->type == FOE_SCATTER ? SPR_SCATTER
-                           : o->type == FOE_HAIL ? SPR_HAIL : SPR_SCORCH;
-            sprite(sheet, art[0], cx, cy, 0, 0.55f, &red);
-            sprite(sheet, art[1], cx, cy, o->angle + (float)M_PI / 2, 0.65f, &red);
+        if (cx < -48 || cy < -48 || cx > viewW + 48 || cy > SCREEN_H + 48) continue;
+        if (o->type >= FOE_TURRET) {
+            sprite(sheet, SPR_BASE[o->size > 4 ? 3 : o->size - 1], cx, cy, 0, 0.55f, &red);
+            sprite(sheet, o->sprite, cx, cy, o->angle + (float)M_PI / 2, 0.65f, &red);
         } else sprite(sheet, o->sprite, cx, cy, 0, 0.55f, &red);
         if (o->hp < o->max) {
             float half = o->size * 7;
@@ -467,10 +465,9 @@ static bool touchMenu(int px, int py, int *tool, int *dir, bool *paused) {
 static void drawMinimap(C2D_SpriteSheet mini, float scale, float camX, float camY, int viewH) {
     pane(MAP_X - 2, MAP_Y - 2, MAP_SIZE + 4, MAP_SIZE + 4);
     C2D_DrawImageAt(C2D_SpriteSheetGetImage(mini, 0), MAP_X, MAP_Y, 0.6f, NULL, MAP_SIZE / (float)mapW, scale);
-    for (int i = 0; i < game.foeCount; i++)
-        if (game.foes[i].type == FOE_CORE)
-            C2D_DrawCircleSolid(MAP_X + game.foes[i].x * scale, MAP_Y + game.foes[i].y * scale, 0.7f, 3,
-                                C2D_Color32(240, 70, 70, 255));
+    for (int i = 0; i < game.coreCount; i++)
+        C2D_DrawCircleSolid(MAP_X + game.cores[i][0] * scale, MAP_Y + game.cores[i][1] * scale, 0.7f, 3,
+                            C2D_Color32(240, 70, 70, 255));
     float rx = MAP_X + camX / TILE * scale, ry = MAP_Y + camY / TILE * scale;
     float rw = viewW / TILE * scale, rh = viewH / TILE * scale;
     C2D_DrawRectSolid(rx, ry, 0.7f, rw, 1, ACCENT);
@@ -845,17 +842,30 @@ static void backButton(void) {
     text(140, 213, 0.45f, WHITE, "Retour");
 }
 
+#define ROWS 5
+static int listTop;                      // first sector shown, in menu order
+
+static void scrollList(int by) {
+    listTop += by;
+    if (listTop > SECTOR_COUNT - ROWS) listTop = SECTOR_COUNT - ROWS;
+    if (listTop < 0) listTop = 0;
+}
+
 static void drawSectorList(bool loading) {
     text(loading ? 92 : 100, 2, 0.45f, ACCENT, loading ? "Charger une partie" : "Campagne : Serpulo");
-    for (int i = 0; i < SECTOR_COUNT; i++) {
-        float y = 16 + i * 31;
+    char count[48];
+    snprintf(count, sizeof count, "%d-%d/%d ↕", listTop + 1, listTop + ROWS, SECTOR_COUNT);
+    text(262, 3, 0.36f, GRAY, count);
+    for (int row = 0; row < ROWS; row++) {
+        int i = SECTOR_ORDER[listTop + row];
+        float y = 16 + row * 37;
         bool usable = unlocked(i) && (!loading || hasSave(i));
-        pane(20, y, 280, 29);
-        if (usable) frameRect(20, y, 280, 29, ACCENT);
-        text(34, y + 2, 0.42f, usable ? WHITE : GRAY, SECTORS[i].name);
+        pane(20, y, 280, 34);
+        if (usable) frameRect(20, y, 280, 34, ACCENT);
+        text(34, y + 3, 0.45f, usable ? WHITE : GRAY, SECTORS[i].name);
         const char *status = loading && !hasSave(i) ? "Aucune sauvegarde" : !unlocked(i) ? "Capture le secteur précédent et recherche" : hasSave(i) ? "Partie en cours : toucher pour reprendre"
                            : progress.captured & (1u << i) ? "Capturé : toucher pour rejouer" : "Toucher pour commencer";
-        text(34, y + 16, 0.33f, GRAY, status);
+        text(34, y + 19, 0.36f, GRAY, status);
     }
     backButton();
     if (!loading) {
@@ -927,8 +937,8 @@ int main(void) {
                 else if (screen == SCREEN_CAMPAIGN && t.py >= 206 && t.px >= 216) screen = SCREEN_TREE;
                 else if (screen == SCREEN_SETTINGS) tapSettings(t.px, t.py);
                 else if (screen != SCREEN_ABOUT) {
-                    int i = (t.py - 16) / 31;
-                    if (t.px >= 20 && t.px < 300 && t.py >= 16 && i < SECTOR_COUNT && (t.py - 16) % 31 < 29
+                    int row = (t.py - 16) / 37, i = row >= 0 && row < ROWS ? SECTOR_ORDER[listTop + row] : -1;
+                    if (t.px >= 20 && t.px < 300 && t.py >= 16 && i >= 0 && (t.py - 16) % 37 < 34
                             && unlocked(i) && (screen == SCREEN_CAMPAIGN || hasSave(i))) {
                         ok = startSector(i);
                         inMenu = false;
@@ -962,6 +972,14 @@ int main(void) {
                 C3D_FrameEnd(0);
             }
             continue;
+        }
+        if (inMenu && (screen == SCREEN_CAMPAIGN || screen == SCREEN_LOAD)) {
+            static int held_for;                 // one step, then repeat while held
+            circlePosition pad;
+            hidCircleRead(&pad);
+            int way = (held & KEY_DDOWN) || pad.dy < -60 ? 1 : (held & KEY_DUP) || pad.dy > 60 ? -1 : 0;
+            if (!way) held_for = 0;
+            else if (held_for++ % 10 == 0) scrollList(way);
         }
         // scroll the tech tree with the stick or the D-pad
         if (ok && (treeInGame || (inMenu && screen == SCREEN_TREE))) {

@@ -13,7 +13,9 @@ restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). 
   pompe mécanique, tuyau, routeur et jonction à eau, générateur à vapeur, four, fonderie de silicium,
   Hail (artillerie, sol seulement) et Salvo (rafales). Le titane demande la foreuse pneumatique.
 - Cinq secteurs de survie, dont Stained Mountains (300×300) avec les Fortress, Horizon et Pulsar.
-- Un secteur d'attaque, Fungal Pass : détruire les deux noyaux ennemis. L'usine terrestre (silicium, plomb, courant)
+- Les 28 secteurs de Serpulo sont dans la campagne (liste à faire défiler au stick), avec toutes les unités ennemies.
+  Les bateaux restent sur l'eau. Les attaques se gagnent en détruisant tous les noyaux ennemis.
+- Secteurs d'attaque, par exemple Fungal Pass : détruire les deux noyaux ennemis. L'usine terrestre (silicium, plomb, courant)
   produit des Daggers qui avancent seuls ; le drone et les tourelles tirent aussi sur la base.
 - L'eau accélère les foreuses et refroidit les tourelles. L'arbre de recherche défile avec le stick.
 - Arbre de recherche (coûts du jeu) et sauvegarde sur la carte SD (`/3ds/mindustry-3ds/`).
@@ -44,7 +46,7 @@ Inutile pour compiler. Avec une copie du code de Mindustry (Python 3 et Pillow) 
 
     python3 tools/gen_blocks.py .
     python3 tools/gen_sectors.py <dossier Mindustry> .
-    python3 tools/convert.py <dossier Mindustry> . groundZero frozenForest crateredBattleground biomassFacility stainedMountains fungalPass
+    python3 tools/convert.py <dossier Mindustry> . groundZero frozenForest crateredBattleground biomassFacility $(cat tools/sectors.txt)
 
 `data/content-160.9.zip` contient les données extraites avec `tools/ExtractContent.java` et
 `server-release.jar` (publication officielle de Mindustry) :

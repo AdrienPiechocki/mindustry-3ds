@@ -1,6 +1,4 @@
 // Attack sectors: the enemy base, the units made by the player's factory. Included by combat.inc. GPL-3.0.
-#define HAIL_SPEED (HAIL_AMMO[0].speed)
-
 void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite) {
     if (g->foeCount >= MAX_FOES || size < 1 || !inside(g, x, y - size + 1) || !inside(g, x + size - 1, y)) return;
     g->foes[g->foeCount] = (Foe){.x = x, .y = y, .size = size, .type = type, .sprite = sprite,
@@ -8,7 +6,13 @@ void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite) {
     g->foeCount++;
     for (int dy = 1 - size; dy <= 0; dy++)
         for (int dx = 0; dx < size; dx++) g->foeAt[(y + dy) * g->w + x + dx] = g->foeCount;
-    if (type == FOE_CORE) g->hadCores = true;
+    if (type == FOE_CORE && g->coreCount < MAX_CORES) {
+        g->cores[g->coreCount][0] = x + size * 0.5f;
+        g->cores[g->coreCount++][1] = y + 1 - size * 0.5f;
+        g->hadCores = true;
+        for (int p = 0; p < g->spawnCount; p++)
+            if (g->foeAt[g->spawn[p][1] * g->w + g->spawn[p][0]] == g->foeCount) g->coreSpawns |= 1u << p;
+    }
     g->allyDirty = true;
 }
 
@@ -22,6 +26,13 @@ static void hurtFoe(Game *g, int i, float damage) {
     g->foes[i].hp -= damage;
     if (g->foes[i].hp > 0) return;
     foeMark(g, i, 0);
+    const Foe *f = &g->foes[i];
+    for (int k = 0; f->type == FOE_CORE && k < g->coreCount; k++)
+        if (g->cores[k][0] == f->x + f->size * 0.5f && g->cores[k][1] == f->y + 1 - f->size * 0.5f) {
+            g->cores[k][0] = g->cores[--g->coreCount][0];
+            g->cores[k][1] = g->cores[g->coreCount][1];
+            break;
+        }
     g->foes[i] = g->foes[--g->foeCount];                  // the last one takes the free slot
     if (i < g->foeCount) foeMark(g, i, i + 1);
     g->allyDirty = true;
@@ -35,20 +46,34 @@ static float foeDistance(const Foe *f, float x, float y) {
     return hypotf(dx, dy);
 }
 
-// The nearest enemy building within range, described as a unit standing still.
-static bool nearestFoe(const Game *g, float x, float y, float range, Unit *at) {
-    float best = range;
-    bool found = false;
-    for (int i = 0; i < g->foeCount; i++) {
-        const Foe *f = &g->foes[i];
-        if (fabsf(f->x - x) > range + 3 || fabsf(f->y - y) > range + 3) continue;
-        float d = foeDistance(f, x, y);
-        if (d >= best) continue;
-        best = d;
-        found = true;
-        *at = (Unit){.x = f->x + f->size * 0.5f, .y = f->y + 1 - f->size * 0.5f, .hp = f->hp};
+// The nearest enemy building within range, described as a unit standing still on that tile.
+// Looking through the tiles around costs time, so each shooter remembers its last one.
+#define SHOOTERS (MAX_DEFENSES + 1 + MAX_ALLIES)
+static int remembered[SHOOTERS];
+static uint8_t lookIn[SHOOTERS];
+
+static bool nearestFoe(const Game *g, int who, float x, float y, float range, Unit *at) {
+    if (!g->foeCount) return false;
+    int cell = remembered[who];
+    bool known = cell > 0 && cell < g->w * g->h && g->foeAt[cell]
+              && hypotf(cell % g->w + 0.5f - x, cell / g->w + 0.5f - y) < range;
+    if (!known) {
+        if (lookIn[who]) { lookIn[who]--; return false; }
+        lookIn[who] = 15;
+        float best = range * range;
+        cell = 0;
+        int r = (int)range + 1;
+        for (int ty = (int)y - r; ty <= (int)y + r; ty++)
+            for (int tx = (int)x - r; tx <= (int)x + r; tx++) {
+                if (!inside(g, tx, ty) || !g->foeAt[ty * g->w + tx]) continue;
+                float dx = tx + 0.5f - x, dy = ty + 0.5f - y;
+                if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; cell = ty * g->w + tx; }
+            }
+        remembered[who] = cell;
+        if (!cell) return false;
     }
-    return found;
+    *at = (Unit){.x = cell % g->w + 0.5f, .y = cell / g->w + 0.5f, .hp = g->foes[g->foeAt[cell] - 1].hp};
+    return true;
 }
 
 static void flameFoes(Game *g, float x, float y, float angle) {
@@ -69,12 +94,12 @@ static void hitAlly(Game *g, float x, float y, float damage) {
 static void tickFoes(Game *g) {
     for (int i = 0; i < g->foeCount; i++) {
         Foe *f = &g->foes[i];
-        if (f->type < FOE_DUO || f->type > FOE_HAIL) continue;
+        if (f->type < FOE_TURRET) continue;
         if (f->reload > 0) { f->reload--; continue; }
+        const FoeTurret *t = &FOE_TURRETS[f->type - FOE_TURRET];
         float cx = f->x + f->size * 0.5f, cy = f->y + 1 - f->size * 0.5f;
-        float range = f->type == FOE_DUO ? DUO_RANGE : f->type == FOE_SCATTER ? SCATTER_RANGE
-                    : f->type == FOE_SCORCH ? SCORCH_RANGE : HAIL_RANGE;
-        bool air = f->type == FOE_DUO || f->type == FOE_SCATTER, ground = f->type != FOE_SCATTER;
+        float range = t->range;
+        bool air = t->air, ground = t->ground;
         float best = range, ax = 0, ay = 0;
         int target = -1;
         if (air && !g->drone.respawn) {
@@ -96,12 +121,8 @@ static void tickFoes(Game *g) {
         #undef CONSIDER
         if (target == -1) { f->reload = 20; continue; }
         f->angle = atan2f(ay - cy, ax - cx);
-        float speed = f->type == FOE_SCATTER ? FLAK[0].speed : f->type == FOE_HAIL ? HAIL_SPEED : DUO_BULLET_SPEED;
-        float damage = f->type == FOE_DUO ? DUO_DAMAGE : f->type == FOE_SCATTER ? FLAK[0].damage
-                     : f->type == FOE_SCORCH ? SCORCH_DAMAGE : HAIL_AMMO[0].damage;
-        shoot(g, cx, cy, ax, ay, speed, damage, target, true, f->type == FOE_SCORCH);
-        f->reload = f->type == FOE_DUO ? DUO_RELOAD : f->type == FOE_SCATTER ? FLAK[0].reload
-                  : f->type == FOE_SCORCH ? SCORCH_RELOAD : HAIL_AMMO[0].reload;
+        shoot(g, cx, cy, ax, ay, t->speed, t->damage, target, true, f->type == FOE_TURRET + 2);     // 2: scorch
+        f->reload = t->reload;
     }
 }
 
@@ -166,7 +187,7 @@ static void tickAllies(Game *g) {
             float d = hypotf(g->units[k].x - u->x, g->units[k].y - u->y);
             if (d < best) { best = d; target = &g->units[k]; }
         }
-        if (!target && nearestFoe(g, u->x, u->y, s->range, &building)) target = &building;
+        if (!target && nearestFoe(g, MAX_DEFENSES + 1 + i, u->x, u->y, s->range, &building)) target = &building;
         // march until something is in reach, then close in a little
         bool move = !target || best > s->range * 0.7f;
         int cx = (int)u->x, cy = (int)u->y;
