@@ -135,6 +135,7 @@ static void drawBuildings(C2D_SpriteSheet sheet, int camX, int camY, int frame) 
 }
 
 static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy);
+static void blockThumb(C2D_SpriteSheet sheet, int tool, float cx, float cy, float box);
 
 static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
     for (int i = 0; i < spawnCount; i++)
@@ -464,7 +465,8 @@ static int categoryOf(int tool) {
     return 0;
 }
 
-static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy) {
+// A block as on the map (box 0), or shrunk to fit a square of that side in the menus.
+static void drawBlock(C2D_SpriteSheet sheet, int tool, float cx, float cy, float box) {
     static const int *const ART[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, SPR_DUO, SPR_WALL, SPR_ROUTER,
         SPR_JUNCTION, SPR_BIGWALL, SPR_SCATTER, SPR_SCORCH, SPR_PRESS, SPR_PDRILL, SPR_NODE, SPR_GENERATOR, SPR_MENDER,
         SPR_PUMP, SPR_CONDUIT, SPR_LROUTER, SPR_LJUNCTION, SPR_STEAM, SPR_KILN, SPR_SMELTER, SPR_HAIL, SPR_SALVO, SPR_FACTORY,
@@ -473,7 +475,18 @@ static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy) {
     int layers = isDrill(tool + 1) ? 3 : isTurret(tool + 1) && tool != TOOL_DUO ? 2
                : tool == TOOL_DUO || tool == TOOL_SCATTER || tool == TOOL_SCORCH
                || tool == TOOL_CONDUIT || tool == TOOL_LROUTER || tool == TOOL_HAIL || tool == TOOL_SALVO ? 2 : 1;
-    for (int i = 0; i < layers; i++) sprite(sheet, ART[tool][i], cx, cy, 0, 0.6f + i * 0.02f, NULL);
+    float side = gameSize(tool) * TILE, scale = box && side > box ? box / side : 1;     // every layer alike
+    for (int i = 0; i < layers; i++) {
+        C2D_Image img = C2D_SpriteSheetGetImage(sheet, ART[tool][i]);
+        C2D_DrawImageAt(img, cx - img.subtex->width * scale / 2, cy - img.subtex->height * scale / 2,
+                        0.6f + i * 0.02f, NULL, scale, scale);
+    }
+}
+
+static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy) { drawBlock(sheet, tool, cx, cy, 0); }
+
+static void blockThumb(C2D_SpriteSheet sheet, int tool, float cx, float cy, float box) {
+    drawBlock(sheet, tool, cx, cy, box);
 }
 
 static const char *BLOCK_NAMES[2][TOOL_COUNT] = {{"Conveyor", "Mechanical Drill", "Duo", "Copper Wall", "Router",
@@ -543,7 +556,7 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
 
     // selected block: name and cost, red when it cannot be paid
     pane(PANEL_X, 2, 170, 84);
-    blockIcon(sheet, tool, PANEL_X + 22, 24);
+    blockThumb(sheet, tool, PANEL_X + 22, 24, 34);
     text(PANEL_X + 156, 6, 0.45f, ACCENT, "?");            // the block's card
     text(PANEL_X + 44, 8, 0.45f, WHITE, BLOCK_NAMES[settings.french][tool]);
     if (game.unlocked >> tool & 1) drawCost(sheet, PANEL_X + 44, 20, BLOCKS[tool].cost, game.inventory, 2);
@@ -561,7 +574,7 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     for (int i = 0; i < 12 && MENU[category][i]; i++) {
         float x = PANEL_X + 2 + (i % 4) * CELL, y = GRID_Y + 2 + (i / 4) * CELL;
         if (!(game.unlocked >> (MENU[category][i] - 1) & 1)) continue;
-        blockIcon(sheet, MENU[category][i] - 1, x + CELL / 2, y + CELL / 2);
+        blockThumb(sheet, MENU[category][i] - 1, x + CELL / 2, y + CELL / 2, CELL - 4);
         if (MENU[category][i] == B(tool)) frameRect(x, y, CELL, CELL, ACCENT);
     }
     if (!game.unlocked) text(PANEL_X + 8, GRID_Y + 40, 0.42f, ACCENT, L("No block yet:\nopen the tech\ntree below.", "Aucun bloc :\nouvre l'arbre\nci-dessous."));
@@ -644,7 +657,7 @@ static void drawToolbar(C2D_SpriteSheet sheet, int tool, bool erasing, int dir, 
     if (palette) frameRect(2, BAR_Y + 1, SLOT - 4, 34, ACCENT);
     for (int i = 0; i < RECENT; i++) {
         if (!(game.unlocked >> recent[i] & 1)) continue;
-        blockIcon(sheet, recent[i], (i + 1) * SLOT + SLOT / 2, BAR_Y + 18);
+        blockThumb(sheet, recent[i], (i + 1) * SLOT + SLOT / 2, BAR_Y + 18, 28);
         if (!erasing && recent[i] == tool) frameRect((i + 1) * SLOT + 3, BAR_Y + 1, SLOT - 6, 34, ACCENT);
     }
     text(6 * SLOT + 15, BAR_Y + 9, 0.55f, C2D_Color32(240, 90, 90, 255), "X");
@@ -660,7 +673,7 @@ static void drawToolbar(C2D_SpriteSheet sheet, int tool, bool erasing, int dir, 
     for (int i = 0; MENU[tab][i]; i++) {
         float x = PAL_X + (i % PALETTE_COLS) * CELL, y = PAL_Y + (i / PALETTE_COLS) * CELL;
         if (!(game.unlocked >> (MENU[tab][i] - 1) & 1)) continue;
-        blockIcon(sheet, MENU[tab][i] - 1, x + CELL / 2, y + CELL / 2);
+        blockThumb(sheet, MENU[tab][i] - 1, x + CELL / 2, y + CELL / 2, CELL - 4);
         if (MENU[tab][i] == B(tool)) frameRect(x, y, CELL, CELL, ACCENT);
     }
     for (int i = 0; i < 10; i++) {
@@ -964,13 +977,15 @@ static void drawTree(C2D_SpriteSheet sheet, int selected, const int *inventory) 
         C2D_DrawLine(px, py, line, x, y, line, 2, 0.3f);
     }
     pane(2, 84, 32, 32);
-    sprite(sheet, SPR_CORE[0], 18, 100, 0, 0.5f, NULL);
+    C2D_Image core = C2D_SpriteSheetGetImage(sheet, SPR_CORE[0]);          // shrunk into its box
+    float fit = 28.0f / core.subtex->width;
+    C2D_DrawImageAt(core, 18 - core.subtex->width * fit / 2, 100 - core.subtex->height * fit / 2, 0.5f, NULL, fit, fit);
     for (int i = 0; i < TOOL_COUNT; i++) {
         float x = NODE[i][0], y = NODE[i][1] - treeScroll;
         if (y < -NODE_SIZE || y > TREE_HEIGHT) continue;
         bool done = progress.researched >> i & 1;
         pane(x, y, NODE_SIZE, NODE_SIZE);
-        blockIcon(sheet, i, x + NODE_SIZE / 2, y + NODE_SIZE / 2);
+        blockThumb(sheet, i, x + NODE_SIZE / 2, y + NODE_SIZE / 2, NODE_SIZE - 4);
         if (!done) C2D_DrawRectSolid(x + 2, y + 2, 0.7f, NODE_SIZE - 4, NODE_SIZE - 4,
                                      C2D_Color32(0, 0, 0, researchOpen(&progress, i) ? 110 : 200));
         if (done) frameRect(x, y, NODE_SIZE, NODE_SIZE, C2D_Color32(130, 220, 130, 255));
@@ -991,7 +1006,7 @@ static void drawTree(C2D_SpriteSheet sheet, int selected, const int *inventory) 
 static void drawTreeInfo(C2D_SpriteSheet sheet, int selected, const int *inventory, bool fromGame) {
     char line[96];
     text(20, 16, 0.6f, ACCENT, L("Tech Tree", "Arbre technologique"));
-    blockIcon(sheet, selected, 36, 70);
+    blockThumb(sheet, selected, 36, 70, 40);
     text(64, 62, 0.55f, WHITE, BLOCK_NAMES[settings.french][selected]);
     bool done = progress.researched >> selected & 1;
     if (done) text(20, 100, 0.45f, C2D_Color32(130, 220, 130, 255), L("Researched", "Recherché"));

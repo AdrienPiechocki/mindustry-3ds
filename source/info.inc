@@ -7,7 +7,7 @@
 // Wrapped text; returns the line under it.
 static float paragraph(float x, float y, float size, u32 color, const char *str) {
     char line[256] = "";
-    size_t used = 0;
+    size_t used = 0;          // the texts are far shorter than a line buffer
     while (*str) {
         size_t word = strcspn(str, " \n");
         char tried[256];
@@ -157,7 +157,7 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
 static void drawInfo(C2D_SpriteSheet sheet, int tool, const int *have) {
     char line[96];
     C2D_DrawRectSolid(0, 0, 0.5f, SCREEN_W, SCREEN_H, C2D_Color32(0, 0, 0, 255));
-    blockIcon(sheet, tool, 30, 26);
+    blockThumb(sheet, tool, 30, 26, 40);
     text(58, 8, 0.6f, ACCENT, BLOCK_NAMES[settings.french][tool]);
     int size = gameSize(tool);
     int length = snprintf(line, sizeof line, L("Health %d   Size %dx%d", "Vie %d   Taille %dx%d"), BLOCKS[tool].health, size, size);
