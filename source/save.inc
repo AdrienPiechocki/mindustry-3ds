@@ -125,17 +125,22 @@ bool gameLoad(Game *g, FILE *f) {
         GET(foes); GET(allies);
         if ((unsigned)foes > MAX_FOES || (unsigned)allies > MAX_ALLIES) return false;
         // the map already gave the base: keep the buildings still standing, with their health
-        static float left[MAX_FOES];
+        static float left[MAX_FOES], charge[MAX_FOES];
+        static int count[MAX_FOES];
         for (int i = 0; i < g->foeCount; i++) left[i] = 0;
         for (int i = 0; i < foes; i++) {
             Foe o;
             GET(o);
             if (!inside(g, o.x, o.y)) return false;
             int at = g->foeAt[o.y * g->w + o.x];
-            if (at) left[at - 1] = o.hp;
+            if (at) { left[at - 1] = o.hp; count[at - 1] = o.reload; charge[at - 1] = o.angle; }
         }
         for (int i = g->foeCount - 1; i >= 0; i--) {
-            if (left[i] > 0) g->foes[i].hp = left[i];
+            if (left[i] > 0) {
+                g->foes[i].hp = left[i];
+                g->foes[i].reload = count[i];                  // factories and shields carry on
+                g->foes[i].angle = charge[i];
+            }
             else hurtFoe(g, i, 1e9f);
         }
         g->allyCount = allies;

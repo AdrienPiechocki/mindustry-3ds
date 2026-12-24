@@ -235,6 +235,19 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
                               C2D_Color32(240, 90, 90, 255));
         }
     }
+    for (int i = 0; i < game.foeCount; i++) {           // the edge of the enemy shields
+        const Foe *o = &game.foes[i];
+        if (!gameShieldUp(o)) continue;
+        float cx = o->x * TILE + o->size * 8 - camX, cy = o->y * TILE + 16 - o->size * 8 - camY, r = 12.7125f * TILE;
+        if (cx < -r || cy < -r || cx > viewW + r || cy > SCREEN_H + r) continue;
+        u32 edge = C2D_Color32(255, 120, 100, 200), fill = C2D_Color32(230, 70, 70, 30);
+        for (int k = 0; k < 6; k++) {
+            float a = k * (float)M_PI / 3, b = a + (float)M_PI / 3;
+            float ax = cx + cosf(a) * r, ay = cy + sinf(a) * r, bx = cx + cosf(b) * r, by = cy + sinf(b) * r;
+            C2D_DrawTriangle(cx, cy, fill, ax, ay, fill, bx, by, fill, 0.8f);
+            C2D_DrawLine(ax, ay, edge, bx, by, edge, 2, 0.81f);
+        }
+    }
     if (game.rally)                                     // where your units gather
         C2D_DrawCircleSolid(game.rallyX * TILE - camX, game.rallyY * TILE - camY, 0.55f, 14,
                             C2D_Color32(120, 220, 120, 90));
@@ -744,6 +757,12 @@ static void newGame(int sector) {
     if (f && fread(&count, sizeof count, 1, f) != 1) count = 0;
     for (int i = 0; i < count && fread(foe, sizeof foe, 1, f) == 1; i++)
         gameAddFoe(&game, foe[0], foe[1], foe[2], foe[3], foe[4], foe[5]);
+    if (f) fclose(f);
+    snprintf(path, sizeof path, "romfs:/make%d.bin", sector);    // and its factories
+    f = fopen(path, "rb");
+    u16 made[19];
+    if (f && fread(&count, sizeof count, 1, f) != 1) count = 0;
+    for (int i = 0; f && i < count && fread(made, sizeof made, 1, f) == 1; i++) gameAddMaker(&game, made);
     if (f) fclose(f);
 }
 

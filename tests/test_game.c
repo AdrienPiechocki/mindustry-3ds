@@ -11,6 +11,7 @@ static uint8_t tiles[32 * 32];
 static void run(int ticks) { while (ticks--) gameTick(&g); }
 
 static void testRules(void);
+static void loadMakers(int sector);
 static void flat(int w, int h) {                 // an empty map with the core on the left
     static uint8_t ground[64 * 64];
     memset(ground, 0, sizeof ground);
@@ -594,6 +595,7 @@ int main(void) {
         for (int i = 0; i < count && fread(foe, 2, 6, f) == 6; i++)
             gameAddFoe(&g, foe[0], foe[1], foe[2], foe[3], foe[4], foe[5]);
         fclose(f);
+        loadMakers(sector);
         g.coreHealth = 1e9f;
         for (int i = 0; i < 8; i++) gameCallWave(&g);
         int units = g.unitCount;
@@ -839,6 +841,21 @@ int main(void) {
     return 0;
 }
 
+// The enemy factories of a sector, as the game loads them.
+static void loadMakers(int sector) {
+    char path[64];
+    snprintf(path, sizeof path, "romfs/make%d.bin", sector);
+    FILE *f = fopen(path, "rb");
+    uint16_t count = 0, made[19];
+    assert(f && fread(&count, sizeof count, 1, f) == 1);
+    for (int i = 0; i < count; i++) {
+        assert(fread(made, sizeof made, 1, f) == 1);
+        gameAddMaker(&g, made);
+    }
+    fclose(f);
+    assert(g.makerCount == count);
+}
+
 static void testRules(void) {
     // Guardians: the effect of the wave makes them tougher, and every filtered group finds its spawn
     int guardians = 0, filtered = 0;
@@ -913,4 +930,65 @@ static void testRules(void) {
         gameTick(&g);
     }
     assert(g.allyCount == UNIT_CAP);
+
+    // an enemy factory feeding a reconstructor: nothing for two minutes, then upgraded units
+    flat(64, 32);
+    g.healthScale = 1;
+    gameAddFoe(&g, 40, 18, 3, FOE_FACTORY, 10000, 0);
+    gameAddFoe(&g, 43, 18, 3, FOE_RECONSTRUCTOR, 10000, 0);
+    uint16_t made[19] = {40, 18, UNIT_DAGGER, 900, 46, 17, 1, 43, 18, UNIT_MACE, 600};
+    gameAddMaker(&g, made);
+    assert(g.makerCount == 1);
+    run(7200 + 899);
+    assert(g.unitCount == 0);
+    run(2);
+    assert(g.unitCount == 1 && g.units[0].type == UNIT_MACE);
+    FILE *f = tmpfile();                                     // a save keeps the factory going
+    run(500);
+    int made_so_far = g.foes[0].reload;
+    assert(made_so_far > 0 && gameSave(&g, f));
+    rewind(f);
+    g.foes[0].reload = -7200;
+    assert(gameLoad(&g, f) && g.foes[0].reload == made_so_far);
+    fclose(f);
+    gameAddFoe(&g, 50, 8, 1, FOE_OTHER, 100, 0);
+    g.foes[1].hp = 0.5f;
+    for (int i = 0; i < g.foeCount; i++) if (g.foes[i].type == FOE_RECONSTRUCTOR) {   // destroy it
+        g.foes[i] = g.foes[--g.foeCount];
+        for (int y = 16; y <= 18; y++) for (int x = 43; x <= 45; x++) g.foeAt[y * 64 + x] = 0;
+        g.foeAt[8 * 64 + 50] = i + 1;
+        break;
+    }
+    g.unitCount = 0;
+    run(400);
+    assert(g.unitCount == 1 && g.units[0].type == UNIT_DAGGER);
+
+    // menders heal the base, repair points the units
+    flat(64, 32);
+    gameAddFoe(&g, 40, 17, 2, FOE_MEND, 320, 0);
+    gameAddFoe(&g, 44, 16, 1, FOE_OTHER, 1000, 0);
+    gameAddFoe(&g, 40, 20, 2, FOE_BIGREPAIR, 200, 0);
+    g.foes[1].hp = 100;
+    g.units[g.unitCount++] = (Unit){.type = UNIT_DAGGER, .hp = 10, .x = 41, .y = 22, .reload = 100000};
+    run(30);
+    assert(g.units[0].hp > 90);
+    run(250);
+    assert(g.foes[1].hp == 210);                             // 11% of 1000
+
+    // a shield stops your shots, and gives way once it has soaked up enough
+    flat(64, 32);
+    gameAddFoe(&g, 45, 17, 3, FOE_SHIELD, 100000, 0);
+    gameAddFoe(&g, 38, 16, 1, FOE_OTHER, 100000, 0);          // inside the shield
+    assert(gameBuild(&g, TOOL_DUO, 30, 16, 0));
+    g.defenses[0].ammo = 30;
+    run(120);
+    assert(g.foes[1].hp == 100000 && g.foes[0].angle > 0);
+    for (int t = 0; t < 1200; t++) { g.defenses[0].ammo = 30; run(1); }
+    assert(!g.foes[0].reload && g.foes[1].hp == 100000);     // one duo never gets through
+    g.foes[0].angle = 1000;                                  // as if heavier guns had been at it
+    for (int t = 0; t < 60 && !g.foes[0].reload; t++) { g.defenses[0].ammo = 30; run(1); }
+    assert(g.foes[0].reload);
+    g.defenses[0].ammo = 30;
+    run(120);
+    assert(g.foes[1].hp < 100000);
 }

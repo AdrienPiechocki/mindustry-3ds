@@ -73,6 +73,7 @@ void gameSetDifficulty(Game *g, int level) {
 }
 
 static void hurtFoe(Game *g, int i, float damage);
+#define MEND_RELOAD 250
 static void spawnAt(Game *g, int sx, int sy, bool single, const SpawnGroup *s, int n, float shield) {
     float x, y;
     if (!spawnPlace(g, sx, sy, single, s->type, &x, &y)) return;
@@ -686,6 +687,13 @@ static void tickCombat(Game *g) {
             }
             if (done && b->target == -3) hitAlly(g, b->x, b->y, b->damage);
         } else {
+            float harm = b->flak > 0 ? FLAK[b->flak - 1].damage + FLAK[b->flak - 1].splash : b->damage;
+            if (b->flak < 0) harm = -b->flak - 1 < HAIL_AMMOS ? HAIL_AMMO[-b->flak - 1].damage
+                                                             : RIPPLE_AMMO[-b->flak - 1 - HAIL_AMMOS].damage;
+            if (shielded(g, b->x, b->y, harm)) {             // stopped: no burst, no blast
+                g->bullets[i--] = g->bullets[--g->bulletCount];
+                continue;
+            }
             if (b->homing > 0) {                             // silicon rounds curve towards a unit
                 const Unit *near = NULL;
                 float best = 6.25f;

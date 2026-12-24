@@ -116,10 +116,68 @@ ids = {"SPR_CORE": [sprite("core-shard")],
 TURRETS = re.findall(r'"([\w-]+)"', re.search(r"TURRET_NAMES = \[(.*?)\]", (out / "tools/gen_blocks.py").read_text(), re.S).group(1))
 BLOCKS = {b["name"]: b for b in json.load(zipfile.ZipFile(out / "data/content-160.9.zip").open("block.json")) if b}
 
+# what the working buildings of an enemy base do, by their FOE_ number
+WORKERS = {"mend-projector": 3, "force-projector": 4, "repair-point": 5, "repair-turret": 6}
+UNIT_NAMES = re.findall(r'"([\w-]+)"', re.search(r"UNIT_NAMES = \[(.*?)\]", (out / "tools/gen_blocks.py").read_text(), re.S).group(1))
+DIRS = ((1, 0), (0, 1), (-1, 0), (0, -1))             # rotations, y pointing up as in the map
+
+def production(w, h, block, teams, raws):
+    """The enemy factories: the unit each one is set to make, and the reconstructors its units go through."""
+    at = {}                                          # tile -> the building covering it
+    for i, b in enumerate(block):
+        if teams.get(i) != 2 or b not in BLOCKS: continue
+        size = BLOCKS[b].get("size", 1)
+        for dy in range(size):
+            for dx in range(size): at[(i % w - (size - 1) // 2 + dx, i // w - (size - 1) // 2 + dy)] = i
+
+    def beyond(i, turn):                             # the tile in front of a building
+        reach = BLOCKS[block[i]].get("size", 1) // 2 + 1
+        return (i % w + DIRS[turn][0] * reach, i // w + DIRS[turn][1] * reach)
+
+    def follow(i, turn, unit, seen):                 # -> (stages, exit tile)
+        here = beyond(i, turn)
+        j = at.get(here)
+        if j is None or j in seen: return [], here
+        b = block[j]
+        if b.endswith("reconstructor"):
+            better = dict(BLOCKS[b]["upgrades"]).get(unit)
+            if not better: return [], here
+            stages, end = follow(j, raws[j][5] & 3, better, seen | {j})
+            return [(j, better, int(BLOCKS[b]["constructTime"]))] + stages, end
+        if "payload-conveyor" in b: return follow(j, raws[j][5] & 3, unit, seen | {j})
+        if "payload-router" in b:                    # take the way with the most upgrades
+            return max((follow(j, t, unit, seen | {j}) for t in range(4)), key=lambda r: len(r[0]))
+        return [], here
+
+    makers = []
+    for i, b in enumerate(block):
+        if teams.get(i) != 2 or not b.endswith("-factory") or b not in BLOCKS or "plans" not in BLOCKS[b]: continue
+        plan = int.from_bytes(raws[i][-11:-9], "big", signed=True)
+        if not 0 <= plan < len(BLOCKS[b]["plans"]): continue
+        made = BLOCKS[b]["plans"][plan]
+        stages, end = follow(i, raws[i][5] & 3, made["unit"], {i})
+        makers.append((i, made["unit"], int(made["time"]), stages[:3], end))
+    return makers
+
 def convert(number, name):
-    teams = {}
-    w, h, floor, ore, block = msav.read(repo / f"core/assets/maps/serpulo/{name}.msav", teams)
+    teams, raws = {}, {}
+    w, h, floor, ore, block = msav.read(repo / f"core/assets/maps/serpulo/{name}.msav", teams, raws)
     n = w * h
+    makers = production(w, h, block, teams, raws)
+    def place(i):                                    # the bottom-left tile of a building, on screen
+        size = BLOCKS[block_was[i]].get("size", 1)
+        return (i % w - (size - 1) // 2, h - 1 - i // w + (size - 1) // 2)
+    block_was = list(block)
+    records = []
+    for i, unit, ticks, stages, end in makers:
+        record = [*place(i), UNIT_NAMES.index(unit), ticks, max(min(end[0], w - 1), 0), max(min(h - 1 - end[1], h - 1), 0), len(stages)]
+        for k in range(3):
+            j, better, time = stages[k] if k < len(stages) else (None, None, 0)
+            record += [*(place(j) if k < len(stages) else (0, 0)), UNIT_NAMES.index(better) if better else 0, time]
+        records.append(record)
+    with open(out / f"romfs/make{number}.bin", "wb") as f:
+        f.write(struct.pack("<H", len(records)))
+        for record in records: f.write(struct.pack("<19H", *record))
     # enemy buildings are not part of the ground: they can be destroyed
     foes = []
     for i, b in enumerate(block):
@@ -127,7 +185,8 @@ def convert(number, name):
         size = BLOCKS[b].get("size", 1)
         x = i % w - (size - 1) // 2
         y = h - 1 - i // w + (size - 1) // 2                # bottom-left tile on screen
-        kind = 2 if b.startswith("core") else 1 if "wall" in b else 0
+        kind = (2 if b.startswith("core") else 1 if "wall" in b else WORKERS.get(b) or
+                (7 if b.endswith("-factory") and "plans" in BLOCKS[b] else 8 if b.endswith("reconstructor") else 0))
         if b in TURRETS:                                    # drawn as a base and a head
             kind = 16 + TURRETS.index(b)
             art = pick(f"{b}-preview" if f"{b}-preview" in files else b, 0, 0)

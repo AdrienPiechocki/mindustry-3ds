@@ -25,8 +25,9 @@ restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). 
 Pas encore : la planète Erekir, les autres liquides que l'eau, les unités navales alliées, plastanium, phase et surge.
 La foreuse laser marche sans courant, et les reconstructeurs transforment une unité à distance.
 Dans les attaques, les tourelles ennemies ne manquent jamais de munitions. Sur Naval Fortress, les noyaux ennemis ne s'atteignent que par les airs.
-Écarts avec le jeu : un seul noyau par carte, les Nova ne soignent pas, les ennemis ne se noient pas en eau profonde,
-et les usines, réparateurs et boucliers des bases ennemies ne fonctionnent pas.
+Écarts avec le jeu : un seul noyau par carte, les Nova ne soignent pas et les ennemis ne se noient pas en eau profonde.
+Les bases ennemies n'ont pas de logistique : tourelles, usines, réparateurs et boucliers sont toujours alimentés,
+alors que dans le jeu on peut leur couper le courant ou les ressources.
 
 ## Règles reprises du jeu
 - Vagues : Gardiens (entourés en rouge, avec leur barre de vie) et ennemis renforcés, sortis des points prévus par la carte.
@@ -37,6 +38,13 @@ et les usines, réparateurs et boucliers des bases ennemies ne fonctionnent pas.
 - Les ennemis visent d'abord les unités, puis les blocs les plus importants ; un mur sur la route du tir l'arrête.
   Les convoyeurs ne les bloquent pas, les Atrax et Spiroct enjambent les murs, et les Flare et Horizon
   cherchent les générateurs et les usines.
+
+## Bases ennemies (secteurs d'attaque)
+- Les usines produisent les unités prévues par la carte, après 2 minutes (7 min 30 sur Littoral Shipyard), et les font
+  passer par leurs reconstructeurs. Détruire un reconstructeur les fait sortir moins évoluées.
+- Les réparateurs soignent la base, les tourelles de réparation soignent les unités.
+- Les boucliers arrêtent tes projectiles (pas les lasers, l'Arc, le Fuse ni les flammes) jusqu'à saturation :
+  il faut plusieurs tourelles ou de gros calibres pour les faire tomber.
 
 ## Commandes
 Stick : piloter le drone. A (maintenir, hors mode build) : miner. R : mode build au stylet.

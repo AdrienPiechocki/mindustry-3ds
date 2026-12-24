@@ -65,8 +65,13 @@ typedef struct { int type, reload; float x, y, hp, angle, vx, vy; int effect; } 
 typedef struct { float x, y, vx, vy, damage; int ttl, target; bool enemy, flame; int flak; float homing; } Bullet;  // flak: 1 + FLAK index, -1 - HAIL_AMMO index
 
 // An enemy building, with its bottom-left tile.
-enum { FOE_OTHER, FOE_WALL, FOE_CORE, FOE_TURRET = 16 };      // turrets: FOE_TURRET + FOE_TURRETS number
+enum { FOE_OTHER, FOE_WALL, FOE_CORE, FOE_MEND, FOE_SHIELD, FOE_REPAIR, FOE_BIGREPAIR, FOE_FACTORY,
+       FOE_RECONSTRUCTOR, FOE_TURRET = 16 };                  // turrets: FOE_TURRET + FOE_TURRETS number
 typedef struct { int x, y, size, type, sprite, reload; float hp, max, angle; } Foe;
+
+// An enemy factory: what it makes, where the unit comes out and the reconstructors on the way.
+#define MAX_MAKERS 64
+typedef struct { int cell, unit, ticks, x, y, stages, stage[3], better[3], time[3]; } Maker;
 
 typedef struct {
     int x, y, dir, count;
@@ -134,6 +139,8 @@ typedef struct {
     Foe foes[MAX_FOES];
     uint16_t foeAt[MAX_SIDE * MAX_SIDE];     // foe number + 1
     Unit allies[MAX_ALLIES];
+    Maker makers[MAX_MAKERS];
+    int makerCount;
     int foeCount, allyCount, allyAge;
     bool hadCores, allyDirty;
     // the path searches run a little every tick, so that large maps do not freeze
@@ -185,6 +192,8 @@ void gameSetSpawn(Game *g, int x, int y);          // a single spawn point
 void gameAddSpawn(Game *g, int x, int y);
 void gameSetSector(Game *g, int sector);            // waves and starting copper
 void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite);
+void gameAddMaker(Game *g, const uint16_t *record);    // 19 numbers from the sector's make file
+bool gameShieldUp(const Foe *f);
 // Saved games. gameLoad expects a game already set up for the same map and sector.
 bool gameSave(const Game *g, FILE *f);
 bool gameSaveUsable(FILE *f);                       // written by this version

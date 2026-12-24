@@ -2,7 +2,11 @@
 void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite) {
     if (g->foeCount >= MAX_FOES || size < 1 || !inside(g, x, y - size + 1) || !inside(g, x + size - 1, y)) return;
     g->foes[g->foeCount] = (Foe){.x = x, .y = y, .size = size, .type = type, .sprite = sprite,
-                                 .hp = hp, .max = hp, .angle = -1.5708f};
+                                 .hp = hp * g->healthScale, .max = hp * g->healthScale, .angle = -1.5708f};
+    Foe *added = &g->foes[g->foeCount];
+    if (type == FOE_FACTORY) added->reload = -SECTORS[g->sector].factoryDelay;
+    if (type == FOE_MEND) added->reload = g->foeCount % MEND_RELOAD;       // not all on the same tick
+    if (type == FOE_SHIELD) added->angle = 0;
     g->foeCount++;
     for (int dy = 1 - size; dy <= 0; dy++)
         for (int dx = 0; dx < size; dx++) g->foeAt[(y + dy) * g->w + x + dx] = g->foeCount;
@@ -90,14 +94,21 @@ static void hitAlly(Game *g, float x, float y, float damage) {
         if (hypotf(g->allies[i].x - x, g->allies[i].y - y) < 1.2f) { hurtUnit(&g->allies[i], damage); return; }
 }
 
+#include "works.inc"
+
 // Enemy turrets. The port keeps them supplied: there are no enemy belts to cut.
 // Each one remembers what it is turning towards, and looks again a few times a second.
 typedef struct { int cell, age, target; float x, y; } TurretAim;
 static TurretAim aims[MAX_FOES];
 
 static void tickFoes(Game *g) {
+    shieldCount = 0;
+    tickMakers(g);
     for (int i = 0; i < g->foeCount; i++) {
         Foe *f = &g->foes[i];
+        if (f->type == FOE_MEND) tickMend(g, f);
+        else if (f->type == FOE_REPAIR || f->type == FOE_BIGREPAIR) tickRepair(g, f);
+        else if (f->type == FOE_SHIELD) tickShield(g, i);
         if (f->type < FOE_TURRET) continue;
         if (f->reload > 0) f->reload--;
         const FoeTurret *t = &FOE_TURRETS[f->type - FOE_TURRET];
