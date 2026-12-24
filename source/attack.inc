@@ -168,38 +168,7 @@ static void tickFactories(Game *g) {
     }
 }
 
-// Way to the enemy cores. Buildings in the way cost more: they have to be shot down.
-static void findAllyPaths(Game *g) {
-    memset(g->allyDist, 0xff, sizeof g->allyDist[0] * g->w * g->h);
-    heapSize = 0;
-    for (int i = 0; i < g->foeCount; i++) {
-        const Foe *f = &g->foes[i];
-        if (f->type != FOE_CORE) continue;
-        for (int dy = 1 - f->size; dy <= 0; dy++)
-            for (int dx = 0; dx < f->size; dx++) {
-                int cell = (f->y + dy) * g->w + f->x + dx;
-                g->allyDist[cell] = 0;
-                heapPush(0, cell);
-            }
-    }
-    while (heapSize) {
-        uint64_t key = heapPop();
-        uint32_t cost = key >> 32;
-        int cell = (uint32_t)key;
-        if (cost > g->allyDist[cell]) continue;
-        for (int d = 0; d < 4; d++) {
-            int x = cell % g->w + DX[d], y = cell / g->w + DY[d];
-            if (!inside(g, x, y) || (g->tiles[y * g->w + x] & 0x80)) continue;
-            int n = y * g->w + x, foe = g->foeAt[n];
-            uint32_t next = cost + 1 + (!foe ? 0 : g->foes[foe - 1].type == FOE_WALL ? 24 : 8);
-            if (next < g->allyDist[n]) { g->allyDist[n] = next; heapPush(next, n); }
-        }
-    }
-}
-
 static void tickAllies(Game *g) {
-    g->allyAge++;
-    if (g->allyCount && g->allyDirty && g->allyAge >= 30) { findAllyPaths(g); g->allyDirty = false; g->allyAge = 0; }
     for (int i = 0; i < g->allyCount; i++) {
         Unit *u = &g->allies[i];
         const UnitStats *s = &UNITS[u->type];
@@ -213,10 +182,12 @@ static void tickAllies(Game *g) {
         }
         if (!target && nearestFoe(g, MAX_DEFENSES + 1 + i, u->x, u->y, s->range, &building)) target = &building;
         // march until something is in reach, then close in a little
-        bool move = !target || best > s->range * 0.7f;
+        float gather = hypotf(g->rallyX - u->x, g->rallyY - u->y);
+        bool move = g->rally ? gather > 3 : !target || best > s->range * 0.7f;
         int cx = (int)u->x, cy = (int)u->y;
         float tx = u->x, ty = u->y;
-        if (move && unitFlies(u->type)) {                // straight to the nearest enemy core
+        if (move && unitFlies(u->type) && g->rally) { tx = g->rallyX; ty = g->rallyY; }
+        else if (move && unitFlies(u->type)) {           // straight to the nearest enemy core
             float nearest = 1e9f;
             for (int c = 0; c < g->coreCount; c++) {
                 float d = hypotf(g->cores[c][0] - u->x, g->cores[c][1] - u->y);

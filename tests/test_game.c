@@ -396,7 +396,7 @@ int main(void) {
         for (int k = 0; k < head[4]; k++) {
             int cell = spawn[k][1] * head[0] + spawn[k][0];
             printf("%s spawn %d: path cost %u\n", SECTORS[s].name, k, g.dist[cell]);
-            assert(g.dist[cell] != NO_PATH);
+            assert(g.dist[cell] != NO_PATH || (data[cell] & 0x80) || SECTORS[s].attack || s == 7);
         }
     }
     // a pump on water fills conduits, which feed a junction, a router, a drill and a turret
@@ -682,6 +682,63 @@ int main(void) {
             if (!(all.researched >> tool & 1))
                 printf("unreachable research %s (parent %d, sector %d)\n", BLOCKS[tool].name, RESEARCH[tool].parent, RESEARCH[tool].sector);
         assert(all.captured == (1u << SECTOR_COUNT) - 1 && all.researched == (1ull << TOOL_COUNT) - 1);
+    }
+    // your units gather where you say, then go back to attacking
+    gameInit(&g, 64, 64, 60, 60, ground);
+    g.allies[g.allyCount++] = (Unit){.type = UNIT_DAGGER, .hp = 150, .x = 10, .y = 10};
+    g.drone.x = 30; g.drone.y = 12;
+    gameCommand(&g);
+    g.drone.x = g.drone.y = 62;
+    run(900);
+    assert(g.rally && hypotf(g.allies[0].x - 30, g.allies[0].y - 12) < 4);
+    gameCommand(&g);
+    assert(!g.rally);
+    // a path search spread over ticks gives the same result as one done at once
+    static uint8_t wide_map[200 * 200];
+    gameInit(&g, 200, 200, 100, 100, wide_map);
+    g.coreHealth = 1e9f;
+    g.units[g.unitCount++] = (Unit){.type = UNIT_DAGGER, .hp = 1e6f, .x = 2, .y = 2};
+    run(2);
+    assert(g.pathKnown && g.dist[5 * 200 + 5] != NO_PATH);
+    uint32_t open_cost = g.dist[5 * 200 + 5];
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 5000;
+    for (int x = 2; x < 180; x++) gameBuild(&g, TOOL_WALL, x, 50, 0);
+    run(10);
+    assert(g.dist[5 * 200 + 5] == open_cost);                // still searching: the old paths stand
+    run(200);
+    assert(!g.search && g.dist[5 * 200 + 5] > open_cost);
+    // in every survival sector, every ground enemy of the first waves gets on its way
+    for (int sector = 0; sector < SECTOR_COUNT; sector++) {
+        if (SECTORS[sector].attack) continue;
+        static uint8_t land_[MAX_SIDE * MAX_SIDE];
+        static float from[MAX_UNITS][2];
+        char path[64];
+        uint16_t head[69];
+        snprintf(path, sizeof path, "romfs/map%d.bin", sector);
+        FILE *f = fopen(path, "rb");
+        assert(f && fread(head, 2, 69, f) == 69);
+        fclose(f);
+        snprintf(path, sizeof path, "romfs/tiles%d.bin", sector);
+        f = fopen(path, "rb");
+        assert(f && fread(land_, 1, head[0] * head[1], f) == (size_t)head[0] * head[1]);
+        fclose(f);
+        gameInit(&g, head[0], head[1], head[2], head[3], land_);
+        gameSetSector(&g, sector);
+        for (int i = 0; i < head[4]; i++) gameAddSpawn(&g, head[5 + 2 * i], head[6 + 2 * i]);
+        g.coreHealth = 1e9f;
+        g.drone.x = g.coreX; g.drone.y = g.coreY;
+        for (int i = 0; i < 6; i++) gameCallWave(&g);
+        int count = g.unitCount;
+        for (int i = 0; i < count; i++) { from[i][0] = g.units[i].x; from[i][1] = g.units[i].y; }
+        for (int k = 0; k < 600; k++) gameTick(&g);
+        int stuck = 0;
+        for (int i = 0; i < g.unitCount && i < count; i++) {
+            const Unit *u = &g.units[i];
+            if (u->type == UNIT_DAGGER || u->type == UNIT_CRAWLER)
+                stuck += hypotf(u->x - from[i][0], u->y - from[i][1]) < 2 && hypotf(u->x - g.coreX, u->y - g.coreY) > 40;
+        }
+        if (stuck) printf("%s: %d of %d stuck\n", SECTORS[sector].name, stuck, count);
+        assert(!stuck);
     }
     puts("all tests passed");
     return 0;

@@ -127,6 +127,11 @@ typedef struct {
     Unit allies[MAX_ALLIES];
     int foeCount, allyCount, allyAge;
     bool hadCores, allyDirty;
+    // the path searches run a little every tick, so that large maps do not freeze
+    int search;                              // 0 none, 1 enemy paths, 2 your units' paths
+    bool pathKnown, allyKnown, waterKnown;
+    bool rally;                              // your units gather at a point instead of attacking
+    float rallyX, rallyY;
     uint32_t coreSpawns;                     // spawn points that are an enemy core, one bit each
     int coreCount;                           // enemy cores still standing, and their centres
     float cores[MAX_CORES][2];
@@ -173,5 +178,6 @@ bool progressRead(Progress *p, FILE *f);            // also reads the older layo
 bool progressWrite(const Progress *p, FILE *f);
 bool gameLoad(Game *g, FILE *f);
 void gameCallWave(Game *g);
+void gameCommand(Game *g);             // your units: gather where the drone is, or attack again
 int gameConveyorShape(const Game *g, const Conveyor *c, bool *flip);
 int gameConduitShape(const Game *g, const Defense *d, bool *flip);

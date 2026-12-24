@@ -28,6 +28,32 @@ void gameSetSector(Game *g, int sector) {
     g->inventory[ITEM_COPPER] = SECTORS[sector].copper;
 }
 
+// Where a unit of this kind appears for spawn point p: ships on water, walkers on dry land.
+// A spawn in deep water sends its walkers to the nearest shore, unless the map has a dry spawn.
+static bool spawnPlace(const Game *g, int p, int type, float *x, float *y) {
+    int sx = g->spawn[p][0], sy = g->spawn[p][1], cell = sy * g->w + sx;
+    *x = sx + 0.5f;
+    *y = sy + 0.5f;
+    if (unitFlies(type)) return true;
+    bool want = unitSails(type), good = want ? g->tiles[cell] & 0x40 : !(g->tiles[cell] & 0x80);
+    if (good) return true;
+    for (int q = 0; q < g->spawnCount; q++) {            // another point suits it: leave this one out
+        int other = g->spawn[q][1] * g->w + g->spawn[q][0];
+        if (want ? g->tiles[other] & 0x40 : !(g->tiles[other] & 0x80)) return false;
+    }
+    for (int r = 1; r < 60; r++)
+        for (int dy = -r; dy <= r; dy++)
+            for (int dx = -r; dx <= r; dx += (dy == -r || dy == r) ? 1 : 2 * r) {
+                if (!inside(g, sx + dx, sy + dy)) continue;
+                int t = g->tiles[(sy + dy) * g->w + sx + dx];
+                if (want ? !(t & 0x40) : (t & 0x80)) continue;
+                *x = sx + dx + 0.5f;
+                *y = sy + dy + 0.5f;
+                return true;
+            }
+    return true;                                         // a ship on a dry map moves like anything else
+}
+
 void gameCallWave(Game *g) {
     const Sector *sector = &SECTORS[g->sector];
     if (g->state != STATE_PLAYING || g->wave >= sector->lastWave) return;
@@ -41,11 +67,14 @@ void gameCallWave(Game *g) {
         // as in the game, every spawn point receives the whole group
         for (int p = 0; p < g->spawnCount; p++)
             if ((g->coreSpawns >> p & 1) && !g->foeAt[g->spawn[p][1] * g->w + g->spawn[p][0]]) continue;
-            else
-            for (int i = 0; i < n && g->unitCount < MAX_UNITS; i++) {
-                float spread = (g->unitCount % 5) - 2;
-                g->units[g->unitCount++] = (Unit){.type = s->type, .hp = UNITS[s->type].hp + shield,
-                    .x = g->spawn[p][0] + 0.5f + spread * 0.6f, .y = g->spawn[p][1] + 0.5f, .angle = 1.5708f};
+            else {
+                float x, y;
+                if (!spawnPlace(g, p, s->type, &x, &y)) continue;
+                for (int i = 0; i < n && g->unitCount < MAX_UNITS; i++) {
+                    float spread = (g->unitCount % 5) - 2;
+                    g->units[g->unitCount++] = (Unit){.type = s->type, .hp = UNITS[s->type].hp + shield,
+                        .x = x + spread * 0.6f, .y = y, .angle = 1.5708f};
+                }
             }
     }
     g->wave++;
@@ -75,29 +104,6 @@ static uint64_t heapPop(void) {
     }
     heapKey[i] = last;
     return top;
-}
-
-static void findPaths(Game *g) {
-    memset(g->dist, 0xff, sizeof g->dist[0] * g->w * g->h);
-    heapSize = 0;
-    for (int y = g->coreY - 1; y <= g->coreY + 1; y++)
-        for (int x = g->coreX - 1; x <= g->coreX + 1; x++) {
-            g->dist[y * g->w + x] = 0;
-            heapPush(0, y * g->w + x);
-        }
-    while (heapSize) {
-        uint64_t key = heapPop();
-        uint32_t cost = key >> 32;
-        int cell = (uint32_t)key;
-        if (cost > g->dist[cell]) continue;
-        for (int d = 0; d < 4; d++) {
-            int x = cell % g->w + DX[d], y = cell / g->w + DY[d];
-            if (!inside(g, x, y) || (g->tiles[y * g->w + x] & 0x80)) continue;
-            int n = y * g->w + x;
-            uint32_t next = cost + 1 + (g->kind[n] == CELL_WALL || g->kind[n] == CELL_BIGWALL ? 24 : g->kind[n] ? 8 : 0);
-            if (next < g->dist[n]) { g->dist[n] = next; heapPush(next, n); }
-        }
-    }
 }
 
 // Ships only move on water, towards the water closest to the core.
@@ -215,8 +221,12 @@ static void tickUnit(Game *g, Unit *u) {
                 int x = cx + DX[d], y = cy + DY[d];
                 if (inside(g, x, y) && way[y * g->w + x] < best) { best = way[y * g->w + x]; bx = x; by = y; }
             }
-            tx = bx + 0.5f; ty = by + 0.5f;
-            if (g->kind[by * g->w + bx] != CELL_EMPTY || isCore(g, bx, by)) move = false;   // blocked: shoot it
+            if (best != NO_PATH) { tx = bx + 0.5f; ty = by + 0.5f; }
+            else if (g->pathKnown && !sails) {           // cut off: it crosses, stopping at your buildings
+                float away = hypotf(tx - u->x, ty - u->y);
+                if (away > 1) { bx = (int)(u->x + (tx - u->x) / away); by = (int)(u->y + (ty - u->y) / away); }
+            }
+            if (inside(g, bx, by) && (g->kind[by * g->w + bx] != CELL_EMPTY || isCore(g, bx, by))) move = false;   // blocked: shoot it
         }
     }
     u->vx = u->vy = 0;
@@ -252,6 +262,7 @@ static void hurtUnit(Unit *u, float damage) {
 }
 
 #include "attack.inc"
+#include "paths.inc"
 
 static void land(Game *g, const Bullet *b) {
     int shell = -b->flak - 1;                          // hail shells first, then ripple ones
@@ -495,15 +506,7 @@ static void tickDrone(Game *g) {
 static void tickCombat(Game *g) {
     tickDrone(g);
     if (g->wave < SECTORS[g->sector].lastWave && --g->waveTimer <= 0) gameCallWave(g);
-    g->pathAge++;
-    // on large maps the search takes a moment: do it less often
-    if (g->unitCount && g->pathDirty && g->pathAge >= (g->w * g->h > 100000 ? 180 : 30)) {
-        findPaths(g);
-        for (int i = 0; i < g->unitCount; i++)
-            if (unitSails(g->units[i].type)) { findWaterPaths(g); break; }
-        g->pathDirty = false;
-        g->pathAge = 0;
-    }
+    tickPaths(g);
     for (int i = 0; i < g->unitCount; i++) tickUnit(g, &g->units[i]);
     for (int i = 0; i < g->unitCount; i++) {     // remove the dead, crawlers explode
         if (g->units[i].hp > 0) continue;

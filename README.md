@@ -24,7 +24,7 @@ restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). 
 
 Pas encore : la planète Erekir, les autres liquides que l'eau, les unités navales alliées, plastanium, phase et surge.
 La foreuse laser marche sans courant, et les reconstructeurs transforment une unité à distance.
-Dans les attaques, les tourelles ennemies ne manquent jamais de munitions et tes unités ne se commandent pas.
+Dans les attaques, les tourelles ennemies ne manquent jamais de munitions. Sur Naval Fortress, les noyaux ennemis ne s'atteignent que par les airs.
 Écarts avec le jeu : un seul noyau par carte,
 les Nova ne soignent pas et les Atrax et Spiroct ne franchissent pas les murs.
 
@@ -32,6 +32,8 @@ les Nova ne soignent pas et les Atrax et Spiroct ne franchissent pas les murs.
 Stick : piloter le drone. A (maintenir, hors mode build) : miner. R : mode build au stylet.
 En mode build : glisser le stylet trace une ligne droite, construite quand on le lève (finir sur la barre annule).
 « Blocs » ouvre la grille, L change de bloc, Y tourne.
+Hors mode build, B commande tes unités : elles se regroupent là où est le drone, puis B les renvoie à l'attaque.
+La liste des secteurs indique survie ou attaque, et ce qu'il manque pour ouvrir un secteur.
 SELECT : vague suivante. START : menu principal. Hors mode build, maintenir la mini-carte : regarder ailleurs.
 Réglages : « Effacer toute la sauvegarde » (deux touches) repart de zéro.
 

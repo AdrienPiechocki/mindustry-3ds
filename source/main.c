@@ -228,6 +228,9 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
                               C2D_Color32(240, 90, 90, 255));
         }
     }
+    if (game.rally)                                     // where your units gather
+        C2D_DrawCircleSolid(game.rallyX * TILE - camX, game.rallyY * TILE - camY, 0.55f, 14,
+                            C2D_Color32(120, 220, 120, 90));
     for (int i = 0; i < game.allyCount; i++) {          // your own units, ringed in yellow
         const Unit *u = &game.allies[i];
         float cx = u->x * TILE - camX, cy = u->y * TILE - camY, a = u->angle + (float)M_PI / 2;
@@ -402,11 +405,14 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     // wave panel, with pause and "next wave" buttons
     pane(2, 2, 144, 42);
     sprite(sheet, SPR_ICON[paused ? 0 : 1], 16, 23, 0, 0.6f, NULL);
-    if (SECTORS[game.sector].attack) snprintf(line, sizeof line, "Vague %d  Unités %d", game.wave, game.allyCount);
+    if (SECTORS[game.sector].attack) snprintf(line, sizeof line, "Vague %d  Noyaux %d", game.wave, game.coreCount);
     else snprintf(line, sizeof line, "Vague %d/%d", game.wave, SECTORS[game.sector].lastWave);
     text(32, 7, 0.45f, ACCENT, line);
     int seconds = game.waveTimer / 60;
-    if (game.wave < SECTORS[game.sector].lastWave) snprintf(line, sizeof line, "dans %d:%02d", seconds / 60, seconds % 60);
+    if (game.allyCount)                                  // your units and their order (B)
+        snprintf(line, sizeof line, "%d:%02d  %d u. %s", seconds / 60, seconds % 60, game.allyCount,
+                 game.rally ? "groupe" : SECTORS[game.sector].attack ? "attaque" : "garde");
+    else if (game.wave < SECTORS[game.sector].lastWave) snprintf(line, sizeof line, "dans %d:%02d", seconds / 60, seconds % 60);
     else snprintf(line, sizeof line, "ennemis : %d", game.unitCount);
     text(32, 24, 0.45f, WHITE, line);
     sprite(sheet, SPR_ICON[0], 130, 23, 0, 0.6f, NULL);
@@ -886,8 +892,19 @@ static void drawSectorList(bool loading) {
         pane(20, y, 280, 34);
         if (usable) frameRect(20, y, 280, 34, ACCENT);
         text(34, y + 3, 0.45f, usable ? WHITE : GRAY, SECTORS[i].name);
-        const char *status = loading && !hasSave(i) ? "Aucune sauvegarde" : !unlocked(i) ? "Capture le secteur précédent et recherche" : hasSave(i) ? "Partie en cours : toucher pour reprendre"
-                           : progress.captured & (1u << i) ? "Capturé : toucher pour rejouer" : "Toucher pour commencer";
+        char status[96];
+        const char *kind = SECTORS[i].attack ? "Attaque" : "Survie";
+        if (loading && !hasSave(i)) snprintf(status, sizeof status, "%s · aucune sauvegarde", kind);
+        else if (!unlocked(i)) {                         // name the first thing still missing
+            uint32_t after = SECTORS[i].after & ~progress.captured;
+            uint64_t blocks = SECTORS[i].blocks & ~progress.researched;
+            int n = 0;
+            while (after && !(after >> n & 1)) n++;
+            while (!after && blocks && !(blocks >> n & 1)) n++;
+            snprintf(status, sizeof status, "%s · %s : %s", kind, after ? "capturer" : "rechercher",
+                     after ? SECTORS[n].name : BLOCK_NAMES[n]);
+        } else snprintf(status, sizeof status, "%s · %s", kind, hasSave(i) ? "partie en cours"
+                        : progress.captured & (1u << i) ? "capturé" : "toucher pour commencer");
         text(34, y + 19, 0.36f, GRAY, status);
     }
     backButton();
@@ -1053,6 +1070,7 @@ int main(void) {
             if (buildMode && (down & KEY_L)) { for (int k = 0; k < TOOL_COUNT; k++) { tool = (tool + 1) % TOOL_COUNT; if (game.unlocked >> tool & 1) break; }
                 erasing = false; remember(tool); }
             if (buildMode && (down & KEY_Y)) dir = (dir + 1) % 4;
+            if (!buildMode && (down & KEY_B) && game.allyCount) gameCommand(&game);
             if (down & KEY_SELECT) {
                 if (game.state == STATE_PLAYING) { if (!paused) gameCallWave(&game); }
                 else {
