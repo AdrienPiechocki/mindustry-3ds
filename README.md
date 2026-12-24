@@ -58,7 +58,7 @@ Inutile pour compiler. Avec une copie du code de Mindustry (Python 3 et Pillow) 
     python3 tools/gen_blocks.py .
     python3 tools/gen_sectors.py <dossier Mindustry> .
     python3 tools/gen_planet.py <dossier Mindustry> .
-    python3 tools/convert.py <dossier Mindustry> . groundZero frozenForest crateredBattleground biomassFacility $(cat tools/sectors.txt)
+    python3 tools/convert.py <dossier Mindustry> . $(cat tools/sectors.txt)
 
 `data/content-160.9.zip` contient les données extraites avec `tools/ExtractContent.java` et
 `server-release.jar` (publication officielle de Mindustry) :
