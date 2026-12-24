@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include "game.h"
 #include "audio.h"
+#include "sfx.h"
 #include "sprites.h"
 
 #include "sector_text.h"
@@ -380,6 +381,18 @@ static void drawNotes(void) {
 
 #include "music.inc"
 
+static void click(int sound) { sfxPlay(sound, settings.sfx / 10.0f, 0); }
+
+// What the game made heard: fainter and to one side the further it is from the middle of the view.
+static void playHeard(Game *g, float cx, float cy) {
+    for (int i = 0; i < g->heardCount; i++) {
+        const Heard *h = &g->heard[i];
+        float dx = h->x - cx, near = h->x < 0 ? 1 : 1 - (hypotf(dx, h->y - cy) - 10) / 30;
+        sfxPlay(h->id, settings.sfx / 10.0f * (near > 1 ? 1 : near), h->x < 0 ? 0 : clampf(dx / 20, -0.7f, 0.7f));
+    }
+    g->heardCount = 0;
+}
+
 static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, int camX, int camY) {
     static const int *const GHOST[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, &SPR_DUO[1], SPR_WALL, SPR_ROUTER,
         SPR_JUNCTION, SPR_BIGWALL, &SPR_SCATTER[1], &SPR_SCORCH[1], SPR_PRESS, SPR_PDRILL, SPR_NODE, SPR_GENERATOR, SPR_MENDER,
@@ -492,6 +505,8 @@ static void drawCost(C2D_SpriteSheet sheet, float x, float y, const int *cost, c
     }
 }
 
+#include "info.inc"
+
 static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     char line[64];
 
@@ -529,6 +544,7 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     // selected block: name and cost, red when it cannot be paid
     pane(PANEL_X, 2, 170, 84);
     blockIcon(sheet, tool, PANEL_X + 22, 24);
+    text(PANEL_X + 156, 6, 0.45f, ACCENT, "?");            // the block's card
     text(PANEL_X + 44, 8, 0.45f, WHITE, BLOCK_NAMES[settings.french][tool]);
     if (game.unlocked >> tool & 1) drawCost(sheet, PANEL_X + 44, 20, BLOCKS[tool].cost, game.inventory, 2);
     else text(PANEL_X + 44, 24, 0.43f, GRAY, L("to research", "à rechercher"));
@@ -965,6 +981,8 @@ static void drawTree(C2D_SpriteSheet sheet, int selected, const int *inventory) 
     bool can = !(progress.researched >> selected & 1) && researchOpen(&progress, selected);
     pane(8, 206, 96, 30);
     text(30, 213, 0.45f, WHITE, L("Back", "Retour"));
+    pane(112, 206, 56, 30);                                     // the block's card
+    text(136, 213, 0.45f, ACCENT, "?");
     pane(176, 206, 136, 30);
     if (can) frameRect(176, 206, 136, 30, ACCENT);
     text(204, 213, 0.45f, can ? ACCENT : GRAY, L("Research", "Rechercher"));
@@ -1073,9 +1091,10 @@ int main(void) {
     readProgress();
     readSettings();
     audioReady = audioInit();
+    if (audioReady) sfxInit();
     srand((unsigned)osGetTime());
     bool ok = sheet != NULL;
-    textBuf = C2D_TextBufNew(1024);
+    textBuf = C2D_TextBufNew(4096);
     font = C2D_FontLoad("romfs:/font.bcfnt");
     ok = ok && font;
 
@@ -1092,6 +1111,7 @@ int main(void) {
     int startX = 0, startY = 0;          // where the stylus line began
     int tab = 2;
     bool inMenu = true, treeInGame = false;
+    bool card = false, treeCard = false;             // a block's card on the top screen
     layoutTree();
     int node = TOOL_CONVEYOR;
     int ticks = 0, screen = SCREEN_MAIN, menuTime = 0;
@@ -1100,6 +1120,10 @@ int main(void) {
     while (aptMainLoop()) {
         hidScanInput();
         u32 down = hidKeysDown(), held = hidKeysHeld();
+        sfxFrame();
+        if (inMenu && (down & (KEY_TOUCH | KEY_B))) click(SND_UI_BUTTON);
+        if (screen != SCREEN_TREE && !treeInGame) treeCard = false;
+        if ((screen == SCREEN_TREE || treeInGame) && (down & KEY_X)) treeCard = !treeCard;
         musicFrame(!inMenu ? MUSIC_GAME : screen == SCREEN_CAMPAIGN || screen == SCREEN_TREE ? MUSIC_PLANET : MUSIC_MENU);
         if (ok && inMenu) {
             int choice = -1;                 // sector to start
@@ -1140,8 +1164,11 @@ int main(void) {
                 } else if (screen == SCREEN_TREE) {
                     if (nodeAt(t.px, t.py) >= 0) node = nodeAt(t.px, t.py);
                     if (t.py >= 206 && t.px >= 8 && t.px < 104) screen = SCREEN_CAMPAIGN;
-                    if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, progress.reserve))
+                    if (t.py >= 206 && t.px >= 112 && t.px < 168) treeCard = !treeCard;
+                    if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, progress.reserve)) {
+                        click(SND_UI_UNLOCK);
                         writeProgress();
+                    }
                 } else if (t.py >= 206 && t.px >= 110 && t.px < 210) screen = SCREEN_MAIN;
                 else if (screen == SCREEN_SETTINGS) tapSettings(t.px, t.py);
                 else if (screen != SCREEN_ABOUT) {
@@ -1170,7 +1197,8 @@ int main(void) {
                 C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(top);
                 C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
-                if (screen == SCREEN_TREE) drawTreeInfo(sheet, node, progress.reserve, false);
+                if (screen == SCREEN_TREE && treeCard) drawInfo(sheet, node, progress.reserve);
+                else if (screen == SCREEN_TREE) drawTreeInfo(sheet, node, progress.reserve, false);
                 else if (screen == SCREEN_CAMPAIGN) drawSectorInfo();
                 else if (screen == SCREEN_SETTINGS) drawSettingsHelp();
                 else drawBackdrop(sheet, menuTime++);
@@ -1205,10 +1233,13 @@ int main(void) {
             if (down & KEY_TOUCH) {
                 touchPosition t;
                 hidTouchRead(&t);
+                click(SND_UI_BUTTON);
                 if (nodeAt(t.px, t.py) >= 0) node = nodeAt(t.px, t.py);
                 if (t.py >= 206 && t.px >= 8 && t.px < 104) treeInGame = false;
+                if (t.py >= 206 && t.px >= 112 && t.px < 168) treeCard = !treeCard;
                 if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, game.inventory)) {
                     game.unlocked = progress.researched;
+                    click(SND_UI_UNLOCK);
                     writeProgress();
                     storeGame();             // keep the spent copper spent
                 }
@@ -1218,7 +1249,8 @@ int main(void) {
             C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
             C2D_SceneBegin(top);
             C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
-            drawTreeInfo(sheet, node, game.inventory, true);
+            if (treeCard) drawInfo(sheet, node, game.inventory);
+            else drawTreeInfo(sheet, node, game.inventory, true);
             C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
             C2D_SceneBegin(bottom);
             C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
@@ -1230,6 +1262,7 @@ int main(void) {
             if (!ok) break;
             storeGame();
             inMenu = true;
+            card = false;
             screen = SCREEN_MAIN;
             ok = loadMap("romfs:/map0.bin");       // the menu's landscape
             continue;
@@ -1241,7 +1274,9 @@ int main(void) {
             if (buildMode && (down & KEY_L)) { for (int k = 0; k < TOOL_COUNT; k++) { tool = (tool + 1) % TOOL_COUNT; if (game.unlocked >> tool & 1) break; }
                 erasing = false; remember(tool); }
             if (buildMode && (down & KEY_Y)) dir = (dir + 1) % 4;
-            if (!buildMode && (down & KEY_B) && game.allyCount) gameCommand(&game);
+            if (card && (down & KEY_B)) card = false;
+            else if (!buildMode && (down & KEY_B) && game.allyCount) gameCommand(&game);
+            int dirBefore = dir;
             static int skipping;             // holding X ends the tutorial
             skipping = !buildMode && (held & KEY_X) && game.tutorial ? skipping + 1 : 0;
             if (skipping > 60) game.tutorial = 0;
@@ -1251,6 +1286,11 @@ int main(void) {
                     newGame(game.sector);
                     curX = (int)game.drone.x; curY = (int)game.drone.y;
                 }
+            }
+            if (down & KEY_TOUCH) {                         // buttons click, the map does not
+                touchPosition t;
+                hidTouchRead(&t);
+                if (!buildMode || t.py >= BAR_Y) click(SND_UI_BUTTON);
             }
             if (drawing && !(held & KEY_TOUCH)) {          // stylus lifted: build the line
                 if (buildMode) gameLine(&game, tool, erasing, &dir, startX, startY, curX, curY);
@@ -1292,6 +1332,7 @@ int main(void) {
                 if ((down & KEY_TOUCH) && t.px >= PANEL_X + 4 && t.px < PANEL_X + 110 && t.py >= 192)
                     toggle = true;
                 else if ((down & KEY_TOUCH) && t.px >= PANEL_X + 114 && t.py >= 192) treeInGame = true;
+                else if ((down & KEY_TOUCH) && t.px >= PANEL_X && t.py < 44) card = !card;
                 else if ((down & KEY_TOUCH) && menuBlockAt(t.px, t.py, tool) >= 0) {
                     tool = menuBlockAt(t.px, t.py, tool);       // picking a block opens build mode
                     remember(tool);
@@ -1306,7 +1347,9 @@ int main(void) {
                     }
                 }
             }
+            if ((down & (KEY_Y | KEY_TOUCH)) && dir != dirBefore) click(SND_BLOCK_ROTATE);
             if (toggle) {
+                card = false;
                 buildMode = !buildMode;
                 erasing = drawing = palette = false;
                 curX = (int)game.drone.x; curY = (int)game.drone.y;
@@ -1319,7 +1362,7 @@ int main(void) {
             game.inputY = abs(pad.dy) > 25 ? clampf(-pad.dy / 140.0f, -1, 1) : 0;
 
             game.mineOff = buildMode || !(held & KEY_A);
-            if (!paused) {
+            if (!paused && !card) {
                 int before = game.state;
                 gameTick(&game);
                 frame++;
@@ -1335,6 +1378,7 @@ int main(void) {
             int viewH = buildMode ? BAR_Y : SCREEN_H;
             camX = clampf(fx * TILE - viewW / 2, 0, mapW * TILE - viewW);
             camY = clampf(fy * TILE - viewH / 2, 0, mapH * TILE - SCREEN_H);
+            playHeard(&game, (camX + viewW / 2) / TILE, (camY + viewH / 2) / TILE);
         }
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
@@ -1344,7 +1388,8 @@ int main(void) {
         C2D_SceneBegin(mapScreen);
         // draw in order, without the depth test: transparent pixels must not hide what comes next
         C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
-        if (ok) {
+        if (ok && card) drawInfo(sheet, tool, game.inventory);
+        else if (ok) {
             drawMap(sheet, (int)camX, (int)camY);
             drawBuildings(sheet, (int)camX, (int)camY, frame);
             drawCombat(sheet, (int)camX, (int)camY);
@@ -1367,7 +1412,7 @@ int main(void) {
             C2D_ViewReset();
             if (buildMode) { drawObjective(true); drawState(paused); }   // the menu screen is the top one here
         }
-        if (ok) {                                        // notes go on the top screen, whatever it shows
+        if (ok && !card) {                               // notes go on the top screen, whatever it shows
             C2D_SceneBegin(top);
             drawNotes();
         }
@@ -1383,6 +1428,7 @@ int main(void) {
     C2D_Fini();
     C3D_Fini();
     gfxExit();
+    sfxExit();
     audioExit();
     romfsExit();
     return 0;

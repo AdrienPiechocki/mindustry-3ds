@@ -2,6 +2,8 @@
 // Unit, turret and wave values come from Mindustry (groundZero.msav rules).
 typedef struct { float hp, speed, armor, range, damage; int reload; float shot; int flags; } UnitStats;   // flags: 1 flies, 2 sails, 4 cannot hit flyers, 8 legs
 static const UnitStats UNITS[UNIT_TYPES] = { UNIT_STATS_TABLE };
+static const uint8_t UNIT_SHOT[UNIT_TYPES] = UNIT_SHOTS, UNIT_DEATH[UNIT_TYPES] = UNIT_DEATHS,
+                     TURRET_SOUND[] = TURRET_SOUNDS;
 
 bool unitFlies(int type) { return UNITS[type].flags & 1; }
 static bool unitSails(int type) { return UNITS[type].flags & 2; }
@@ -125,6 +127,7 @@ void gameCallWave(Game *g) {
         SpawnGroup extra = {.type = UNIT_DAGGER, .sx = -1};
         spawnGroup(g, &extra, 2 + g->wave / 8, g->wave);
     }
+    sound(g, SND_WAVE_SPAWN, -1, -1);
     g->wave++;
     g->waveTimer = sector->waveTicks * g->waveScale;
 }
@@ -135,7 +138,7 @@ void gameInvade(Game *g, int waves) {
     g->invaded = true;
     g->lastWave = g->wave + waves;
     g->waveTimer = 2 * 60 * 60 * g->waveScale;                  // time to get ready
-    g->unitCount = g->bulletCount = 0;
+    g->unitCount = g->bulletCount = g->heardCount = 0;
     g->tutorial = 0;
 }
 
@@ -273,7 +276,7 @@ static void hurtBuilding(Game *g, int cell, float damage) {
     int x = cell % g->w, y = cell / g->w;
     if (isCore(g, x, y)) {
         g->coreHealth -= damage;
-        if (g->coreHealth <= 0) { g->coreHealth = 0; g->state = STATE_LOST; }
+        if (g->coreHealth <= 0) { g->coreHealth = 0; g->state = STATE_LOST; sound(g, SND_EXPLOSION_CORE, -1, -1); }
     } else if (g->kind[cell] != CELL_EMPTY) {
         int a = anchor(g, cell);
         g->damage[a] += damage;
@@ -301,6 +304,12 @@ static void explode(Game *g, float x, float y) {
             // a large building is only hit once, on its anchor tile
             if (g->kind[cell] != CELL_EMPTY && anchor(g, cell) == cell) hurtBuilding(g, cell, damage);
         }
+}
+
+// Crawlers go out with a bang.
+static void unitDied(Game *g, const Unit *u) {
+    sound(g, u->type == UNIT_CRAWLER ? SND_EXPLOSION_CRAWLER : UNIT_DEATH[u->type], u->x, u->y);
+    if (u->type == UNIT_CRAWLER) explode(g, u->x, u->y);
 }
 
 // Buildings that some flyers go for, listed once a tick.
@@ -374,6 +383,7 @@ static void tickUnit(Game *g, Unit *u) {
     if (!move) u->angle = atan2f(ay - u->y, ax - u->x);
     shoot(g, u->x, u->y, ax, ay, s->shot, s->damage * e->damage, target, true, u->type == UNIT_MACE);
     u->reload = (int)(s->reload / e->reload);
+    sound(g, UNIT_SHOT[u->type], u->x, u->y);
 }
 
 // Blast of a flak shell: every flying unit around takes the splash damage.
@@ -450,6 +460,7 @@ static void tickHeavy(Game *g, Defense *t, int kind) {
         t->progress = 0;
     }
     if (kind == CELL_RIPPLE) {                             // four shells, a little apart
+        sound(g, TURRET_SOUND[turn - FOE_TURRETS], cx, cy);
         float away = hypotf(target->x - cx, target->y - cy);
         for (int n = 0; n < 4; n++) {
             float angle = t->angle + scatterBy(g, turn->spread);
@@ -464,6 +475,7 @@ static void tickHeavy(Game *g, Defense *t, int kind) {
     }
     float damage = kind == CELL_ARC ? ARC_DAMAGE : kind == CELL_LANCER ? LANCER_DAMAGE : a->damage;
     if (kind == CELL_FUSE) { damage *= 3; t->progress = 6; }          // three blades
+    sound(g, TURRET_SOUND[turn - FOE_TURRETS], cx, cy);
     if (base) {
         int foe = g->foeAt[(int)building.y * g->w + (int)building.x];
         if (foe) hurtFoe(g, foe - 1, damage);
@@ -534,6 +546,7 @@ static void tickTurret(Game *g, Defense *t, int kind) {
     bool aimed = aim(&t->angle, atan2f(ay - cy, ax - cx), turn);
     if (!aimed || t->reload || t->ammo <= 0) return;
     t->ammo--;
+    sound(g, TURRET_SOUND[turn - FOE_TURRETS], cx, cy);
     float angle = t->angle + scatterBy(g, turn->spread), away = hypotf(ax - cx, ay - cy);
     ax = cx + cosf(angle) * away;
     ay = cy + sinf(angle) * away;
@@ -613,6 +626,7 @@ static void tickDrone(Game *g) {
         if (!d->reload) {
             shoot(g, d->x, d->y, enemy->x, enemy->y, DUO_BULLET_SPEED, DRONE_DAMAGE, -1, false, false);
             d->reload = DRONE_RELOAD;
+            sound(g, SND_SHOOT_ALPHA, d->x, d->y);
         }
     }
 
@@ -664,7 +678,7 @@ static void tickCombat(Game *g) {
         if (g->units[i].hp > 0) continue;
         Unit dead = g->units[i];
         g->units[i--] = g->units[--g->unitCount];
-        if (dead.type == UNIT_CRAWLER) explode(g, dead.x, dead.y);
+        unitDied(g, &dead);
     }
     for (int i = 0; i < g->defenseCount; i++) {
         int cell = g->defenses[i].y * g->w + g->defenses[i].x, kind = g->kind[cell];
@@ -720,7 +734,7 @@ static void tickCombat(Game *g) {
                 if (u->hp <= 0) {
                     Unit dead = *u;
                     *u = g->units[--g->unitCount];
-                    if (dead.type == UNIT_CRAWLER) explode(g, dead.x, dead.y);
+                    unitDied(g, &dead);
                 }
                 done = true;
                 break;

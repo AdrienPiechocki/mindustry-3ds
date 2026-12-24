@@ -1,7 +1,7 @@
 // The options screen. Included by main.c, after the drawing helpers. GPL-3.0.
-enum { OPTION_LANGUAGE, OPTION_MUSIC, OPTION_DIFFICULTY, OPTION_INVASIONS, OPTION_FPS, OPTION_ERASE, OPTION_COUNT };
+enum { OPTION_LANGUAGE, OPTION_MUSIC, OPTION_SFX, OPTION_DIFFICULTY, OPTION_INVASIONS, OPTION_FPS, OPTION_ERASE, OPTION_COUNT };
 #define OPTION_Y 26
-#define OPTION_H 29
+#define OPTION_H 25
 
 static bool wipeArmed, wiped;         // erasing asks for a second tap
 static int optionShown;
@@ -20,6 +20,7 @@ static void tapSettings(int px, int py) {
     if (row >= 0) optionShown = row;
     if (row == OPTION_LANGUAGE) settings.french = !settings.french;
     if (row == OPTION_MUSIC) settings.music = settings.music + way * 2 > 10 ? 10 : settings.music + way * 2 < 0 ? 0 : settings.music + way * 2;
+    if (row == OPTION_SFX) settings.sfx = settings.sfx + way * 2 > 10 ? 10 : settings.sfx + way * 2 < 0 ? 0 : settings.sfx + way * 2;
     if (row == OPTION_DIFFICULTY) settings.difficulty = (settings.difficulty + 5 + way) % 5;
     if (row == OPTION_INVASIONS) settings.invasions = !settings.invasions;
     if (row == OPTION_FPS) settings.fps = !settings.fps;
@@ -44,15 +45,20 @@ static void drawSettings(void) {
             snprintf(volume, sizeof volume, "%d %%", settings.music * 10);
             value = volume;
             break;
+        case OPTION_SFX:
+            name = L("Sound effects", "Effets sonores");
+            snprintf(volume, sizeof volume, "%d %%", settings.sfx * 10);
+            value = volume;
+            break;
         case OPTION_DIFFICULTY: name = L("Difficulty", "Difficulté"); value = difficultyName(settings.difficulty); break;
         case OPTION_INVASIONS: name = L("Sector invasions", "Secteurs contestés"); value = settings.invasions ? L("On", "Oui") : L("Off", "Non"); break;
         case OPTION_FPS: name = L("Frame rate", "Images par seconde"); value = settings.fps ? L("Shown", "Affiché") : L("Hidden", "Masqué"); break;
         }
-        if (row == OPTION_ERASE) text(28, y + 6, 0.43f, red, wipeArmed ? L("Tap again to confirm", "Toucher encore pour confirmer")
+        if (row == OPTION_ERASE) text(28, y + 4, 0.43f, red, wipeArmed ? L("Tap again to confirm", "Toucher encore pour confirmer")
                                       : wiped ? L("All data erased", "Sauvegarde effacée") : L("Erase all data", "Effacer toute la sauvegarde"));
         else {
-            text(28, y + 6, 0.43f, WHITE, name);
-            text(196, y + 6, 0.43f, ACCENT, value);
+            text(28, y + 4, 0.43f, WHITE, name);
+            text(196, y + 4, 0.43f, ACCENT, value);
         }
     }
     backButton();
@@ -64,6 +70,8 @@ static void drawSettingsHelp(void) {
         L("English or French.", "Anglais ou français."),
         L("Tap the left half to lower, the right half to raise.\n\nSound needs the DSP firmware of your console\n(see below if it is missing).",
           "Toucher à gauche pour baisser, à droite pour monter.\n\nLe son demande le firmware DSP de la console\n(voir ci-dessous s'il manque)."),
+        L("Shots, building, explosions and buttons.\nTap the left half to lower, the right half to raise.",
+          "Tirs, construction, explosions et boutons.\nToucher à gauche pour baisser, à droite pour monter."),
         L("Changes the number and health of the enemies,\nand the time between waves.\nIt applies to waves still to come.",
           "Change le nombre et la vie des ennemis,\net le temps entre les vagues.\nS'applique aux vagues à venir."),
         L("While you play, your captured sectors may come\nunder attack. They blink red on the planet:\ngo back and defend them, or lose them\nif their core falls.",

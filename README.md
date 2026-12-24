@@ -61,11 +61,22 @@ Il suit celui du jeu, sans l'étape des batteries (pas encore portées).
 SELECT : vague suivante. START : menu principal. Hors mode build, maintenir la mini-carte : regarder ailleurs.
 Réglages : « Effacer toute la sauvegarde » (deux touches) repart de zéro.
 
+## Fiches des blocs
+Toucher le nom du bloc choisi (le « ? » en haut à droite du menu) affiche sa fiche sur l'écran du haut, le jeu
+en pause : description du jeu, vie, taille, coût, portée, munitions, recettes, courant. Dans l'arbre
+technologique, c'est le bouton « ? » ou X. Les chiffres sont ceux du portage ; les descriptions sont celles du jeu
+et peuvent citer des fonctions absentes (boost au silicium du réparateur, par exemple).
+
+## Effets sonores
+Tirs, pose et démolition, explosions, vagues, boucliers et boutons, avec leur volume dans les réglages.
+Un son s'atténue et passe à gauche ou à droite selon sa place par rapport à la vue. Les bruits continus du jeu
+(foreuses, convoyeurs, vent) et les pas des unités ne sont pas repris.
+
 ## Musique, langue et réglages
 Le jeu est en anglais par défaut ; le français se choisit dans « Settings ». On y règle aussi le volume de la
 musique, la difficulté (les cinq du jeu), les secteurs contestés et l'affichage des images par seconde.
 
-La musique demande le firmware DSP de la console, à extraire une fois : L + Bas + Select (menu Rosalina),
+Le son demande le firmware DSP de la console, à extraire une fois : L + Bas + Select (menu Rosalina),
 « Miscellaneous options », « Dump DSP firmware ».
 
 ## Secteurs contestés
@@ -92,6 +103,7 @@ Inutile pour compiler. Avec une copie du code de Mindustry (Python 3 et Pillow) 
     python3 tools/gen_sectors.py <dossier Mindustry> .
     python3 tools/gen_planet.py <dossier Mindustry> .
     tools/convert_music.sh <dossier Mindustry>        # avec ffmpeg
+    python3 tools/gen_info.py . <dossier Mindustry>   # effets sonores et descriptions, avec ffmpeg
     python3 tools/convert.py <dossier Mindustry> . $(cat tools/sectors.txt)
 
 `data/content-160.9.zip` contient les données extraites avec `tools/ExtractContent.java` et

@@ -11,6 +11,7 @@ enum { UNIT_DAGGER, UNIT_MACE, UNIT_FLARE, UNIT_CRAWLER,
        UNIT_FORTRESS, UNIT_HORIZON, UNIT_PULSAR };     // the others follow, see gen_blocks.py
 #include "blocks_gen.h"
 #include "sectors_gen.h"
+#include "sounds_gen.h"
 
 #define MAX_SIDE 600
 #define MAX_CONVEYORS 4096
@@ -101,6 +102,10 @@ typedef struct {
     int clock;                         // ticks played towards the next turn
 } Progress;
 
+// Something that was heard this frame, at a place in tiles; x < 0: everywhere.
+#define MAX_HEARD 24
+typedef struct { uint8_t id; float x, y; } Heard;
+
 typedef struct {
     int w, h, coreX, coreY;
     uint64_t unlocked;                 // blocks that may be built, one bit per tool
@@ -157,6 +162,8 @@ typedef struct {
     uint32_t legDist[MAX_SIDE * MAX_SIDE];   // the way to the core for units on legs
     bool legKnown, legDirty;
     int legAge;
+    Heard heard[MAX_HEARD];                  // for the interface to play and empty; never saved
+    int heardCount;
 } Game;
 
 void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles);

@@ -136,6 +136,19 @@ static void queueBuild(Game *g, int cell, int tool) {
 
 static void erase(Game *g, int cell, bool refund);
 
+// A sound for the interface to play. The same one twice in a frame is heard once.
+static void sound(Game *g, int id, float x, float y) {
+    if (!id) return;
+    for (int i = 0; i < g->heardCount; i++) if (g->heard[i].id == id) return;
+    if (g->heardCount < MAX_HEARD) g->heard[g->heardCount++] = (Heard){id, x, y};
+}
+
+// Blocks sound according to their size.
+static const int PLACE_SOUNDS[3] = {SND_BLOCK_PLACE_1, SND_BLOCK_PLACE_2, SND_BLOCK_PLACE_3},
+                 BREAK_SOUNDS[3] = {SND_BLOCK_BREAK_1, SND_BLOCK_BREAK_2, SND_BLOCK_BREAK_3},
+                 BLAST_SOUNDS[3] = {SND_BLOCK_EXPLODE_1, SND_BLOCK_EXPLODE_2, SND_BLOCK_EXPLODE_3};
+static int bySize(const int *sounds, int size) { return sounds[size < 3 ? size - 1 : 2]; }
+
 // The drone works on the oldest block within reach, one at a time.
 static void tickBuilding(Game *g) {
     g->building = -1;
@@ -147,6 +160,7 @@ static void tickBuilding(Game *g) {
         g->building = cell;
         if (--g->todo[cell] == 0) {
             if (g->removing[cell]) erase(g, cell, true);
+            else sound(g, bySize(PLACE_SOUNDS, sizeOf(g->kind[cell])), cell % g->w, cell / g->w);
             compactPending(g);
             g->pathDirty = true;
         }
@@ -183,6 +197,7 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
         occupy(g, x, y, tool + 1, g->defenseCount++);
     }
     queueBuild(g, y * g->w + x, tool);
+    if (!g->todo[y * g->w + x]) sound(g, bySize(PLACE_SOUNDS, sizeOf(tool + 1)), x, y);
     return true;
 }
 
@@ -207,6 +222,7 @@ static void erase(Game *g, int cell, bool refund) {
     if (kind == CELL_EMPTY) return;
     int at = anchor(g, cell), x = at % g->w, y = at / g->w, size = sizeOf(kind);
     bool unfinished = g->todo[at] != 0 && !g->removing[at];
+    sound(g, bySize(refund ? BREAK_SOUNDS : BLAST_SOUNDS, size), x, y);
     g->damage[at] = 0;
     g->liquid[at] = 0;
     g->todo[at] = 0;

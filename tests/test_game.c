@@ -10,6 +10,29 @@ static Game g;
 static uint8_t tiles[32 * 32];
 static void run(int ticks) { while (ticks--) gameTick(&g); }
 
+static bool heard(int id) {
+    for (int i = 0; i < g.heardCount; i++) if (g.heard[i].id == id) return true;
+    return false;
+}
+
+static void testSounds(void) {
+    static uint8_t ground[32 * 32];
+    gameInit(&g, 32, 32, 16, 16, ground);
+    gameSetSector(&g, 0);
+    g.inventory[ITEM_COPPER] = 500;
+    assert(gameBuild(&g, TOOL_WALL, 5, 5, 0));
+    assert(heard(SND_BLOCK_PLACE_1) && g.heard[0].x == 5 && g.heard[0].y == 5);
+    g.heardCount = 0;
+    gameRemove(&g, 5, 5);
+    assert(heard(SND_BLOCK_BREAK_1) && g.heardCount == 1);
+    g.heardCount = 0;
+    gameAddSpawn(&g, 4, 16);
+    gameCallWave(&g);
+    assert(heard(SND_WAVE_SPAWN) && g.heard[0].x < 0);
+    for (int i = 0; i < 4000; i++) gameTick(&g);           // never emptied: it only fills up
+    assert(g.heardCount <= MAX_HEARD && heard(SND_SHOOT_ALPHA) && heard(SND_UNIT_EXPLODE_1));
+}
+
 static void testRules(void);
 static void loadMakers(int sector);
 static void flat(int w, int h) {                 // an empty map with the core on the left
@@ -837,6 +860,7 @@ int main(void) {
         assert(g.state == STATE_WON);
     }
     testRules();
+    testSounds();
     puts("all tests passed");
     return 0;
 }

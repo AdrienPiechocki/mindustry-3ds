@@ -1,0 +1,171 @@
+// The card of a block: the game's description, and what the block does in this port.
+// Included by main.c. GPL-3.0.
+#include "info_gen.h"
+
+#define INFO_W 372
+
+// Wrapped text; returns the line under it.
+static float paragraph(float x, float y, float size, u32 color, const char *str) {
+    char line[256] = "";
+    size_t used = 0;
+    while (*str) {
+        size_t word = strcspn(str, " \n");
+        char tried[256];
+        snprintf(tried, sizeof tried, "%s%s%.*s", line, used ? " " : "", (int)word, str);
+        C2D_Text t;
+        float w = 0, h = 0;
+        C2D_TextFontParse(&t, font, textBuf, tried);
+        C2D_TextGetDimensions(&t, size, size, &w, &h);
+        if (used && w > INFO_W) {                       // the word opens the next line
+            text(x, y, size, color, line);
+            y += size * 30;
+            line[0] = 0;
+            used = 0;
+            continue;
+        }
+        used = snprintf(line, sizeof line, "%s", tried);
+        if (used >= sizeof line) used = sizeof line - 1;
+        str += word;
+        if (*str == '\n') {
+            text(x, y, size, color, line);
+            y += size * 30;
+            line[0] = 0;
+            used = 0;
+        }
+        while (*str == ' ' || *str == '\n') str++;
+    }
+    if (used) { text(x, y, size, color, line); y += size * 30; }
+    return y;
+}
+
+// An item and a number beside it; returns where the next one goes.
+static float amount(C2D_SpriteSheet sheet, float x, float y, int item, const char *label) {
+    sprite(sheet, SPR_ITEM[item - 1], x + 5, y + 7, 0, 0.7f, NULL);
+    text(x + 12, y, 0.4f, WHITE, label);
+    return x + 16 + 6.5f * strlen(label) + 8;
+}
+
+// "2 coal > 1 graphite  1.5 s"
+static void recipe(C2D_SpriteSheet sheet, float y, const int *items, const int *counts, int inputs, int out, int ticks) {
+    float x = 14;
+    char line[24];
+    for (int i = 0; i < inputs; i++) {
+        if (!counts[i]) continue;
+        snprintf(line, sizeof line, "%d", counts[i]);
+        x = amount(sheet, x, y, items[i], line);
+    }
+    text(x, y, 0.4f, GRAY, ">");
+    x += 14;
+    if (out) x = amount(sheet, x, y, out, "1");
+    snprintf(line, sizeof line, "%g s", ticks / 60.0);
+    text(x + 4, y, 0.4f, GRAY, line);
+}
+
+static void ammoRow(C2D_SpriteSheet sheet, float y, const AmmoDef *ammo, int count) {
+    float x = 14;
+    text(x, y, 0.4f, GRAY, L("Damage:", "Dégâts :"));
+    x += 58;
+    for (int i = 0; i < count; i++) {
+        char line[24];
+        snprintf(line, sizeof line, "%g", ammo[i].damage);
+        x = amount(sheet, x, y, ammo[i].item, line);
+    }
+}
+
+static void powerLine(float y, bool makes, float perTick) {
+    char line[48];
+    snprintf(line, sizeof line, makes ? L("Power made: %g/s", "Courant produit : %g/s") : L("Power used: %g/s", "Courant utilisé : %g/s"),
+             (double)(float)(perTick * 60));
+    text(14, y, 0.4f, ACCENT, line);
+}
+
+// What the numbers of this block are, under its description.
+static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
+    char line[96];
+    int kind = tool + 1;
+    if (isTurret(kind)) {
+        float range = kind == CELL_DUO ? DUO_RANGE : kind == CELL_SCATTER ? SCATTER_RANGE : kind == CELL_SCORCH ? SCORCH_RANGE
+                    : kind == CELL_HAIL ? HAIL_RANGE : kind == CELL_SALVO ? SALVO_RANGE : kind == CELL_ARC ? ARC_RANGE
+                    : kind == CELL_LANCER ? LANCER_RANGE : kind == CELL_RIPPLE ? RIPPLE_RANGE : FUSE_RANGE;
+        const char *aims = kind == CELL_SCATTER ? L("air", "air") : kind == CELL_DUO || kind == CELL_SALVO || kind == CELL_FUSE
+                         ? L("ground and air", "sol et air") : L("ground", "sol");
+        snprintf(line, sizeof line, L("Range: %d tiles   Targets: %s", "Portée : %d cases   Cibles : %s"), (int)(range + 0.5f), aims);
+        text(14, y, 0.4f, WHITE, line);
+        y += 15;
+        if (kind == CELL_DUO) ammoRow(sheet, y, DUO_AMMO, 3);
+        else if (kind == CELL_HAIL) ammoRow(sheet, y, HAIL_AMMO, HAIL_AMMOS);
+        else if (kind == CELL_SALVO) ammoRow(sheet, y, SALVO_AMMO, SALVO_AMMOS);
+        else if (kind == CELL_RIPPLE) ammoRow(sheet, y, RIPPLE_AMMO, RIPPLE_AMMOS);
+        else if (kind == CELL_FUSE) ammoRow(sheet, y, FUSE_AMMO, FUSE_AMMOS);
+        else if (kind == CELL_SCATTER) {
+            float x = 14;
+            text(x, y, 0.4f, GRAY, L("Damage:", "Dégâts :"));
+            x += 58;
+            for (int i = 0; i < 3; i++) {
+                snprintf(line, sizeof line, "%g", FLAK[i].damage + FLAK[i].splash);
+                x = amount(sheet, x, y, FLAK[i].item, line);
+            }
+        } else if (kind == CELL_SCORCH) {
+            snprintf(line, sizeof line, "%g", SCORCH_DAMAGE);
+            text(14, y, 0.4f, GRAY, L("Damage:", "Dégâts :"));
+            amount(sheet, 72, y, ITEM_COAL, line);
+        } else powerLine(y, false, kind == CELL_ARC ? ARC_POWER : LANCER_POWER);
+    } else if (isDrill(kind)) {
+        float time = tool == TOOL_LDRILL ? LDRILL_TIME : tool == TOOL_PDRILL ? PDRILL_TIME : DRILL_TIME;
+        int size = gameSize(tool);
+        snprintf(line, sizeof line, L("Copper on a full patch: %.2f/s (more with water)", "Cuivre sur un gisement plein : %.2f/s (plus avec de l'eau)"),
+                 60.0 * size * size / (time + DRILL_HARDNESS_TIME));
+        text(14, y, 0.4f, WHITE, line);
+    } else if (kind == CELL_PRESS) {
+        recipe(sheet, y, (int[]){ITEM_COAL}, (int[]){PRESS_COAL}, 1, ITEM_GRAPHITE, PRESS_TIME);
+    } else if (kind == CELL_KILN) {
+        recipe(sheet, y, (int[]){ITEM_LEAD, ITEM_SAND}, (int[]){KILN_LEAD, KILN_SAND}, 2, ITEM_METAGLASS, KILN_TIME);
+        powerLine(y + 15, false, KILN_POWER);
+    } else if (kind == CELL_SMELTER) {
+        recipe(sheet, y, (int[]){ITEM_COAL, ITEM_SAND}, (int[]){SMELTER_COAL, SMELTER_SAND}, 2, ITEM_SILICON, SMELTER_TIME);
+        powerLine(y + 15, false, SMELTER_POWER);
+    } else if (isFactory(kind)) {
+        static const char *const MADE[PLAN_COUNT] = {"Dagger", "Flare", "Mace", "Horizon", "Fortress", "Zenith"};
+        int first = kind == CELL_FACTORY ? 0 : kind == CELL_AIR ? 1 : kind == CELL_ADDITIVE ? 2 : 4;
+        int count = first < 2 ? 1 : 2;
+        for (int i = first; i < first + count; i++, y += 15) {
+            const UnitPlan *p = &PLANS[i];
+            text(14, y, 0.4f, ACCENT, MADE[i]);
+            float x = 82;
+            for (int k = 0; k < 3; k++) {
+                if (!p->amount[k]) continue;
+                snprintf(line, sizeof line, "%d", p->amount[k]);
+                x = amount(sheet, x, y, p->item[k], line);
+            }
+            snprintf(line, sizeof line, "%d s", p->ticks / 60);
+            text(x + 4, y, 0.4f, GRAY, line);
+        }
+        powerLine(y, false, PLANS[first].power);
+    } else if (kind == CELL_GENERATOR) powerLine(y, true, GENERATOR_POWER);
+    else if (kind == CELL_STEAM) powerLine(y, true, STEAM_POWER);
+    else if (kind == CELL_MENDER) {
+        snprintf(line, sizeof line, L("Range: %g tiles", "Portée : %g cases"), MENDER_RANGE);
+        text(14, y, 0.4f, WHITE, line);
+        powerLine(y + 15, false, MENDER_POWER);
+    } else if (kind == CELL_PUMP) {
+        snprintf(line, sizeof line, L("Water: %.1f/s", "Eau : %.1f/s"), PUMP_RATE * 60);
+        text(14, y, 0.4f, WHITE, line);
+    }
+}
+
+// The whole card, on the top screen.
+static void drawInfo(C2D_SpriteSheet sheet, int tool, const int *have) {
+    char line[96];
+    C2D_DrawRectSolid(0, 0, 0.5f, SCREEN_W, SCREEN_H, C2D_Color32(0, 0, 0, 255));
+    blockIcon(sheet, tool, 30, 26);
+    text(58, 8, 0.6f, ACCENT, BLOCK_NAMES[settings.french][tool]);
+    int size = gameSize(tool);
+    int length = snprintf(line, sizeof line, L("Health %d   Size %dx%d", "Vie %d   Taille %dx%d"), BLOCKS[tool].health, size, size);
+    if (BLOCKS[tool].buildTicks >= 6)                      // not for what is all but instant
+        snprintf(line + length, sizeof line - length, L("   Built in %.1f s", "   Construit en %.1f s"), BLOCKS[tool].buildTicks / 60.0);
+    text(58, 30, 0.4f, GRAY, line);
+    float y = paragraph(14, 52, 0.42f, WHITE, BLOCK_INFO[settings.french][tool]);
+    blockFacts(sheet, tool, y + 6 < 158 ? y + 6 : 158);
+    text(14, 205, 0.4f, GRAY, L("Cost:", "Coût :"));
+    drawCost(sheet, 58, 205, BLOCKS[tool].cost, have, 5);
+}

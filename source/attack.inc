@@ -31,6 +31,7 @@ static void hurtFoe(Game *g, int i, float damage) {
     if (g->foes[i].hp > 0) return;
     foeMark(g, i, 0);
     const Foe *f = &g->foes[i];
+    sound(g, f->type == FOE_CORE ? SND_EXPLOSION_CORE : bySize(BLAST_SOUNDS, f->size), f->x, f->y);
     for (int k = 0; f->type == FOE_CORE && k < g->coreCount; k++)
         if (g->cores[k][0] == f->x + f->size * 0.5f && g->cores[k][1] == f->y + 1 - f->size * 0.5f) {
             g->cores[k][0] = g->cores[--g->coreCount][0];
@@ -132,6 +133,7 @@ static void tickFoes(Game *g) {
         }
         shoot(g, cx, cy, ax, ay, t->speed, t->damage, target, true, f->type == FOE_TURRET + 2);     // 2: scorch
         f->reload = t->reload;
+        sound(g, TURRET_SOUND[f->type - FOE_TURRET], cx, cy);
     }
 }
 
@@ -175,6 +177,7 @@ static void tickFactories(Game *g) {
         made.y = d->y + 1 - gameSize(kind - 1) * 0.5f;
         if (old >= 0) { made.x = g->allies[old].x; made.y = g->allies[old].y; g->allies[old] = made; }
         else g->allies[g->allyCount++] = made;
+        sound(g, SND_UNIT_CREATE, made.x, made.y);
         g->allyDirty = true;
     }
 }
@@ -183,7 +186,12 @@ static void tickAllies(Game *g) {
     for (int i = 0; i < g->allyCount; i++) {
         Unit *u = &g->allies[i];
         const UnitStats *s = &UNITS[u->type];
-        if (u->hp <= 0) { *u = g->allies[--g->allyCount]; i--; continue; }
+        if (u->hp <= 0) {
+            sound(g, UNIT_DEATH[u->type], u->x, u->y);
+            *u = g->allies[--g->allyCount];
+            i--;
+            continue;
+        }
         // what to shoot: an enemy unit first, else a building
         Unit building, *target = NULL;
         float best = s->range;
@@ -226,5 +234,6 @@ static void tickAllies(Game *g) {
         u->angle = atan2f(target->y - u->y, target->x - u->x);
         shoot(g, u->x, u->y, target->x, target->y, s->shot, s->damage, -1, false, false);
         u->reload = s->reload;
+        sound(g, UNIT_SHOT[u->type], u->x, u->y);
     }
 }

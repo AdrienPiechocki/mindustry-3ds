@@ -111,7 +111,7 @@ static bool shielded(Game *g, float x, float y, float damage) {
         float dx = fabsf(x - f->x - f->size * 0.5f), dy = fabsf(y - f->y - 1 + f->size * 0.5f);
         if (dy > SHIELD_RADIUS * 0.8660254f || dx + dy * 0.5773503f > SHIELD_RADIUS) continue;
         f->angle += damage;
-        if (f->angle >= SHIELD_HEALTH) { f->angle = SHIELD_HEALTH; f->reload = 1; }
+        if (f->angle >= SHIELD_HEALTH) { f->angle = SHIELD_HEALTH; f->reload = 1; sound(g, SND_SHIELD_BREAK, x, y); }
         return true;
     }
     return false;
