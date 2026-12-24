@@ -54,3 +54,9 @@ def read(path, teams=None, raws=None):
         i += 1
     assert m.f.read() == b"", "map region not fully read"
     return w, h, floor, ore, block
+
+def map_of(repo, root, name):
+    """Where the map of a sector is: named ones, hand-made numbered ones, or generated ones."""
+    if not name.startswith("sector-"): return repo / f"core/assets/maps/serpulo/{name}.msav"
+    hidden = repo / f"core/assets/maps/serpulo/hidden/{name[7:]}.msav"
+    return hidden if hidden.exists() else root / f"data/sectors/{name}.msav"

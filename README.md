@@ -101,6 +101,15 @@ thermique, diode, logique.
 vont en ligne droite en longeant la rive (pas de recherche de chemin) ; pas de capacités spéciales (boucliers,
 bombes, transport) ; toutes les unités sont disponibles dès que leur usine est recherchée.
 
+## Secteurs numérotés
+69 secteurs en plus des 29 nommés : les 46 secteurs d'attaque dont le jeu contient la carte, et 23 secteurs de
+survie générés par le serveur officiel v160.9 (`tools/numbered.py`, `tools/Gen.java`). Un secteur numéroté s'ouvre
+quand on a capturé le secteur nommé le plus proche. Les cartes sont compressées dans le romfs.
+
+```sh
+python3 -I tools/numbered.py <Mindustry> <server-release.jar> . <dossier de travail>
+```
+
 ## Fiches des blocs
 Toucher le nom du bloc choisi (le « ? » en haut à droite du menu) affiche sa fiche sur l'écran du haut, le jeu
 en pause : description du jeu, vie, taille, coût, portée, munitions, recettes, courant. Dans l'arbre

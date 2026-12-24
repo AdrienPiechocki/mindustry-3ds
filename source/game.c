@@ -398,7 +398,7 @@ bool gameReplace(Game *g, int tool, int x, int y, int dir) {
 
 bool researchOpen(const Progress *p, int tool) {
     int parent = RESEARCH[tool].parent, sector = RESEARCH[tool].sector;
-    return (parent < 0 || bitHas(&p->researched, parent)) && (sector < 0 || (p->captured >> sector & 1));
+    return (parent < 0 || bitHas(&p->researched, parent)) && (sector < 0 || bitHas(&p->captured, sector));
 }
 
 bool researchSpend(Progress *p, int tool, int *inventory) {
@@ -417,23 +417,23 @@ bool researchSpend(Progress *p, int tool, int *inventory) {
 bool sectorUnlocked(const Progress *p, int sector) {
     const Sector *s = &SECTORS[sector];
     for (int i = 0; i < TOOL_WORDS; i++) if (s->blocks.word[i] & ~p->researched.word[i]) return false;
-    return (p->captured & s->after) == s->after;
+    for (int i = 0; i < TOOL_WORDS; i++) if (s->after.word[i] & ~p->captured.word[i]) return false;
+    return true;
 }
 
-int progressTurn(Progress *p, uint32_t eligible, const uint32_t *near, uint32_t roll) {
+int progressTurn(Progress *p, const Bits *eligible, const Bits *near, uint32_t roll) {
     int found = -1;
     for (int i = 0; i < SECTOR_COUNT; i++) {
-        uint32_t bit = 1u << i;
-        if (!(p->captured & bit) || (p->contested & bit)) continue;
+        if (!bitHas(&p->captured, i) || bitHas(&p->contested, i)) continue;
         if (p->held[i] < 0xffff) p->held[i]++;
-        if (found >= 0 || !(eligible & bit) || p->held[i] <= 10) continue;     // twenty quiet minutes first
+        if (found >= 0 || !bitHas(eligible, i) || p->held[i] <= 10) continue;     // twenty quiet minutes first
         int enemies = 0;
-        for (int k = 0; k < SECTOR_COUNT; k++) enemies += (near[i] & ~p->captured) >> k & 1;
+        for (int k = 0; k < SECTOR_COUNT; k++) enemies += bitHas(&near[i], k) && !bitHas(&p->captured, k);
         roll ^= roll << 13; roll ^= roll >> 17; roll ^= roll << 5;
         // the game's odds: 1% a turn, more with several enemy sectors around
         if (enemies && roll % 1000 < (uint32_t)(8 + 3 * (enemies - 1))) found = i;
     }
-    if (found >= 0) p->contested |= 1u << found;
+    if (found >= 0) bitSet(&p->contested, found);
     return found;
 }
 

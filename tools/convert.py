@@ -2,6 +2,7 @@
 """Convert a Mindustry sector map and the sprites it uses into 3DS assets.
 Usage: convert.py <Mindustry checkout> <project dir> <map name>...
 """
+import zlib
 import json, re, zipfile
 import struct, sys
 from pathlib import Path
@@ -244,7 +245,7 @@ def production(w, h, block, teams, raws):
 
 def convert(number, name):
     teams, raws = {}, {}
-    w, h, floor, ore, block = msav.read(repo / f"core/assets/maps/serpulo/{name}.msav", teams, raws)
+    w, h, floor, ore, block = msav.read(msav.map_of(repo, out, name), teams, raws)
     n = w * h
     makers = production(w, h, block, teams, raws)
     def place(i):                                    # the bottom-left tile of a building, on screen
@@ -311,7 +312,7 @@ def convert(number, name):
             x, y = i % w, h - 1 - i // w
             for dy in (-1, 0, 1):
                 for dx in (-1, 0, 1): tiles[(y + dy) * w + x + dx] |= 0x80
-    (out / f"romfs/tiles{number}.bin").write_bytes(tiles)
+    (out / f"romfs/tiles{number}.bin").write_bytes(zlib.compress(bytes(tiles), 9))
 
     blank = Image.new("RGBA", (TILE, TILE))
     minimap = Image.new("RGB", (w, h))
@@ -327,10 +328,10 @@ def convert(number, name):
     core = cores[len(cores) // 2] if cores else (w // 2, h // 2)     # the port plays with one core
     spawns = [(i % w, h - 1 - i // w) for i, o in enumerate(ore) if o == "spawn"][:32]
     spawns = spawns or foe_cores[:32]                 # attack waves come out of the enemy cores
-    with open(out / f"romfs/map{number}.bin", "wb") as f:
-        f.write(struct.pack("<5H", w, h, *core, len(spawns)))
-        for sx, sy in spawns + [(0, 0)] * (32 - len(spawns)): f.write(struct.pack("<2H", sx, sy))
-        for layer in layers: f.write(struct.pack(f"<{n}h", *layer))
+    header = struct.pack("<5H", w, h, *core, len(spawns))
+    header += b"".join(struct.pack("<2H", sx, sy) for sx, sy in spawns + [(0, 0)] * (32 - len(spawns)))
+    body = b"".join(struct.pack(f"<{n}h", *layer) for layer in layers)
+    (out / f"romfs/map{number}.bin").write_bytes(header + zlib.compress(body, 9))
     minimap.save(gfx / f"minimap{number}.png")
     (gfx / f"minimap{number}.t3s").write_text(f"-f rgb565 -z auto\nminimap{number}.png\n")
     print(f"{name}: {w}x{h}, core {core}, spawns {spawns}")

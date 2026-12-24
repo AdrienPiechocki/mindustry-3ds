@@ -16,6 +16,7 @@ enum { FLUID_NONE, FLUID_WATER, FLUID_OIL, FLUID_SLAG, FLUID_CRYO, FLUID_COUNT }
 typedef struct { uint32_t word[TOOL_WORDS]; } Bits;
 static inline bool bitHas(const Bits *b, int tool) { return b->word[tool / 32] >> (tool % 32) & 1; }
 static inline void bitSet(Bits *b, int tool) { b->word[tool / 32] |= 1u << (tool % 32); }
+static inline void bitClear(Bits *b, int tool) { b->word[tool / 32] &= ~(1u << (tool % 32)); }
 enum { UNIT_DAGGER, UNIT_MACE, UNIT_FLARE, UNIT_CRAWLER,
        UNIT_ZENITH, UNIT_NOVA, UNIT_ATRAX, UNIT_SPIROCT,
        UNIT_FORTRESS, UNIT_HORIZON, UNIT_PULSAR, UNIT_POLY, UNIT_MEGA, UNIT_QUAD, UNIT_OCT, UNIT_QUASAR, UNIT_VELA,
@@ -58,7 +59,7 @@ enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, 
 enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 
 #define MAX_DEFENSES 2048
-#define MAX_FOES 16384
+#define MAX_FOES 45056
 #define MAX_CORES 32
 #define MAX_ALLIES 48
 #define UNIT_CAP 8                  // of each kind, with the first core
@@ -95,7 +96,7 @@ enum { FOE_OTHER, FOE_WALL, FOE_CORE, FOE_MEND, FOE_SHIELD, FOE_REPAIR, FOE_BIGR
 typedef struct { int x, y, size, type, sprite, reload; float hp, max, angle; } Foe;
 
 // An enemy factory: what it makes, where the unit comes out and the reconstructors on the way.
-#define MAX_MAKERS 64
+#define MAX_MAKERS 128
 typedef struct { int cell, unit, ticks, x, y, stages, stage[3], better[3], time[3]; } Maker;
 
 typedef struct {
@@ -117,12 +118,12 @@ typedef struct {
 
 // Campaign progress, shared by every sector.
 typedef struct {
-    uint32_t captured;                 // one bit per sector
+    Bits captured;                     // one bit per sector
     Bits researched;                   // one bit per block
     int reserve[ITEM_COUNT];           // brought back from captured sectors
     int paid[TOOL_COUNT][ITEM_COUNT];  // partial research, as in the game
-    uint32_t contested;                // captured sectors under attack, one bit each
-    uint16_t held[32];                 // turns since each sector was taken or defended
+    Bits contested;                    // captured sectors under attack, one bit each
+    uint16_t held[SECTOR_COUNT];       // turns since each sector was taken or defended
     int clock;                         // ticks played towards the next turn
 } Progress;
 
@@ -254,7 +255,7 @@ void gameSetDifficulty(Game *g, int level);            // 0 casual .. 4 eradicat
 void gameInvade(Game *g, int waves);                   // enemies come back to a captured sector
 // One turn: a sector may come under attack. eligible: sectors whose base is kept;
 // near[i]: the sectors around sector i, the uncaptured ones being enemy ground. Returns it, or -1.
-int progressTurn(Progress *p, uint32_t eligible, const uint32_t *near, uint32_t roll);
+int progressTurn(Progress *p, const Bits *eligible, const Bits *near, uint32_t roll);
 void gameCommand(Game *g);             // your units: gather where the drone is, or attack again
 int gameConveyorShape(const Game *g, const Conveyor *c, bool *flip);
 int gameConduitShape(const Game *g, const Defense *d, bool *flip);

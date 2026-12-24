@@ -1,5 +1,9 @@
 // Attack sectors: the enemy base, the units made by the player's factory. Included by combat.inc. GPL-3.0.
+static int busy[MAX_FOES], busyCount;
+static bool foeChanged = true;
+
 void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite) {
+    foeChanged = true;
     if (g->foeCount >= MAX_FOES || size < 1 || !inside(g, x, y - size + 1) || !inside(g, x + size - 1, y)) return;
     g->foes[g->foeCount] = (Foe){.x = x, .y = y, .size = size, .type = type, .sprite = sprite,
                                  .hp = hp * g->healthScale, .max = hp * g->healthScale, .angle = -1.5708f};
@@ -21,6 +25,7 @@ void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite) {
 }
 
 static void foeMark(Game *g, int i, int value) {
+    foeChanged = true;
     const Foe *f = &g->foes[i];
     for (int dy = 1 - f->size; dy <= 0; dy++)
         for (int dx = 0; dx < f->size; dx++) g->foeAt[(f->y + dy) * g->w + f->x + dx] = value;
@@ -81,6 +86,22 @@ static bool nearestFoe(const Game *g, int who, float x, float y, float range, Un
     return true;
 }
 
+// Every enemy building within reach of a point, each once: found through the tiles.
+static void blastFoes(Game *g, float x, float y, float radius, float damage) {
+    if (!g->foeCount) return;
+    int r = (int)radius + 1;
+    for (int ty = (int)y - r; ty <= (int)y + r; ty++)
+        for (int tx = (int)x - r; tx <= (int)x + r; tx++) {
+            if (!inside(g, tx, ty) || !g->foeAt[ty * g->w + tx]) continue;
+            int i = g->foeAt[ty * g->w + tx] - 1;
+            const Foe *f = &g->foes[i];
+            // counted on the tile of the building nearest to the blast
+            int nx = (int)x < f->x ? f->x : (int)x > f->x + f->size - 1 ? f->x + f->size - 1 : (int)x;
+            int ny = (int)y > f->y ? f->y : (int)y < f->y - f->size + 1 ? f->y - f->size + 1 : (int)y;
+            if (tx == nx && ty == ny && foeDistance(f, x, y) <= radius) hurtFoe(g, i, damage);
+        }
+}
+
 static void flameFoes(Game *g, float x, float y, float angle) {
     for (int i = g->foeCount - 1; i >= 0; i--) {
         const Foe *f = &g->foes[i];
@@ -105,7 +126,18 @@ static TurretAim aims[MAX_FOES];
 static void tickFoes(Game *g) {
     shieldCount = 0;
     tickMakers(g);
-    for (int i = 0; i < g->foeCount; i++) {
+    static const Game *listed;
+    if (foeChanged || listed != g) {
+        busyCount = 0;
+        for (int i = 0; i < g->foeCount; i++)
+            if (g->foes[i].type >= FOE_TURRET || g->foes[i].type == FOE_MEND || g->foes[i].type == FOE_SHIELD
+                || g->foes[i].type == FOE_REPAIR || g->foes[i].type == FOE_BIGREPAIR) busy[busyCount++] = i;
+        foeChanged = false;
+        listed = g;
+    }
+    for (int n = 0; n < busyCount; n++) {
+        int i = busy[n];
+        if (i >= g->foeCount) continue;
         Foe *f = &g->foes[i];
         if (f->type == FOE_MEND) tickMend(g, f);
         else if (f->type == FOE_REPAIR || f->type == FOE_BIGREPAIR) tickRepair(g, f);

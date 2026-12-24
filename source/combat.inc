@@ -76,6 +76,7 @@ void gameSetDifficulty(Game *g, int level) {
 }
 
 static void hurtFoe(Game *g, int i, float damage);
+static void blastFoes(Game *g, float x, float y, float radius, float damage);
 #define MEND_RELOAD 250
 static void spawnAt(Game *g, int sx, int sy, bool single, const SpawnGroup *s, int n, float shield) {
     float x, y;
@@ -401,8 +402,7 @@ static void land(Game *g, const Bullet *b) {
     for (int i = 0; i < g->unitCount; i++)
         if (!unitFlies(g->units[i].type) && hypotf(g->units[i].x - b->x, g->units[i].y - b->y) <= a->radius + 0.5f)
             hurtUnit(&g->units[i], a->damage);
-    for (int i = g->foeCount - 1; i >= 0; i--)
-        if (foeDistance(&g->foes[i], b->x, b->y) <= a->radius) hurtFoe(g, i, a->damage);
+    blastFoes(g, b->x, b->y, a->radius, a->damage);
 }
 
 static void burst(Game *g, const Bullet *b) {

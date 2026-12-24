@@ -5,6 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../source/game.h"
+#include "../source/unpack.h"
+static size_t loadTiles(FILE *f, uint8_t *out, size_t max) {       // unpacked size, or 0
+    static uint8_t in[MAX_SIDE * MAX_SIDE];
+    size_t n = fread(in, 1, sizeof in, f);
+    uLongf got = max;
+    return uncompress(out, &got, in, n) == Z_OK ? got : 0;
+}
 #define LAST_WAVE (SECTORS[g.sector].lastWave)
 
 static Game g;
@@ -115,7 +122,7 @@ int main(void) {
     // on the real Ground Zero data the spawn must be connected to the core
     FILE *f = fopen("romfs/tiles0.bin", "rb");
     static uint8_t real[256 * 256];
-    assert(f && fread(real, 1, sizeof real, f) == sizeof real);
+    assert(f && loadTiles(f, real, sizeof real) == sizeof real);
     fclose(f);
     gameInit(&g, 256, 256, 129, 200, real);
     gameSetSpawn(&g, 135, 25);
@@ -292,7 +299,7 @@ int main(void) {
     bag[ITEM_COPPER] = 200;
     assert(researchSpend(&p, TOOL_JUNCTION, bag) && bag[ITEM_COPPER] == 125);
     assert(researchSpend(&p, TOOL_ROUTER, bag) && !sectorUnlocked(&p, 1));
-    p.captured = 1;
+    p.captured.word[0] = 1;
     assert(sectorUnlocked(&p, 1));
     gameInit(&g, 64, 64, 50, 50, ground);
     g.unlocked = bits(1, TOOL_CONVEYOR);
@@ -367,7 +374,7 @@ int main(void) {
     assert(bitHas(&r.researched, TOOL_SCATTER) && stock[ITEM_LEAD] == 4930);
     assert(researchSpend(&r, TOOL_DRILL, stock) && researchSpend(&r, TOOL_PRESS, stock));
     assert(!researchOpen(&r, TOOL_PDRILL));
-    r.captured = 2;
+    r.captured.word[0] = 2;
     assert(researchOpen(&r, TOOL_PDRILL));
 
     // progress survives a round trip, and the previous layout is still understood
@@ -381,7 +388,7 @@ int main(void) {
     pf = tmpfile();
     fwrite(&old, sizeof old, 1, pf);
     rewind(pf);
-    assert(progressRead(&back, pf) && back.captured == 1 && back.researched.word[0] == 5);
+    assert(progressRead(&back, pf) && back.captured.word[0] == 1 && back.researched.word[0] == 5);
     assert(back.reserve[ITEM_COPPER] == 70 && back.reserve[ITEM_LEAD] == 8 && back.paid[2][ITEM_COPPER] == 50);
     fclose(pf);
     // a generator fed with coal powers a mender through a node; without power nothing heals
@@ -403,10 +410,10 @@ int main(void) {
     // sectors unlock in order, with their research
     Progress u = {0};
     assert(sectorUnlocked(&u, 0) && !sectorUnlocked(&u, 1) && !sectorUnlocked(&u, 2) && !sectorUnlocked(&u, 3));
-    u.captured = 3;
+    u.captured.word[0] = 3;
     u.researched = bits(2, TOOL_MENDER, TOOL_GENERATOR);
     assert(sectorUnlocked(&u, 2) && !sectorUnlocked(&u, 3));
-    u.captured = 7;
+    u.captured.word[0] = 7;
     bitSet(&u.researched, TOOL_NODE); bitSet(&u.researched, TOOL_SCATTER); bitSet(&u.researched, TOOL_PRESS);
     bitSet(&u.researched, TOOL_STEAM); bitSet(&u.researched, TOOL_FACTORY);
     assert(sectorUnlocked(&u, 3));
@@ -418,7 +425,7 @@ int main(void) {
     FILE *old2 = tmpfile();
     fwrite(v2, sizeof v2, 1, old2);
     rewind(old2);
-    assert(progressRead(&back, old2) && back.captured == 3 && back.researched.word[0] == 5);
+    assert(progressRead(&back, old2) && back.captured.word[0] == 3 && back.researched.word[0] == 5);
     assert(back.reserve[ITEM_COPPER] == 90 && back.paid[TOOL_DUO][ITEM_COPPER] == 50);
     fclose(old2);
 
@@ -433,7 +440,7 @@ int main(void) {
         snprintf(path, sizeof path, "romfs/tiles%d.bin", s);
         FILE *tf = fopen(path, "rb");
         static uint8_t data[MAX_SIDE * MAX_SIDE];
-        assert(tf && fread(data, 1, (size_t)head[0] * head[1], tf) == (size_t)head[0] * head[1]);
+        assert(tf && loadTiles(tf, data, (size_t)head[0] * head[1]) == (size_t)head[0] * head[1]);
         fclose(tf);
         gameInit(&g, head[0], head[1], head[2], head[3], data);
         gameSetSector(&g, s);
@@ -548,7 +555,7 @@ int main(void) {
         assert(f && fread(head, 2, 69, f) == 69);
         fclose(f);
         f = fopen("romfs/tiles5.bin", "rb");
-        assert(f && fread(pass, 1, head[0] * head[1], f) == (size_t)head[0] * head[1]);
+        assert(f && loadTiles(f, pass, (size_t)head[0] * head[1]) == (size_t)head[0] * head[1]);
         fclose(f);
         gameInit(&g, head[0], head[1], head[2], head[3], pass);
         gameSetSector(&g, attack);
@@ -621,7 +628,7 @@ int main(void) {
         fclose(f);
         snprintf(path, sizeof path, "romfs/tiles%d.bin", sector);
         f = fopen(path, "rb");
-        assert(f && fread(ground2, 1, head[0] * head[1], f) == (size_t)head[0] * head[1]);
+        assert(f && loadTiles(f, ground2, (size_t)head[0] * head[1]) == (size_t)head[0] * head[1]);
         fclose(f);
         gameInit(&g, head[0], head[1], head[2], head[3], ground2);
         gameSetSector(&g, sector);
@@ -697,14 +704,14 @@ int main(void) {
         for (bool moved = true; moved;) {
             moved = false;
             for (int s = 0; s < SECTOR_COUNT; s++) {
-                if ((all.captured >> s & 1) || !sectorUnlocked(&all, s)) continue;
-                all.captured |= 1u << s;
+                if (bitHas(&all.captured, s) || !sectorUnlocked(&all, s)) continue;
+                bitSet(&all.captured, s);
                 moved = true;
                 char path[64];
                 snprintf(path, sizeof path, "romfs/tiles%d.bin", s);
                 FILE *f = fopen(path, "rb");
                 static uint8_t t[MAX_SIDE * MAX_SIDE];
-                size_t n = fread(t, 1, sizeof t, f);
+                size_t n = loadTiles(f, t, sizeof t);
                 fclose(f);
                 for (size_t i = 0; i < n; i++) ore[t[i] & TILE_ITEM] = true;
             }
@@ -726,13 +733,13 @@ int main(void) {
             }
         }
         for (int s = 0; s < SECTOR_COUNT; s++)
-            if (!(all.captured >> s & 1))
-                printf("unreachable sector %s (after %x, blocks missing %llx)\n", SECTORS[s].name, SECTORS[s].after & ~all.captured,
+            if (!bitHas(&all.captured, s))
+                printf("unreachable sector %s (after %x, blocks missing %llx)\n", SECTORS[s].name, SECTORS[s].after.word[0] & ~all.captured.word[0],
                        (unsigned long long)(SECTORS[s].blocks.word[0] & ~all.researched.word[0]));
         for (int tool = 0; tool < TOOL_COUNT; tool++)
             if (!bitHas(&all.researched, tool))
                 printf("unreachable research %s (parent %d, sector %d)\n", BLOCKS[tool].name, RESEARCH[tool].parent, RESEARCH[tool].sector);
-        assert(all.captured == (1u << SECTOR_COUNT) - 1);
+        for (int s = 0; s < SECTOR_COUNT; s++) assert(bitHas(&all.captured, s));
         for (int t = 0; t < TOOL_COUNT; t++) assert(bitHas(&all.researched, t));
     }
     // your units gather where you say, then go back to attacking
@@ -772,7 +779,7 @@ int main(void) {
         fclose(f);
         snprintf(path, sizeof path, "romfs/tiles%d.bin", sector);
         f = fopen(path, "rb");
-        assert(f && fread(land_, 1, head[0] * head[1], f) == (size_t)head[0] * head[1]);
+        assert(f && loadTiles(f, land_, (size_t)head[0] * head[1]) == (size_t)head[0] * head[1]);
         fclose(f);
         gameInit(&g, head[0], head[1], head[2], head[3], land_);
         gameSetSector(&g, sector);
@@ -834,20 +841,22 @@ int main(void) {
     // a captured sector comes under attack after some quiet turns, and only next to enemy ground
     static Progress camp;
     memset(&camp, 0, sizeof camp);
-    camp.captured = 1;
-    uint32_t near[32] = {2};
+    camp.captured.word[0] = 1;
+    static Bits near[SECTOR_COUNT], all;
+    near[0].word[0] = 2;
+    all.word[0] = 1;
     int hit = -1, turns = 0;
-    for (; hit < 0 && turns < 2000; turns++) hit = progressTurn(&camp, 1, near, 12345u + turns * 2654435761u);
-    assert(hit == 0 && camp.contested == 1 && turns >= 5);
-    camp.contested = 0; camp.captured = 3;
-    for (turns = 0; turns < 2000; turns++) assert(progressTurn(&camp, 1, near, turns * 2654435761u + 1) < 0);
+    for (; hit < 0 && turns < 2000; turns++) hit = progressTurn(&camp, &all, near, 12345u + turns * 2654435761u);
+    assert(hit == 0 && camp.contested.word[0] == 1 && turns >= 5);
+    camp.contested.word[0] = 0; camp.captured.word[0] = 3;
+    for (turns = 0; turns < 2000; turns++) assert(progressTurn(&camp, &all, near, turns * 2654435761u + 1) < 0);
     // progress keeps the contested sectors
-    camp.contested = 2; camp.held[1] = 9; camp.clock = 100;
+    camp.contested.word[0] = 2; bitSet(&camp.captured, 70); camp.held[70] = 9; camp.clock = 100;
     FILE *kept = tmpfile();
     assert(progressWrite(&camp, kept));
     rewind(kept);
     static Progress again;
-    assert(progressRead(&again, kept) && again.contested == 2 && again.held[1] == 9 && again.clock == 100 && again.captured == 3);
+    assert(progressRead(&again, kept) && again.contested.word[0] == 2 && again.held[70] == 9 && bitHas(&again.captured, 70) && again.clock == 100 && again.captured.word[0] == 3);
     fclose(kept);
     // defending: every sector sends enemies again, and surviving the waves wins
     for (int sector = 0; sector < SECTOR_COUNT; sector++) {
@@ -860,7 +869,7 @@ int main(void) {
         fclose(f);
         snprintf(path, sizeof path, "romfs/tiles%d.bin", sector);
         f = fopen(path, "rb");
-        assert(f && fread(land_, 1, head[0] * head[1], f) == (size_t)head[0] * head[1]);
+        assert(f && loadTiles(f, land_, (size_t)head[0] * head[1]) == (size_t)head[0] * head[1]);
         fclose(f);
         gameInit(&g, head[0], head[1], head[2], head[3], land_);
         gameSetSector(&g, sector);
@@ -1334,7 +1343,7 @@ static void testUnits(void) {
 static void testRules(void) {
     // Guardians: the effect of the wave makes them tougher, and every filtered group finds its spawn
     int guardians = 0, filtered = 0;
-    for (int sector = 0; sector < SECTOR_COUNT; sector++)
+    for (int sector = 0; sector < 29; sector++)          // the named ones, counted in the game's maps
         for (int k = 0; k < SECTORS[sector].groups; k++) {
             guardians += SECTORS[sector].group[k].effect == STATUS_BOSS;
             filtered += SECTORS[sector].group[k].sx >= 0;

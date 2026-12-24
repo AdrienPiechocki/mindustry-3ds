@@ -1,0 +1,278 @@
+{
+ "sector-200": {
+  "near": "atolls",
+  "attack": true
+ },
+ "sector-16": {
+  "near": "groundZero",
+  "attack": true
+ },
+ "sector-69": {
+  "near": "facility32m",
+  "attack": true
+ },
+ "sector-94": {
+  "near": "weatheredChannels",
+  "attack": true
+ },
+ "sector-116": {
+  "near": "testingGrounds",
+  "attack": true
+ },
+ "sector-185": {
+  "near": "atolls",
+  "attack": true
+ },
+ "sector-202": {
+  "near": "littoralShipyard",
+  "attack": true
+ },
+ "sector-230": {
+  "near": "groundZero",
+  "attack": true
+ },
+ "sector-248": {
+  "near": "testingGrounds",
+  "attack": true
+ },
+ "sector-0": {
+  "near": "weatheredChannels",
+  "attack": true
+ },
+ "sector-6": {
+  "near": "groundZero",
+  "attack": true
+ },
+ "sector-13": {
+  "near": "weatheredChannels",
+  "attack": true
+ },
+ "sector-19": {
+  "near": "nuclearComplex",
+  "attack": true
+ },
+ "sector-20": {
+  "near": "littoralShipyard",
+  "attack": true
+ },
+ "sector-24": {
+  "near": "nuclearComplex",
+  "attack": true
+ },
+ "sector-47": {
+  "near": "atolls",
+  "attack": true
+ },
+ "sector-66": {
+  "near": "facility32m",
+  "attack": true
+ },
+ "sector-76": {
+  "near": "desolateRift",
+  "attack": true
+ },
+ "sector-92": {
+  "near": "groundZero",
+  "attack": true
+ },
+ "sector-127": {
+  "near": "nuclearComplex",
+  "attack": true
+ },
+ "sector-133": {
+  "near": "desolateRift",
+  "attack": true
+ },
+ "sector-161": {
+  "near": "weatheredChannels",
+  "attack": true
+ },
+ "sector-176": {
+  "near": "groundZero",
+  "attack": true
+ },
+ "sector-180": {
+  "near": "groundZero",
+  "attack": true
+ },
+ "sector-192": {
+  "near": "nuclearComplex",
+  "attack": true
+ },
+ "sector-197": {
+  "near": "nuclearComplex",
+  "attack": true
+ },
+ "sector-207": {
+  "near": "atolls",
+  "attack": true
+ },
+ "sector-225": {
+  "near": "facility32m",
+  "attack": true
+ },
+ "sector-240": {
+  "near": "facility32m",
+  "attack": true
+ },
+ "sector-259": {
+  "near": "testingGrounds",
+  "attack": true
+ },
+ "sector-265": {
+  "near": "desolateRift",
+  "attack": true
+ },
+ "sector-27": {
+  "near": "weatheredChannels",
+  "attack": true
+ },
+ "sector-30": {
+  "near": "impact0078",
+  "attack": true
+ },
+ "sector-55": {
+  "near": "impact0078",
+  "attack": true
+ },
+ "sector-67": {
+  "near": "nuclearComplex",
+  "attack": true
+ },
+ "sector-111": {
+  "near": "littoralShipyard",
+  "attack": true
+ },
+ "sector-162": {
+  "near": "weatheredChannels",
+  "attack": true
+ },
+ "sector-191": {
+  "near": "mycelialBastion",
+  "attack": true
+ },
+ "sector-242": {
+  "near": "weatheredChannels",
+  "attack": true
+ },
+ "sector-243": {
+  "near": "weatheredChannels",
+  "attack": true
+ },
+ "sector-244": {
+  "near": "groundZero",
+  "attack": true
+ },
+ "sector-245": {
+  "near": "groundZero",
+  "attack": true
+ },
+ "sector-246": {
+  "near": "groundZero",
+  "attack": true
+ },
+ "sector-247": {
+  "near": "weatheredChannels",
+  "attack": true
+ },
+ "sector-254": {
+  "near": "testingGrounds",
+  "attack": true
+ },
+ "sector-263": {
+  "near": "impact0078",
+  "attack": true
+ },
+ "sector-171": {
+  "near": "groundZero",
+  "attack": false
+ },
+ "sector-175": {
+  "near": "groundZero",
+  "attack": false
+ },
+ "sector-218": {
+  "near": "frozenForest",
+  "attack": false
+ },
+ "sector-220": {
+  "near": "crateredBattleground",
+  "attack": false
+ },
+ "sector-227": {
+  "near": "stainedMountains",
+  "attack": false
+ },
+ "sector-215": {
+  "near": "fungalPass",
+  "attack": false
+ },
+ "sector-101": {
+  "near": "ruinousShores",
+  "attack": false
+ },
+ "sector-1": {
+  "near": "windsweptIslands",
+  "attack": false
+ },
+ "sector-100": {
+  "near": "tarFields",
+  "attack": false
+ },
+ "sector-37": {
+  "near": "windsweptIslands",
+  "attack": false
+ },
+ "sector-267": {
+  "near": "impact0078",
+  "attack": false
+ },
+ "sector-39": {
+  "near": "tarFields",
+  "attack": false
+ },
+ "sector-125": {
+  "near": "frozenForest",
+  "attack": false
+ },
+ "sector-146": {
+  "near": "infestedCanyons",
+  "attack": false
+ },
+ "sector-229": {
+  "near": "nuclearComplex",
+  "attack": false
+ },
+ "sector-10": {
+  "near": "taintedWoods",
+  "attack": false
+ },
+ "sector-222": {
+  "near": "biomassFacility",
+  "attack": false
+ },
+ "sector-82": {
+  "near": "perilousHarbor",
+  "attack": false
+ },
+ "sector-205": {
+  "near": "extractionOutpost",
+  "attack": false
+ },
+ "sector-38": {
+  "near": "tarFields",
+  "attack": false
+ },
+ "sector-56": {
+  "near": "testingGrounds",
+  "attack": false
+ },
+ "sector-35": {
+  "near": "navalFortress",
+  "attack": false
+ },
+ "sector-15": {
+  "near": "groundZero",
+  "attack": false
+ }
+}

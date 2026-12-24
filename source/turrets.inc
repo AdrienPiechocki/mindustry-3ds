@@ -188,8 +188,7 @@ static void shellBurst(Game *g, const Bullet *b) {
     if (b->radius > 0) {
         for (int i = 0; i < g->unitCount; i++)
             if (hypotf(g->units[i].x - b->x, g->units[i].y - b->y) <= b->radius) hurtUnit(&g->units[i], b->splash);
-        for (int i = g->foeCount - 1; i >= 0; i--)
-            if (foeDistance(&g->foes[i], b->x, b->y) <= b->radius) hurtFoe(g, i, b->splash);
+        blastFoes(g, b->x, b->y, b->radius, b->splash);
     }
     float x = b->x, y = b->y, harm = b->fragDamage;
     for (int i = 0, n = b->frags; i < n; i++) {

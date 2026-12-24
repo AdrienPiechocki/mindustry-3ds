@@ -10,6 +10,7 @@
 #include "game.h"
 #include "audio.h"
 #include "sfx.h"
+#include "unpack.h"
 #include "sprites.h"
 
 #include "sector_text.h"
@@ -50,8 +51,12 @@ static bool loadMap(const char *path) {
     for (int l = 0; ok && l < 3; l++) {
         free(layers[l]);
         layers[l] = malloc(n * sizeof(s16));
-        ok = layers[l] && fread(layers[l], sizeof(s16), n, f) == n;
+        ok = layers[l] != NULL;
     }
+    s16 *all = ok ? malloc(3 * n * sizeof(s16)) : NULL;           // the three layers, packed together
+    ok = all && unpack(f, all, 3 * n * sizeof(s16));
+    for (int l = 0; ok && l < 3; l++) memcpy(layers[l], all + l * n, n * sizeof(s16));
+    free(all);
     fclose(f);
     return ok;
 }
@@ -275,8 +280,17 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
     // the enemy base, tinted red
     C2D_ImageTint red;
     C2D_PlainImageTint(&red, C2D_Color32(230, 70, 70, 255), 0.25f);
-    for (int i = 0; i < game.foeCount; i++) {
-        const Foe *o = &game.foes[i];
+    // only what is on screen is looked at: an enemy base may hold tens of thousands of buildings
+    static int shown[4096];
+    int shownCount = 0;
+    for (int ty = (int)(camY / TILE) - 6; ty <= (int)((camY + SCREEN_H) / TILE) + 6; ty++)
+        for (int tx = (int)(camX / TILE) - 6; tx <= (int)((camX + viewW) / TILE) + 6; tx++) {
+            if (tx < 0 || ty < 0 || tx >= game.w || ty >= game.h || !game.foeAt[ty * game.w + tx]) continue;
+            const Foe *o = &game.foes[game.foeAt[ty * game.w + tx] - 1];
+            if (tx == o->x && ty == o->y && shownCount < 4096) shown[shownCount++] = game.foeAt[ty * game.w + tx] - 1;
+        }
+    for (int n = 0; n < shownCount; n++) {
+        const Foe *o = &game.foes[shown[n]];
         float cx = o->x * TILE + o->size * 8 - camX, cy = o->y * TILE + 16 - o->size * 8 - camY;
         if (cx < -48 || cy < -48 || cx > viewW + 48 || cy > SCREEN_H + 48) continue;
         if (o->type >= FOE_TURRET) {
@@ -899,12 +913,11 @@ static void writeProgress(void) {
 static void storeGame(void) {
     char path[64], temp[64];
     savePath(path, sizeof path, game.sector);
-    uint32_t bit = 1u << game.sector;
     if (game.state != STATE_PLAYING) {
         remove(path);
-        if (game.state == STATE_LOST && game.invaded && (progress.captured & bit)) {   // the sector is lost
-            progress.captured &= ~bit;
-            progress.contested &= ~bit;
+        if (game.state == STATE_LOST && game.invaded && bitHas(&progress.captured, game.sector)) {   // the sector is lost
+            bitClear(&progress.captured, game.sector);
+            bitClear(&progress.contested, game.sector);
             basePath(path, sizeof path, game.sector);
             remove(path);
             writeProgress();
@@ -916,8 +929,8 @@ static void storeGame(void) {
                 bool written = gameSave(&game, base);
                 if (fclose(base) || !written) remove(path);
             }
-            progress.captured |= bit;
-            progress.contested &= ~bit;
+            bitSet(&progress.captured, game.sector);
+            bitClear(&progress.contested, game.sector);
             progress.held[game.sector] = 0;
             for (int i = 1; i < ITEM_COUNT; i++) progress.reserve[i] += game.inventory[i];
             banked = true;
@@ -943,7 +956,7 @@ static void newGame(int sector) {
     gameSetDifficulty(&game, settings.difficulty);
     game.waveTimer *= game.waveScale;
     for (int i = 0; i < spawnCount; i++) gameAddSpawn(&game, spawns[i][0], spawns[i][1]);
-    if (!(progress.captured >> sector & 1)) gameTutorialStart(&game);
+    if (!(bitHas(&progress.captured, sector))) gameTutorialStart(&game);
     char path[64];
     snprintf(path, sizeof path, "romfs:/foe%d.bin", sector);     // the enemy base
     FILE *f = fopen(path, "rb");
@@ -969,7 +982,7 @@ static void defend(int sector) {
     if (f) fclose(f);
     if (!loaded) {                                       // no base left to defend
         newGame(sector);
-        progress.contested &= ~(1u << sector);
+        bitClear(&progress.contested, sector);
         writeProgress();
         return;
     }
@@ -984,25 +997,26 @@ static void defend(int sector) {
 
 // Another two minutes have been played: a captured sector may come under attack.
 static void campaignTurn(void) {
-    static uint32_t near[32];
-    uint32_t eligible = 0;
+    static Bits near[SECTOR_COUNT];
+    Bits eligible = {0};
     char path[64];
     for (int i = 0; i < SECTOR_COUNT; i++) {
-        near[i] = 0;
+        if (!bitHas(&progress.captured, i)) continue;
+        memset(&near[i], 0, sizeof near[i]);
         for (int k = 0; k < SECTOR_COUNT; k++) {
             const short *a = PLANET_SECTOR[i].v, *b = PLANET_SECTOR[k].v;
             float dot = (float)a[0] * b[0] + (float)a[1] * b[1] + (float)a[2] * b[2];
             float len = hypotf(hypotf(a[0], a[1]), a[2]) * hypotf(hypotf(b[0], b[1]), b[2]);
-            if (i != k && dot > 0.9f * len) near[i] |= 1u << k;            // within 26 degrees
+            if (i != k && dot > 0.9f * len) bitSet(&near[i], k);           // within 26 degrees
         }
         basePath(path, sizeof path, i);
         FILE *f = fopen(path, "rb");
         if (f) {
             fclose(f);
-            if (i != game.sector && !hasSave(i)) eligible |= 1u << i;
+            if (i != game.sector && !hasSave(i)) bitSet(&eligible, i);
         }
     }
-    int hit = settings.invasions ? progressTurn(&progress, eligible, near, (uint32_t)rand() * 2654435761u + 1) : -1;
+    int hit = settings.invasions ? progressTurn(&progress, &eligible, near, (uint32_t)rand() * 2654435761u + 1) : -1;
     if (hit >= 0) {
         snprintf(toast, sizeof toast, L("Sector %s under attack!", "Secteur %s attaqué !"), PLANET_TEXT[settings.french][hit].name);
         toastTime = 6 * 60;
@@ -1017,7 +1031,7 @@ static bool startSector(int sector) {
     snprintf(path, sizeof path, "romfs:/tiles%d.bin", sector);
     FILE *f = fopen(path, "rb");
     if (!f) return false;
-    bool ok = fread(tileData, 1, (size_t)mapW * mapH, f) == (size_t)mapW * mapH;
+    bool ok = unpack(f, tileData, (size_t)mapW * mapH);
     fclose(f);
     if (mini) C2D_SpriteSheetFree(mini);
     snprintf(path, sizeof path, "romfs:/gfx/minimap%d.t3x", sector);
@@ -1028,7 +1042,7 @@ static bool startSector(int sector) {
     if ((f = fopen(path, "rb"))) {
         if (!gameLoad(&game, f)) newGame(sector);           // unreadable save: start over
         fclose(f);
-    } else if (progress.contested >> sector & 1) defend(sector);
+    } else if (bitHas(&progress.contested, sector)) defend(sector);
     return true;
 }
 
@@ -1182,7 +1196,7 @@ static void drawTreeInfo(C2D_SpriteSheet sheet, int selected, const int *invento
         if (parent >= 0 && !(bitHas(&progress.researched, parent))) {
             snprintf(line, sizeof line, L("First: %s", "D'abord : %s"), BLOCK_NAMES[settings.french][parent]);
             text(20, 118, 0.45f, C2D_Color32(230, 80, 80, 255), line);
-        } else if (sector >= 0 && !(progress.captured >> sector & 1)) {
+        } else if (sector >= 0 && !(bitHas(&progress.captured, sector))) {
             snprintf(line, sizeof line, L("First: capture %s", "D'abord : capturer %s"), PLANET_TEXT[settings.french][sector].name);
             text(20, 118, 0.45f, C2D_Color32(230, 80, 80, 255), line);
         }

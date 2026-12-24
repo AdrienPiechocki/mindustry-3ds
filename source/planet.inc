@@ -13,18 +13,21 @@ static float axisX[3], axisY[3], axisZ[3];   // screen right, up, and towards th
 
 static void sectorStatus(int i, char *status, size_t size) {
     const char *kind = SECTORS[i].attack ? L("Attack", "Attaque") : L("Survival", "Survie");
-    if (progress.contested >> i & 1) { snprintf(status, size, "%s", L("Under attack!", "Attaqué !")); return; }
+    if (bitHas(&progress.contested, i)) { snprintf(status, size, "%s", L("Under attack!", "Attaqué !")); return; }
     if (!unlocked(i)) {                                  // name the first thing still missing
-        uint32_t after = SECTORS[i].after & ~progress.captured;
-        Bits blocks = SECTORS[i].blocks;
-        for (int k = 0; k < TOOL_WORDS; k++) blocks.word[k] &= ~progress.researched.word[k];
+        Bits after = SECTORS[i].after, blocks = SECTORS[i].blocks;
+        bool sector = false;
+        for (int k = 0; k < TOOL_WORDS; k++) {
+            after.word[k] &= ~progress.captured.word[k];
+            blocks.word[k] &= ~progress.researched.word[k];
+            sector = sector || after.word[k];
+        }
         int n = 0;
-        while (after && !(after >> n & 1)) n++;
-        while (!after && n < TOOL_COUNT - 1 && !bitHas(&blocks, n)) n++;
-        snprintf(status, size, "%s · %s : %s", kind, after ? L("capture", "capturer") : L("research", "rechercher"),
-                 after ? PLANET_TEXT[settings.french][n].name : BLOCK_NAMES[settings.french][n]);
+        while (n < (sector ? SECTOR_COUNT : TOOL_COUNT) - 1 && !bitHas(sector ? &after : &blocks, n)) n++;
+        snprintf(status, size, "%s · %s : %s", kind, sector ? L("capture", "capturer") : L("research", "rechercher"),
+                 sector ? PLANET_TEXT[settings.french][n].name : BLOCK_NAMES[settings.french][n]);
     } else snprintf(status, size, "%s · %s", kind, hasSave(i) ? L("game in progress", "partie en cours")
-                    : progress.captured & (1u << i) ? L("captured", "capturé") : L("available", "disponible"));
+                    : bitHas(&progress.captured, i) ? L("captured", "capturé") : L("available", "disponible"));
 }
 
 static void sectorAngles(int i, float *lon, float *lat) {
@@ -44,9 +47,9 @@ static void openPlanet(void) {
     int target = 0;
     for (int k = SECTOR_COUNT - 1; k >= 0; k--) {
         int i = SECTOR_ORDER[k];
-        if (unlocked(i) && !(progress.captured & (1u << i))) target = i;
+        if (unlocked(i) && !(bitHas(&progress.captured, i))) target = i;
     }
-    for (int i = 0; i < SECTOR_COUNT; i++) if (progress.contested >> i & 1) target = i;
+    for (int i = 0; i < SECTOR_COUNT; i++) if (bitHas(&progress.contested, i)) target = i;
     pickSector(target);
     gliding = false;
     sectorAngles(target, &viewLon, &viewLat);
@@ -92,7 +95,7 @@ static int planetInput(u32 down, u32 held) {
     if ((down & KEY_TOUCH) && t.py >= 208) {
         if (t.px < 78) action = PLANET_BACK;
         else if (t.px < 156) action = PLANET_TREE;
-        else if (t.px < 234) { if (picked < 2 && unlocked(picked) && !(progress.contested >> picked & 1)) action = PLANET_TUTORIAL; }
+        else if (t.px < 234) { if (picked < 2 && unlocked(picked) && !(bitHas(&progress.contested, picked))) action = PLANET_TUTORIAL; }
         else action = PLANET_PLAY;
     } else if (down & KEY_TOUCH) {
         dragging = true;
@@ -173,7 +176,7 @@ static void drawPlanet(void) {
     // the way from a sector to the ones it opens
     for (int i = 0; i < SECTOR_COUNT; i++)
         for (int parent = 0; parent < SECTOR_COUNT; parent++) {
-            if (!(SECTORS[i].after >> parent & 1)) continue;
+            if (!bitHas(&SECTORS[i].after, parent)) continue;
             float px = 0, py = 0, x, y;
             bool drawn = false;
             for (int step = 0; step <= 8; step++) {
@@ -183,7 +186,7 @@ static void drawPlanet(void) {
                 float len = hypotf(hypotf(v[0], v[1]), v[2]);
                 for (int k = 0; k < 3; k++) v[k] *= 16800 / len;
                 bool front = project(v, &x, &y) > 0.1f;
-                u32 color = progress.captured & (1u << parent) ? C2D_Color32(255, 211, 127, 150) : C2D_Color32(200, 200, 200, 80);
+                u32 color = bitHas(&progress.captured, parent) ? C2D_Color32(255, 211, 127, 150) : C2D_Color32(200, 200, 200, 80);
                 if (front && drawn) C2D_DrawLine(px, py, color, x, y, color, 1, 0.4f);
                 px = x; py = y; drawn = front;
             }
@@ -192,12 +195,12 @@ static void drawPlanet(void) {
         const PlanetSector *s = &PLANET_SECTOR[i];
         float x, y;
         if (project(s->v, &x, &y) < 0.2f) continue;
-        bool open = unlocked(i), taken = progress.captured >> i & 1;
+        bool open = unlocked(i), taken = bitHas(&progress.captured, i);
         u32 color = taken ? C2D_Color32(255, 211, 127, 255) : !open ? C2D_Color32(110, 110, 110, 255)
                   : SECTORS[i].attack ? C2D_Color32(240, 80, 80, 255) : C2D_Color32(255, 255, 255, 255);
         static int blink;
-        if (progress.contested >> i & 1) color = (blink++ / 20) & 1 ? C2D_Color32(255, 40, 40, 255) : C2D_Color32(255, 160, 60, 255);
-        float thick = i == picked || progress.contested >> i & 1 ? 3 : 1, px, py, qx, qy;
+        if (bitHas(&progress.contested, i)) color = (blink++ / 20) & 1 ? C2D_Color32(255, 40, 40, 255) : C2D_Color32(255, 160, 60, 255);
+        float thick = i == picked || bitHas(&progress.contested, i) ? 3 : 1, px, py, qx, qy;
         for (int k = 0; k < s->n; k++) {
             project(s->corner[k], &px, &py);
             project(s->corner[(k + 1) % s->n], &qx, &qy);
@@ -219,9 +222,9 @@ static void drawPlanet(void) {
     }
     planetButton(2, L("Back", "Retour"), false);
     planetButton(82, L("Tree", "Arbre"), false);
-    if (picked < 2 && unlocked(picked) && !(progress.contested >> picked & 1))
+    if (picked < 2 && unlocked(picked) && !(bitHas(&progress.contested, picked)))
         planetButton(162, tutorialArmed ? L("Sure?", "Écraser ?") : L("Tutorial", "Tutoriel"), tutorialArmed);
-    planetButton(242, progress.contested >> picked & 1 ? L("Defend", "Défendre") : L("Play", "Jouer"), unlocked(picked));
+    planetButton(242, bitHas(&progress.contested, picked) ? L("Defend", "Défendre") : L("Play", "Jouer"), unlocked(picked));
 }
 
 // The top screen tells about the chosen sector.

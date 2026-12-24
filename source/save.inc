@@ -12,7 +12,8 @@
 #define SAVE_V6 0x3653444du        // no enemy base
 #define SAVE_V5 0x3553444du        // 9 items, 16-bit queue
 #define SAVE_V4 0x3453444du        // 7 items and no water
-#define PROGRESS_MAGIC 0x3750444du // "MDP7"
+#define PROGRESS_MAGIC 0x3850444du // "MDP8": sectors counted in bits
+#define PROGRESS_V7 0x3750444du    // 32 sectors at most
 #define PROGRESS_V6 0x3650444du    // 64 blocks at most
 #define PROGRESS_V5 0x3550444du    // no contested sectors
 #define PROGRESS_V4 0x3450444du    // 32 blocks at most
@@ -200,7 +201,8 @@ bool gameSaveUsable(FILE *f) {
 
 bool progressWrite(const Progress *p, FILE *f) {
     uint32_t magic = PROGRESS_MAGIC, tools = TOOL_COUNT, items = ITEM_COUNT;
-    PUT(magic); PUT(tools); PUT(items); PUT(p->captured); PUT(p->researched); PUT(p->reserve);
+    uint32_t sectors = SECTOR_COUNT;
+    PUT(magic); PUT(tools); PUT(items); PUT(sectors); PUT(p->captured); PUT(p->researched); PUT(p->reserve);
     for (int t = 0; t < TOOL_COUNT; t++) PUT(p->paid[t]);
     PUT(p->contested); PUT(p->held); PUT(p->clock);
     return true;
@@ -210,31 +212,48 @@ bool progressRead(Progress *p, FILE *f) {
     static uint32_t data[4096];
     size_t got = fread(data, 1, sizeof data, f);
     memset(p, 0, sizeof *p);
-    bool v7 = data[0] == PROGRESS_MAGIC, latest = v7 || data[0] == PROGRESS_V6;
-    size_t tail = latest ? (4 + sizeof p->held + 4) / 4 : 0;          // contested sectors, at the end
+    if (got >= 16 && data[0] == PROGRESS_MAGIC) {        // magic, blocks, items, sectors, then the fields
+        size_t tools = data[1], items = data[2], sectors = data[3];
+        size_t held = (sectors + 1) / 2;                  // two to a word
+        if (tools > TOOL_COUNT || items > ITEM_COUNT || sectors > SECTOR_COUNT
+            || got != (4 + 2 * TOOL_WORDS + items * (tools + 1) + TOOL_WORDS + held + 1) * 4) return false;
+        const uint32_t *at = data + 4;
+        memcpy(p->captured.word, at, TOOL_WORDS * 4);
+        memcpy(p->researched.word, at + TOOL_WORDS, TOOL_WORDS * 4);
+        at += 2 * TOOL_WORDS;
+        memcpy(p->reserve, at, items * 4);
+        for (size_t t = 0; t < tools; t++) memcpy(p->paid[t], at + items * (t + 1), items * 4);
+        at += items * (tools + 1);
+        memcpy(p->contested.word, at, TOOL_WORDS * 4);
+        memcpy(p->held, at + TOOL_WORDS, sectors * 2);
+        p->clock = (int)at[TOOL_WORDS + held];
+        return true;
+    }
+    bool v7 = data[0] == PROGRESS_V7, latest = v7 || data[0] == PROGRESS_V6;
+    size_t tail = latest ? 1 + 16 + 1 : 0;                // contested, 32 turn counts and the clock
     bool wide = latest || data[0] == PROGRESS_V5, counted = wide || data[0] == PROGRESS_V4;   // item count in the file
     if (got >= 12 && (counted || data[0] == PROGRESS_V3 || data[0] == PROGRESS_V2)) {
         size_t tools = data[0] == PROGRESS_V2 ? 11 : data[1], items = counted ? data[2] : 7;
         size_t at = counted ? 3 : data[0] == PROGRESS_V3 ? 2 : 1;
         size_t bits = v7 ? TOOL_WORDS : wide ? 2 : 1, words = 1 + bits;    // captured, then the research
         if (tools > TOOL_COUNT || items > ITEM_COUNT || got != (at + words + items * (tools + 1) + tail) * 4) return false;
-        p->captured = data[at];
+        p->captured.word[0] = data[at];
         memcpy(p->researched.word, data + at + 1, bits * 4);
         const uint32_t *values = data + at + words;
         memcpy(p->reserve, values, items * 4);
         for (size_t t = 0; t < tools; t++) memcpy(p->paid[t], values + items * (t + 1), items * 4);
         if (latest) {
             const uint32_t *end = values + items * (tools + 1);
-            p->contested = end[0];
-            memcpy(p->held, end + 1, sizeof p->held);
-            p->clock = (int)end[1 + sizeof p->held / 4];
+            p->contested.word[0] = end[0];
+            memcpy(p->held, end + 1, 32 * 2);
+            p->clock = (int)end[17];
         }
     } else if (got == 56) {                              // copper-only layout
         const int *old = (const int *)data;
-        p->captured = data[0];
+        p->captured.word[0] = data[0];
         p->researched.word[0] = data[1];
         for (int i = 0; i < 6; i++) { p->reserve[i] = old[2 + i]; p->paid[i][ITEM_COPPER] = old[8 + i]; }
-    } else if (got == 4) p->captured = data[0];           // the first version
+    } else if (got == 4) p->captured.word[0] = data[0];           // the first version
     else return false;
     return true;
 }
