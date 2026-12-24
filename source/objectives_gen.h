@@ -2,8 +2,8 @@
 enum { OBJ_TIMER, OBJ_BUILDCOUNT, OBJ_UNITCOUNT, OBJ_COREITEM, OBJ_ITEM, OBJ_PRODUCE, OBJ_DESTROYBLOCK, OBJ_DESTROYBLOCKS, OBJ_COMMANDMODE };
 typedef struct { int kind, what, count, ticks, x, y; unsigned parents; int hidden; const char *text[2]; } Objective;
 static const Objective OBJECTIVES_5[] = {
-    {1, 23, 1, 0, 0, 0, 0x0u, 0, {"Use units to defend buildings and attack the enemy.\nResearch and place a  ground factory.", "Utilisez des unités pour défendre les bâtiments et\nattaquer l'ennemi.\nRecherchez et placez une  usine d'unités terrestres."}},
-    {2, 0, 3, 0, 0, 0, 0x1u, 0, {"Select  Dagger units in the factory.\nProduce 3 units.", "Sélectionnez les unités  Poignard dans l'usine.\nProduisez 3 unités."}},
+    {1, 23, 1, 0, 0, 0, 0x0u, 0, {"Use units to defend buildings and attack the enemy.\nResearch and place a ground factory.", "Utilisez des unités pour défendre les bâtiments et\nattaquer l'ennemi.\nRecherchez et placez une usine d'unités terrestres."}},
+    {2, 0, 3, 0, 0, 0, 0x1u, 0, {"Select Dagger units in the factory.\nProduce 3 units.", "Sélectionnez les unités Poignard dans l'usine.\nProduisez 3 unités."}},
     {8, 0, 1, 0, 0, 0, 0x2u, 0, {"Press the command button to enter command mode.\nHold down a finger, then drag to select units.\nTap to order selected units to move or attack.", "Pressez le bouton de commande pour entrer en Mode «\nCommande ».\nRetenez votre doigt, et bougez-le pour sélectionner des\nunités."}},
     {6, 0, 1, 0, 77, 124, 0x4u, 1, {"", ""}}};
 static const Objective OBJECTIVES_13[] = {
@@ -11,7 +11,7 @@ static const Objective OBJECTIVES_13[] = {
     {0, 0, 1, 27000, 0, 0, 0x1u, 0, {"", ""}},
     {0, 0, 1, 36000, 0, 0, 0x2u, 0, {"", ""}}};
 static const Objective OBJECTIVES_16[] = {
-    {2, 1, 1, 0, 0, 0, 0x0u, 0, {"The  Additive Reconstructor\nupgrades tier 1 units to tier 2\nusing  silicon and  graphite.\nReconstruct a  dagger", "Le  Reconstructeur Additif\naméliore les unités de niveau 1 au niveau 2\nen utilisant  du silicium et  du graphite.\nRecherchez et reconstruisez"}},
+    {2, 1, 1, 0, 0, 0, 0x0u, 0, {"The Additive Reconstructor\nupgrades tier 1 units to tier 2\nusing silicon and graphite.\nReconstruct a dagger", "Le Reconstructeur Additif\naméliore les unités de niveau 1 au niveau 2\nen utilisant du silicium et du graphite.\nRecherchez et reconstruisez"}},
     {0, 0, 1, 7200, 0, 0, 0x1u, 1, {"Enemy waves send infinitely until all enemy cores are\ndestroyed.\nAttack the enemy base fast to prevent waves from getting\ntoo high.", "Les vagues ennemies arrivent à l'infini jusqu'à ce que\ntous les noyaux ennemis soient détruits.\nAttaquez rapidement la base ennemie pour éviter que les\nvagues ne deviennent trop fortes."}},
     {2, 6, 1, 0, 0, 0, 0x0u, 1, {"", ""}},
     {2, 10, 1, 0, 0, 0, 0x0u, 1, {"", ""}},
@@ -21,7 +21,7 @@ static const Objective OBJECTIVES_25[] = {
     {7, 0, 1, 0, 351, 192, 0x0u, 1, {"", ""}},
     {0, 0, 1, 7200, 0, 0, 0x0u, 0, {"Destroy the 2 enemy foundation cores first.\nGain access to thorium.", "Détruisez d'abord les 2 noyaux Fondation ennemis.\nDébloquez le thorium."}},
     {0, 0, 1, 3600, 0, 0, 0x1u, 1, {"", ""}},
-    {0, 0, 1, 36000, 0, 0, 0x4u, 0, {"Enter command mode and select the Mega units.\nSelect the  Load Units command to have Mega units to pick\nup ground units.\nMove the Mega units above ground units to load them in.", "Entrez en Mode Commande et sélectionnez les unités Mega.\nSélectionnez la commande \\ue87b Transporter Unités pour\nque les unités Mega ramassent les unités terrestres.\nDéplacez les unités Mega au-dessus des unités terrestres"}}};
+    {0, 0, 1, 36000, 0, 0, 0x4u, 0, {"Enter command mode and select the Mega units.\nSelect the Load Units command to have Mega units to pick\nup ground units.\nMove the Mega units above ground units to load them in.", "Entrez en Mode Commande et sélectionnez les unités Mega.\nSélectionnez la commande \\ue87b Transporter Unités pour\nque les unités Mega ramassent les unités terrestres.\nDéplacez les unités Mega au-dessus des unités terrestres"}}};
 static const Objective OBJECTIVES_26[] = {
     {0, 0, 1, 36000, 0, 0, 0x0u, 0, {"Enemy unit production begins in {0}", "La production d'unités ennemies débute dans {0}"}},
     {0, 0, 1, 18000, 0, 0, 0x1u, 1, {"Enemy Production Escalating in: {0}", "Enemy Production Escalating in: {0}"}},
@@ -197,26 +197,28 @@ static const Objective OBJECTIVES_74[] = {
     {0, 0, 1, 0, 0, 0, 0x0u, 1, {"", ""}},
     {-1, 0, 1, 0, 0, 0, 0x20u, 1, {"", ""}}};
 static const Objective OBJECTIVES_98[] = {
-    {4, 17, 60, 0, 0, 0, 0x0u, 0, {"Tap to mine  beryllium from walls.", "Tapez pour miner le  béryllium contenu dans les murs."}},
-    {1, 129, 1, 0, 0, 0, 0x1u, 0, {"Open the  tech tree.\nResearch, then place a  turbine condenser on the vent.\nThis will generate power.", "Ouvrez  l'arbre technologique.\nRecherchez et placez un  condenseur à turbine sur l'évent.\nCela va générer de l'énergie."}},
-    {1, 127, 1, 0, 0, 0, 0x2u, 0, {"Research and place a  plasma bore.\nThis automatically mines resources from walls.", "Recherchez et placez une  foreuse à plasma.\nElle va automatiquement miner les ressources contenues\ndans les murs."}},
-    {1, 130, 1, 0, 0, 0, 0x4u, 0, {"To power the plasma bore, research and place a  beam node.\nConnect the turbine condenser to the plasma bore.", "Pour alimenter la foreuse à plasma, recherchez et placez\nun  transmetteur à rayons.\nConnectez le condenseur à la foreuse."}},
-    {3, 17, 5, 0, 0, 0, 0x8u, 0, {"Research and place  ducts to move the mined resources from\nthe plasma bore to the core.\nHold down your finger for a second and drag to place\nmultiple ducts.", "Recherchez et placez des  conduits pour déplacer les\nressources minées depuis la foreuse vers le noyau.\nRetenez votre doigt pendant une seconde et déplacez-le\npour placer plusieurs conduits."}},
+    {4, 17, 60, 0, 0, 0, 0x0u, 0, {"Tap to mine beryllium from walls.", "Tapez pour miner le béryllium contenu dans les murs."}},
+    {1, 129, 1, 0, 0, 0, 0x1u, 0, {"Open the tech tree.\nResearch, then place a turbine condenser on the vent.\nThis will generate power.", "Ouvrez l'arbre technologique.\nRecherchez et placez un condenseur à turbine sur l'évent.\nCela va générer de l'énergie."}},
+    {1, 127, 1, 0, 0, 0, 0x2u, 0, {"Research and place a plasma bore.\nThis automatically mines resources from walls.", "Recherchez et placez une foreuse à plasma.\nElle va automatiquement miner les ressources contenues\ndans les murs."}},
+    {1, 130, 1, 0, 0, 0, 0x4u, 0, {"To power the plasma bore, research and place a beam node.\nConnect the turbine condenser to the plasma bore.", "Pour alimenter la foreuse à plasma, recherchez et placez\nun transmetteur à rayons.\nConnectez le condenseur à la foreuse."}},
+    {3, 17, 5, 0, 0, 0, 0x8u, 0, {"Research and place ducts to move the mined resources from\nthe plasma bore to the core.\nHold down your finger for a second and drag to place\nmultiple ducts.", "Recherchez et placez des conduits pour déplacer les\nressources minées depuis la foreuse vers le noyau.\nRetenez votre doigt pendant une seconde et déplacez-le\npour placer plusieurs conduits."}},
     {3, 17, 200, 0, 0, 0, 0x10u, 0, {"Expand the mining operation.\nPlace more Plasma Bores and use beam nodes and ducts to\nsupport them.\nMine 200 beryllium.", "Étendez vos exploitations minières.\nPlacez plus de foreuses à plasma et utilisez des\ntransmetteurs à rayons pour les relier.\nMinez 200 minerais de béryllium."}},
-    {3, 6, 100, 0, 0, 0, 0x20u, 0, {"More complex blocks require  graphite.\nSet up plasma bores to mine graphite.", "Les blocs plus complexes requièrent du  graphite.\nPlacez quelques foreuses à plasma pour miner du graphite."}},
-    {-1, 0, 1, 0, 0, 0, 0x40u, 0, {"Begin researching factories.\nResearch the  cliff crusher and  silicon arc furnace.", "Commencez à rechercher des usines.\nRecherchez le  broyeur de parois et le  four de silicium."}},
-    {3, 8, 50, 0, 0, 0, 0x80u, 0, {"The arc furnace needs  sand and  graphite to create\nsilicon.\nPower is also required.\nUse  cliff crushers to mine sand.", "Le four de silicium a besoin de  sable et de  graphite\npour créer du  silicium.\nDe l'énergie est aussi requise.\nUtilisez des  broyeurs de parois pour miner du sable."}},
-    {1, 135, 1, 0, 0, 0, 0x100u, 0, {"Use units to explore the map, defend buildings, and attack\nthe enemy. Research and place a  tank fabricator.", "Utilisez des Unités pour explorer la carte, défendre vos\nconstructions et attaquer l'ennemi. Recherchez et placez\nun  Fabricateur de Tanks."}},
+    {3, 6, 100, 0, 0, 0, 0x20u, 0, {"More complex blocks require graphite.\nSet up plasma bores to mine graphite.", "Les blocs plus complexes requièrent du graphite.\nPlacez quelques foreuses à plasma pour miner du graphite."}},
+    {-1, 0, 1, 0, 0, 0, 0x40u, 0, {"Begin researching factories.\nResearch the cliff crusher and silicon arc furnace.", "Commencez à rechercher des usines.\nRecherchez le broyeur de parois et le four de silicium."}},
+    {3, 8, 50, 0, 0, 0, 0x80u, 0, {"The arc furnace needs sand and graphite to create silicon.\nPower is also required.\nUse cliff crushers to mine sand.", "Le four de silicium a besoin de sable et de graphite pour\ncréer du silicium.\nDe l'énergie est aussi requise.\nUtilisez des broyeurs de parois pour miner du sable."}},
+    {1, 135, 1, 0, 0, 0, 0x100u, 0, {"Use units to explore the map, defend buildings, and attack\nthe enemy. Research and place a tank fabricator.", "Utilisez des Unités pour explorer la carte, défendre vos\nconstructions et attaquer l'ennemi. Recherchez et placez\nun Fabricateur de Tanks."}},
     {2, 35, 1, 0, 0, 0, 0x200u, 0, {"Produce a unit.\nUse the \"?\" button to see selected factory requirements.", "Produisez une unité.\nUtilisez le bouton \"?\" pour voir les ressources requises\npar le fabricateur."}},
     {8, 0, 1, 0, 0, 0, 0x400u, 0, {"Press the command button to enter command mode.\nHold down a finger, then drag to select units.\nTap to order selected units to move or attack.", "Pressez le bouton de commande pour entrer en Mode «\nCommande ».\nRetenez votre doigt, et bougez-le pour sélectionner des\nunités."}},
-    {1, 133, 1, 0, 0, 0, 0x800u, 0, {"Units are effective, but turrets provide better defensive\ncapabilities if used effectively.\nPlace a  Breach turret.\nTurrets require  ammo.", "Les unités sont efficaces, mais les tourelles ont de\nmeilleures capacités défensives si elles sont bien\nutilisées.\nPlacez une tourelle  brèche."}},
-    {1, 131, 6, 0, 0, 0, 0x80000u, 0, {"Walls can prevent oncoming damage from reaching buildings.\nPlace some  beryllium walls around the turret.", "Les murs peuvent encaisser les dégâts des attaques\nennemies avant qu'elles atteignent vos constructions.\nPlacez quelques  murs de béryllium autour de la tourelle."}},
+    {1, 133, 1, 0, 0, 0, 0x800u, 0, {"Units are effective, but turrets provide better defensive\ncapabilities if used effectively.\nPlace a Breach turret.\nTurrets require ammo.", "Les unités sont efficaces, mais les tourelles ont de\nmeilleures capacités défensives si elles sont bien\nutilisées.\nPlacez une tourelle brèche."}},
+    {1, 131, 6, 0, 0, 0, 0x80000u, 0, {"Walls can prevent oncoming damage from reaching buildings.\nPlace some beryllium walls around the turret.", "Les murs peuvent encaisser les dégâts des attaques\nennemies avant qu'elles atteignent vos constructions.\nPlacez quelques murs de béryllium autour de la tourelle."}},
     {0, 0, 1, 0, 0, 0, 0x2000u, 0, {"Enemies approaching in {0}\nEnemy incoming, prepare to defend.", "Arrivée des ennemis dans {0}\nEnnemis en approche, préparez-vous à défendre."}},
     {-1, 0, 2, 0, 0, 0, 0x4000u, 0, {"", ""}},
     {6, 0, 1, 0, 64, 104, 0x8000u, 0, {"The enemy is vulnerable. Counter-attack.", "L'ennemi est vulnérable. Contre-attaquez !"}},
-    {-1, 0, 1, 0, 0, 0, 0x10000u, 0, {"New cores can be placed on core tiles.\nNew cores function as forward bases and share a resource\ninventory with other cores.\nPlace a  core.", "Les noyaux peuvent être placés sur des tuiles de noyau.\nCes nouveaux noyaux servent à faire avancer votre base et\npartager vos ressources avec d'autres noyaux.\nPlacez un noyau ."}},
+    {-1, 0, 1, 0, 0, 0, 0x10000u, 0, {"New cores can be placed on core tiles.\nNew cores function as forward bases and share a resource\ninventory with other cores.\nPlace a core.", "Les noyaux peuvent être placés sur des tuiles de noyau.\nCes nouveaux noyaux servent à faire avancer votre base et\npartager vos ressources avec d'autres noyaux.\nPlacez un noyau ."}},
     {0, 0, 1, 7200, 0, 0, 0x20000u, 0, {"Set up defenses: {0}\nThe enemy will be able to detect you soon.\nSet up defenses, mining, and production.", "Préparez vos défenses: {0}\nL'ennemi sera capable de vous détecter dans 2 minutes.\nAméliorez vos défenses, vos exploitations minières ainsi\nque votre production."}},
     {-1, 0, 1, 0, 0, 0, 0x1000u, 0, {"Supply Turret\nSupply the turret with beryllium as ammo, using ducts.", "Approvisionnez la tourelle\nApprovisionnez les tourelles avec du béryllium."}}};
+static const Objective OBJECTIVES_99[] = {
+    {3, 18, 100, 0, 0, 0, 0x0u, 0, {"Tungsten can be mined using an impact drill.\nThis structure requires water and power.", "Le tungstène peut être miné en utilisant une foreuse à\nimpact.\nCette structure requiert de l'eau et de l'énergie."}}};
 static const struct { int sector, count; const Objective *list; } OBJECTIVES[] = {
     {5, 4, OBJECTIVES_5},
     {13, 3, OBJECTIVES_13},
@@ -256,4 +258,5 @@ static const struct { int sector, count; const Objective *list; } OBJECTIVES[] =
     {72, 5, OBJECTIVES_72},
     {74, 10, OBJECTIVES_74},
     {98, 20, OBJECTIVES_98},
+    {99, 1, OBJECTIVES_99},
     {-1, 0, 0}};

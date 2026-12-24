@@ -5,6 +5,8 @@ static float liquidRoom(int kind) {
     case CELL_RPUMP: return RPUMP_LIQUID;
     case CELL_IPUMP: return IPUMP_LIQUID;
     case CELL_CONDUIT: return CONDUIT_LIQUID;
+    case CELL_RCONDUIT: return RCONDUIT_LIQUID;
+    case CELL_IMPACTDRILL: return IMPACTDRILL_LIQUID;
     case CELL_PCONDUIT: return PCONDUIT_LIQUID;
     case CELL_PLCONDUIT: return PLCONDUIT_LIQUID;
     case CELL_PHCONDUIT: return PHCONDUIT_LIQUID;
@@ -43,6 +45,7 @@ static bool takes(int kind, int fluid) {
     const Recipe *r = recipeOf(kind);
     if (r) return fluid == r->fluid;
     if (kind == CELL_ADVPAD) return fluid == FLUID_OIL;
+    if (kind == CELL_IMPACTDRILL) return fluid == FLUID_WATER;
     if (kind == CELL_DIFF || kind == CELL_REACTOR || kind == CELL_IMPACT || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE)
         return fluid == FLUID_CRYO;
     if (isTurret(kind) || kind == CELL_FORCE) return coolantOf(fluid) > 0;

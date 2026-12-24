@@ -19,6 +19,7 @@ static float powerUse(int kind) {
     case CELL_ADVPAD: return ADVPAD_POWER;
     case CELL_BORE: return BORE_POWER;
     case CELL_CRUSHER: return CRUSHER_POWER;
+    case CELL_IMPACTDRILL: return IMPACTDRILL_POWER;
     case CELL_MASSDRIVER: return DRIVER_POWER;
     case CELL_ACCELERATOR: return ACCELERATOR_POWER;
     case CELL_IMPACT: return IMPACT_INPUT;
@@ -147,7 +148,7 @@ static void tickPower(Game *g) {
         float share = netOf[i] >= 0 && demand[netOf[i]] > 0 ? supply[netOf[i]] / demand[netOf[i]] : 0;
         if (share > 1) share = 1;
         if (kind == CELL_ARC || kind == CELL_LANCER) { d->item = (int)(share * 1000); continue; }   // angle is the aim
-        if ((kind >= CELL_ADVPAD && kind <= CELL_MASSDRIVER) || kind == CELL_BORE || kind == CELL_CRUSHER) { d->angle = share; continue; }
+        if ((kind >= CELL_ADVPAD && kind <= CELL_MASSDRIVER) || kind == CELL_BORE || kind == CELL_CRUSHER || kind == CELL_IMPACTDRILL) { d->angle = share; continue; }
         if (powerUse(kind) > 0 && !isCrafter(kind)) { d->item = (int)(share * 1000); continue; }
         if (kind != CELL_MENDER) { d->angle = share; continue; }
         d->item = share > 0;                                 // powered

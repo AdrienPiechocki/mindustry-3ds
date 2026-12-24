@@ -11,7 +11,8 @@ class _R:
 def area(meta):
     """Erekir maps are played in a part of their ground only: (x, y, width, height), or None."""
     if b"planet:erekir" not in meta or b"limitMapArea:true" not in meta: return None
-    return tuple(int(re.search(k + rb":(\d+)", meta).group(1)) for k in (b"limitX", b"limitY", b"limitWidth", b"limitHeight"))
+    found = [re.search(k + rb":(\d+)", meta) for k in (b"limitX", b"limitY", b"limitWidth", b"limitHeight")]
+    return tuple(int(m.group(1)) if m else 0 for m in found)          # a zero side is left out of the file
 
 def cropped(crop, w, h, block):
     x0, y0, cw, ch = crop
@@ -90,7 +91,7 @@ def read(path, teams=None, raws=None, at=False):
 
 def map_of(repo, root, name):
     """Where the map of a sector is: named ones, hand-made numbered ones, or generated ones."""
-    if name == "onset": return repo / "core/assets/maps/erekir/onset.msav"
+    if name in ("onset", "aegis"): return repo / f"core/assets/maps/erekir/{name}.msav"
     if not name.startswith("sector-"): return repo / f"core/assets/maps/serpulo/{name}.msav"
     hidden = repo / f"core/assets/maps/serpulo/hidden/{name[7:]}.msav"
     return hidden if hidden.exists() else root / f"data/sectors/{name}.msav"

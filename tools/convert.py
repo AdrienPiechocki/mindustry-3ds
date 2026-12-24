@@ -80,7 +80,7 @@ def logo():
 
 MORE_UNITS = ("poly", "mega", "quad", "oct", "quasar", "vela", "corvus", "antumbra", "eclipse", "scepter", "reign",
               "arkyid", "toxopid", "risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires",
-              "navanax", "mono", "stell")
+              "navanax", "mono", "stell", "elude")
 ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_LOGO": [logo()],
        # campaign, custom game, load, editor, settings, about, quit
@@ -203,6 +203,11 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_BREACH": [sprite(first("breach"))], "SPR_ARCFURNACE": [sprite(first("silicon-arc-furnace"))],
        "SPR_TANKFAB": [sprite(first("tank-fabricator"))], "SPR_BASTION": [sprite(first("core-bastion"))],
        "SPR_DUCTBELT": ducts,
+       "SPR_RCONDUIT": [sprite("reinforced-conduit-top-0")], "SPR_VCONDENSER": [sprite(first("vent-condenser"))],
+       "SPR_IMPACTDRILL": [sprite(first("impact-drill"))], "SPR_TUWALL": [sprite(first("tungsten-wall"))],
+       "SPR_TUBIG": [sprite(first("tungsten-wall-large"))], "SPR_DIFFUSE": [sprite(first("diffuse"))],
+       "SPR_SHIPFAB": [sprite(first("ship-fabricator"))],
+       "SPR_RPIPE": [sprite(f"reinforced-conduit-top-{t}") for t in range(5)] + [flipped(f"reinforced-conduit-top-{t}") for t in (1, 2)],
        "SPR_EXPONENTIAL": [sprite(first("exponential-reconstructor"))],
        "SPR_TETRATIVE": [sprite(first("tetrative-reconstructor"))],
        "SPR_PPIPE": [sprite(f"pulse-conduit-top-{t}") for t in range(5)] + [flipped(f"pulse-conduit-top-{t}") for t in (1, 2)],
@@ -268,7 +273,7 @@ def production(w, h, block, teams, raws):
 def convert(number, name):
     teams, raws = {}, {}
     w, h, floor, ore, block = msav.read(msav.map_of(repo, out, name), teams, raws)
-    ENEMIES.clear(); ENEMIES.update({2, 3} if name == "onset" else {2})
+    ENEMIES.clear(); ENEMIES.update({2, 3} if name in ("onset", "aegis") else {2})
     n = w * h
     makers = production(w, h, block, teams, raws)
     def place(i):                                    # the bottom-left tile of a building, on screen

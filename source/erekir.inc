@@ -65,3 +65,30 @@ static void tickBore(Game *g, Defense *d) {
 static void tickCrusher(Game *g, Defense *d) {
     mineInto(g, d, ITEM_SAND, crusherWalls(g, d->x, d->y), CRUSHER_TIME);
 }
+
+// The impact drill stands on the ore, and strikes once in a while: one item for every tile of it.
+static int impactOre(const Game *g, int x, int y, int *item) {
+    int count[ITEM_COUNT] = {0}, best = 0;
+    for (int dy = -3; dy <= 0; dy++)
+        for (int dx = 0; dx < 4; dx++)
+            if (inside(g, x + dx, y + dy)) count[tileOre(g->tiles[(y + dy) * g->w + x + dx])]++;
+    for (int i = 1; i < ITEM_COUNT; i++)                 // tungsten first, as the harder one
+        if (count[i] && (i == ITEM_TUNGSTEN || (best != ITEM_TUNGSTEN && count[i] > count[best]))) best = i;
+    *item = best;
+    return best ? count[best] : 0;
+}
+
+static void tickImpact(Game *g, Defense *d) {
+    int cell = d->y * g->w + d->x, item = 0, tiles = impactOre(g, d->x, d->y, &item);
+    float rate = d->angle * boostOf(g, cell), water = IMPACTDRILL_WATER * rate;
+    d->item = item;
+    if (tiles && rate > 0 && d->ammo + tiles <= IMPACTDRILL_CAPACITY && g->fluid[cell] == FLUID_WATER && g->liquid[cell] >= water) {
+        g->liquid[cell] -= water;
+        if ((d->progress += rate) >= IMPACTDRILL_TIME) { d->progress = 0; d->ammo += tiles; }
+    }
+    if (++d->reload >= DUMP_TICKS) {
+        d->reload = 0;
+        for (int i = 0; i < 4; i++)
+            if (d->ammo && dump(g, d->x, d->y, &d->next, d->item)) d->ammo--;
+    }
+}

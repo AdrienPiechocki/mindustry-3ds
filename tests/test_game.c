@@ -1208,6 +1208,7 @@ static void testIndustry(void) {
         field();
         static uint8_t sand[64 * 64];
         memset(sand, ITEM_SAND, sizeof sand);
+        if (tool == TOOL_VCONDENSER) memset(sand, TILE_VENT, sizeof sand);    // it stands on vents
         g.tiles = sand;
         build(tool, 20, 30, 0);
         powerAt(20 + gameSize(tool), 30);
@@ -1286,7 +1287,7 @@ static void testUnits(void) {
     static uint8_t sea[64 * 64];
     for (int i = 0; i < PLAN_COUNT; i++) {
         const UnitPlan *p = &PLANS[i];
-        int tool = i < AIR_PLAN ? TOOL_FACTORY : i < NAVAL_PLAN ? TOOL_AIR : i < TANKFAB_PLAN ? TOOL_NAVAL : i < ADDITIVE_PLAN ? TOOL_TANKFAB
+        int tool = i < AIR_PLAN ? TOOL_FACTORY : i < NAVAL_PLAN ? TOOL_AIR : i < TANKFAB_PLAN ? TOOL_NAVAL : i < SHIPFAB_PLAN ? TOOL_TANKFAB : i < ADDITIVE_PLAN ? TOOL_SHIPFAB
                  : i < MULTIPLICATIVE_PLAN ? TOOL_ADDITIVE : i < EXPONENTIAL_PLAN ? TOOL_MULTI
                  : i < TETRATIVE_PLAN ? TOOL_EXPONENTIAL : TOOL_TETRATIVE;
         field();
@@ -1298,7 +1299,7 @@ static void testUnits(void) {
         powerAt(20 + gameSize(tool), 30);
         Defense *d = at(20, 30);
         if (factoryChoices(g.kind[30 * 64 + 20])) {
-            int first = tool == TOOL_FACTORY ? GROUND_PLAN : tool == TOOL_AIR ? AIR_PLAN : tool == TOOL_TANKFAB ? TANKFAB_PLAN : NAVAL_PLAN;
+            int first = tool == TOOL_FACTORY ? GROUND_PLAN : tool == TOOL_AIR ? AIR_PLAN : tool == TOOL_TANKFAB ? TANKFAB_PLAN : tool == TOOL_SHIPFAB ? SHIPFAB_PLAN : NAVAL_PLAN;
             gameConfigure(&g, 20, 30, i - first);
         } else {
             g.allies[0] = (Unit){.type = p->from, .x = 40, .y = 40, .hp = 100};

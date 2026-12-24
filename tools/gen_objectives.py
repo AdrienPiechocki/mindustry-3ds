@@ -54,6 +54,7 @@ def clean(s, lang):
     s = re.sub(r":([a-z-]+):", lambda m: "", s)
     s = re.sub(r"\[[^\]\n]*\]", "", s)
     s = "".join(c for c in s if c == "\n" or " " <= c <= "ÿ")
+    s = re.sub(r"  +", " ", s)
     out = [l for part in s.split("\n") if part.strip() for l in textwrap.wrap(part, 58)]
     return "\n".join(out[:4])
 

@@ -429,6 +429,7 @@ static void burst(Game *g, const Bullet *b) {
 static const FoeTurret *turretOf(int kind) {
     switch (kind) {                                       // the newer ones, in the table's order
     case CELL_BREACH: return &FOE_TURRETS[18];
+    case CELL_DIFFUSE: return &FOE_TURRETS[19];
     case CELL_WAVE: return &FOE_TURRETS[5];
     case CELL_SWARMER: return &FOE_TURRETS[8];
     case CELL_CYCLONE: return &FOE_TURRETS[9];
@@ -507,6 +508,7 @@ static void tickHeavy(Game *g, Defense *t, int kind) {
 
 static const AmmoDef *ammoList(int kind, int *count, int *max) {
     if (kind == CELL_DUO) { *count = 3; *max = DUO_MAX_AMMO; return DUO_AMMO; }
+    if (kind == CELL_DIFFUSE) { *count = DIFFUSE_AMMOS; *max = DIFFUSE_MAX_AMMO; return DIFFUSE_AMMO; }
     if (kind == CELL_BREACH) { *count = BREACH_AMMOS; *max = BREACH_MAX_AMMO; return BREACH_AMMO; }
     if (kind == CELL_HAIL) { *count = HAIL_AMMOS; *max = HAIL_MAX_AMMO; return HAIL_AMMO; }
     *count = SALVO_AMMOS; *max = SALVO_MAX_AMMO;
@@ -526,7 +528,7 @@ static void tickTurret(Game *g, Defense *t, int kind) {
     }
     if (t->reload > 0) t->reload--;
     int at = t->y * g->w + t->x;                         // water makes turrets reload faster
-    float use = kind == CELL_DUO || kind == CELL_BREACH ? DUO_COOLANT : kind == CELL_SCATTER ? SCATTER_COOLANT
+    float use = kind == CELL_DUO || kind == CELL_BREACH || kind == CELL_DIFFUSE ? DUO_COOLANT : kind == CELL_SCATTER ? SCATTER_COOLANT
               : kind == CELL_HAIL ? HAIL_COOLANT : kind == CELL_SALVO ? SALVO_COOLANT : SCORCH_COOLANT;
     if (t->reload > 0 && g->liquid[at] >= use && coolantOf(g->fluid[at]) > 0) {
         g->liquid[at] -= use;
@@ -538,12 +540,12 @@ static void tickTurret(Game *g, Defense *t, int kind) {
     // scatter only shoots what flies, scorch and hail only what walks
     float cx = t->x + gameSize(kind - 1) * 0.5f, cy = t->y + 1 - gameSize(kind - 1) * 0.5f;
     const AmmoDef *a = NULL;                             // the loaded ammunition
-    if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO || kind == CELL_BREACH) {
+    if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO || kind == CELL_BREACH || kind == CELL_DIFFUSE) {
         int count, max;
         a = ammoList(kind, &count, &max);
         while (t->item && a->item != t->item) a++;
     }
-    float best = kind == CELL_BREACH ? BREACH_RANGE : kind == CELL_DUO ? DUO_RANGE : kind == CELL_SCATTER ? SCATTER_RANGE
+    float best = kind == CELL_DIFFUSE ? DIFFUSE_RANGE : kind == CELL_BREACH ? BREACH_RANGE : kind == CELL_DUO ? DUO_RANGE : kind == CELL_SCATTER ? SCATTER_RANGE
                : kind == CELL_HAIL ? HAIL_RANGE : kind == CELL_SALVO ? SALVO_RANGE : SCORCH_RANGE;
     if (a && t->ammo) best += a->range;                  // some ammunition flies further
     float range = best;
@@ -575,7 +577,15 @@ static void tickTurret(Game *g, Defense *t, int kind) {
     float angle = t->angle + scatterBy(g, turn->spread), away = hypotf(ax - cx, ay - cy);
     ax = cx + cosf(angle) * away;
     ay = cy + sinf(angle) * away;
-    if (a) {
+    if (kind == CELL_DIFFUSE) {                              // a fan of pellets
+        for (int i = 0; i < DIFFUSE_SHOTS; i++) {
+            float side = angle + (i - DIFFUSE_SHOTS / 2) * DIFFUSE_SPREAD;
+            int before = g->bulletCount;
+            shoot(g, cx, cy, cx + cosf(side) * away, cy + sinf(side) * away, a->speed, a->damage, -1, false, false);
+            if (g->bulletCount > before) g->bullets[before].ttl = (int)(range / a->speed);
+        }
+        t->reload = a->reload;
+    } else if (a) {
         int before = g->bulletCount;
         shoot(g, cx, cy, ax, ay, a->speed, kind == CELL_HAIL ? 0 : a->damage, -1, false, false);
         if (g->bulletCount > before) {

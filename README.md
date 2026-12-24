@@ -132,6 +132,9 @@ Secteur Onset (bouton « Erekir » ou Y sur l'écran des planètes) : béryllium
 de falaise, condenseur sur évents, transmetteur à faisceau, conduits, murs en béryllium, tourelle Brèche, four à arc,
 fabricateur de chars (Stell), Bastion.
 
+Deuxième tranche : secteur Aegis (après Onset), conduit renforcé, condenseur d'évent (eau), foreuse à impact
+(tungstène), murs en tungstène, tourelle Diffuseur, fabricateur de vaisseaux (Elude).
+
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.
 

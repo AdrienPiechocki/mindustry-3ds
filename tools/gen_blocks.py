@@ -24,7 +24,8 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "naval-factory", "exponential-reconstructor", "tetrative-reconstructor",
          "core-foundation", "core-nucleus", "advanced-launch-pad", "landing-pad", "interplanetary-accelerator", "mass-driver", "plastanium-conveyor",
          "duct", "duct-router", "duct-bridge", "overflow-duct", "plasma-bore", "cliff-crusher", "turbine-condenser", "beam-node",
-         "beryllium-wall", "beryllium-wall-large", "breach", "silicon-arc-furnace", "tank-fabricator"]
+         "beryllium-wall", "beryllium-wall-large", "breach", "silicon-arc-furnace", "tank-fabricator",
+         "reinforced-conduit", "vent-condenser", "impact-drill", "tungsten-wall", "tungsten-wall-large", "diffuse", "ship-fabricator"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod",
          "beryllium", "tungsten", "oxide", "carbide"]     # ids from 1
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
@@ -80,7 +81,7 @@ out.append(f"#define FLAK_DELAY {int(ammo['scatter']['lead']['explodeDelay'])}")
 UNIT_NAMES = ["dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar",
               "poly", "mega", "quad", "oct", "quasar", "vela", "corvus", "antumbra", "eclipse", "scepter", "reign",
               "arkyid", "toxopid", "risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires",
-              "navanax", "mono", "stell"]
+              "navanax", "mono", "stell", "elude"]
 NAVAL = ("risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires", "navanax")
 # bullet speeds of the first units, as tuned for them; the others come from their first weapon
 SPEEDS = {"mace": 0.525, "nova": 0.65, "spiroct": 2.0, "pulsar": 2.0, "fortress": 0.25}
@@ -113,7 +114,7 @@ for n in UNIT_NAMES:
 out.append("")
 # every turret an enemy base may hold
 TURRET_NAMES = ["duo", "scatter", "scorch", "hail", "arc", "wave", "lancer", "salvo", "swarmer", "cyclone", "ripple",
-                "fuse", "spectre", "meltdown", "foreshadow", "parallax", "segment", "tsunami", "breach"]
+                "fuse", "spectre", "meltdown", "foreshadow", "parallax", "segment", "tsunami", "breach", "diffuse"]
 FALLBACK = {"arc": 20, "lancer": 140, "meltdown": 300, "foreshadow": 1350, "parallax": 5, "segment": 0, "wave": 4,
             "tsunami": 8, "fuse": 66}
 out.append("typedef struct { float range, speed, damage; int reload, air, ground; float rotate, cone, spread; } FoeTurret;")
@@ -228,7 +229,7 @@ def plan_of(block, source, unit, ticks, stacks):
     plans.append(f"    {{{source}, UNIT_{unit.upper()}, {ticks}, (float){power_use(b):g}, (float){liquid:g}, "
                  f"{{{', '.join(i for i, _ in items[:4])}}}, {{{', '.join(str(n) for _, n in items[:4])}}}}},")
 def upgrade(block): return next(c["items"] for c in blocks[block]["consumers"] if c["class"] == "ConsumeItems")
-FACTORIES = ["ground-factory", "air-factory", "naval-factory", "tank-fabricator"]
+FACTORIES = ["ground-factory", "air-factory", "naval-factory", "tank-fabricator", "ship-fabricator"]
 for block in FACTORIES:
     for p in blocks[block]["plans"]:
         plan_of(block, "-1", p["unit"], int(p["time"]), p["requirements"])
@@ -241,7 +242,7 @@ out.append("static const UnitPlan PLANS[PLAN_COUNT] = {     // the factories' ch
 out += plans
 out.append("};")
 for block in FACTORIES + RECONSTRUCTORS:
-    key = block.replace("-factory", "").replace("-reconstructor", "").replace("tank-fabricator", "tankfab").upper()
+    key = block.replace("-factory", "").replace("-reconstructor", "").replace("tank-fabricator", "tankfab").replace("ship-fabricator", "shipfab").upper()
     out.append(f"#define {key}_PLAN {ranges[block][0]}")
     out.append(f"#define {key}_PLANS {ranges[block][1]}")
     out.append(f"#define {key}_LIQUID ((float){blocks[block].get('liquidCapacity', 0):g})")
@@ -349,7 +350,7 @@ for key, name in (("WAVE", "wave"), ("TSUNAMI", "tsunami")):
 FLUIDS = {"water": "FLUID_WATER", "oil": "FLUID_OIL", "slag": "FLUID_SLAG", "cryofluid": "FLUID_CRYO"}
 RECIPES = ["plastanium-compressor", "surge-smelter", "phase-weaver", "oil-extractor", "pyratite-mixer", "blast-mixer", "cultivator",
            "spore-press", "coal-centrifuge", "multi-press", "silicon-crucible", "pulverizer", "melter", "separator", "disassembler",
-           "cryofluid-mixer", "water-extractor", "silicon-arc-furnace"]
+           "cryofluid-mixer", "water-extractor", "silicon-arc-furnace", "vent-condenser"]
 out.append("typedef struct { int in[4], need[4]; int fluid; float use, power; int ticks, out, count, made; float rate, hold;")
 out.append("                 int results, result[4], weight[4]; } Recipe;")
 out.append(f"static const Recipe RECIPES[{len(RECIPES)}] = {{")
@@ -423,6 +424,26 @@ out.append("static const AmmoDef BREACH_AMMO[2] = {")
 for item in ("beryllium", "tungsten"):
     a = types[item]
     out.append(f"    {{ITEM_{ident(item)}, {int(a['ammoMultiplier'])}, {round(breach['reload'] / a.get('reloadMultiplier', 1))}, "
+               f"(float){a['speed'] / 8:g}, (float){a['damage']:g}, 0, (float){a.get('rangeChange', 0) / 8:g}, 0}},")
+out.append("};")
+impact, diffuse = blocks["impact-drill"], blocks["diffuse"]
+out.append(f"#define IMPACTDRILL_TIME ((float){impact['drillTime']:g})")
+out.append(f"#define IMPACTDRILL_CAPACITY {int(impact['itemCapacity'])}")
+out.append(f"#define IMPACTDRILL_POWER ((float){power_use(impact):g})")
+out.append(f"#define IMPACTDRILL_WATER ((float){next(c['amount'] for c in impact['consumers'] if c['class'] == 'ConsumeLiquid'):g})")
+out.append(f"#define IMPACTDRILL_LIQUID ((float){impact['liquidCapacity']:g})")
+out.append(f"#define RCONDUIT_LIQUID ((float){blocks['reinforced-conduit']['liquidCapacity']:g})")
+out.append(f"#define DIFFUSE_RELOAD {int(diffuse['reload'])}")
+out.append(f"#define DIFFUSE_RANGE ((float){diffuse['range'] / 8:g})")
+out.append(f"#define DIFFUSE_MAX_AMMO {int(diffuse.get('maxAmmo') or 30)}")
+out.append(f"#define DIFFUSE_SHOTS {int(diffuse['shoot']['shots'])}")
+out.append(f"#define DIFFUSE_SPREAD ((float){math.radians(diffuse['shoot']['spread']):.5f})")
+types = dict(diffuse["ammoTypes"])
+out.append("#define DIFFUSE_AMMOS 2")
+out.append("static const AmmoDef DIFFUSE_AMMO[2] = {")
+for item in ("graphite", "silicon"):
+    a = types[item]
+    out.append(f"    {{ITEM_{ident(item)}, {max(1, int(a['ammoMultiplier']))}, {round(diffuse['reload'] / a.get('reloadMultiplier', 1))}, "
                f"(float){a['speed'] / 8:g}, (float){a['damage']:g}, 0, (float){a.get('rangeChange', 0) / 8:g}, 0}},")
 out.append("};")
 (root / "source/blocks_gen.h").write_text("\n".join(out) + "\n")

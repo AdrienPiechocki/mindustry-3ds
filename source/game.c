@@ -50,14 +50,14 @@ static int sizeOf(int kind) { return BLOCKS[kind - 1].size; }
 bool isBelt(int kind) { return kind == CELL_CONVEYOR || kind == CELL_TICONVEYOR || kind == CELL_ARMORED || kind == CELL_STACK || kind == CELL_DUCT; }
 static bool isRouter(int kind) { return kind == CELL_ROUTER || kind == CELL_DROUTER; }
 static bool isBeltTool(int tool) { return isBelt(tool + 1); }
-static bool isConduit(int kind) { return kind == CELL_CONDUIT || kind == CELL_PCONDUIT || kind == CELL_PLCONDUIT; }
+static bool isConduit(int kind) { return kind == CELL_CONDUIT || kind == CELL_PCONDUIT || kind == CELL_PLCONDUIT || kind == CELL_RCONDUIT; }
 static bool isPipeTool(int tool) { return isConduit(tool + 1); }
 static bool isPump(int kind) { return kind == CELL_PUMP || kind == CELL_RPUMP || kind == CELL_IPUMP; }
 static bool isTank(int kind) { return kind == CELL_LROUTER || kind == CELL_LCONTAINER || kind == CELL_LTANK; }
 bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL || kind == CELL_LDRILL || kind == CELL_BLASTDRILL; }
 bool isFactory(int kind) {
     return kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_ADDITIVE || kind == CELL_MULTI
-        || kind == CELL_NAVAL || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE || kind == CELL_TANKFAB;
+        || kind == CELL_NAVAL || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE || kind == CELL_TANKFAB || kind == CELL_SHIPFAB;
 }
 // Ships are built on the water.
 static bool onWater(int tool) { return tool == TOOL_PUMP || tool == TOOL_RPUMP || tool == TOOL_IPUMP || tool == TOOL_NAVAL; }
@@ -86,6 +86,7 @@ static bool feedShells(Defense *t, int kind, int item);
 #include "logistics.inc"
 #include "defense.inc"
 static bool dump(Game *g, int x, int y, int *next, int item);
+static int vents(const Game *g, int x, int y);
 #include "industry.inc"
 #include "erekir.inc"
 #include "transfer.inc"
@@ -128,6 +129,8 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
     if (tool == TOOL_BORE) { int item, side; return g->defenseCount < MAX_DEFENSES && boreAim(g, x, y, &item, &side) > 0; }
     if (tool == TOOL_CRUSHER) return g->defenseCount < MAX_DEFENSES && crusherWalls(g, x, y) > 0;
     if (tool == TOOL_CONDENSER) return g->defenseCount < MAX_DEFENSES && vents(g, x, y) > 0;
+    if (tool == TOOL_VCONDENSER) return g->defenseCount < MAX_DEFENSES && vents(g, x, y) > 0;
+    if (tool == TOOL_IMPACTDRILL) { int item; return g->defenseCount < MAX_DEFENSES && impactOre(g, x, y, &item) > 0; }
     if (isDrillTool(tool))
         return g->drillCount < MAX_DRILLS && drillOre(g, x, y, tool, &amount) != ITEM_NONE;
     return g->defenseCount < MAX_DEFENSES;
@@ -243,7 +246,7 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
         if (isPipeTool(tool)) g->defenses[g->defenseCount].from = dir;
         if (tool == TOOL_REACTOR || tool == TOOL_IMPACT) g->defenses[g->defenseCount].angle = 0;
         if (tool == TOOL_KILN || tool == TOOL_SMELTER || isFactory(tool + 1) || isCrafter(tool + 1)) g->defenses[g->defenseCount].angle = 0;
-        if ((tool >= TOOL_ADVPAD && tool <= TOOL_MASSDRIVER) || tool == TOOL_BORE || tool == TOOL_CRUSHER)
+        if ((tool >= TOOL_ADVPAD && tool <= TOOL_MASSDRIVER) || tool == TOOL_BORE || tool == TOOL_CRUSHER || tool == TOOL_IMPACTDRILL)
             g->defenses[g->defenseCount].angle = 0;
         occupy(g, x, y, tool + 1, g->defenseCount++);
         if (tool == TOOL_MASSDRIVER) linkDriver(g, y * g->w + x);
@@ -530,7 +533,7 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     if (g->kind[y * g->w + x] != CELL_EMPTY && !gameReady(g, y * g->w + x)) return false;
     int kind = g->kind[y * g->w + x];
     if ((kind >= CELL_BRIDGE && kind <= CELL_VAULT) || kind == CELL_PHBRIDGE || kind == CELL_DBRIDGE || kind == CELL_DOVERFLOW) return logisticsTake(g, x, y, dir, item);
-    if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO || kind == CELL_BREACH) {   // one kind of shell at a time
+    if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO || kind == CELL_BREACH || kind == CELL_DIFFUSE) {   // one kind of shell at a time
         Defense *t = &g->defenses[g->index[y * g->w + x]];
         int count, max;
         const AmmoDef *list = ammoList(kind, &count, &max);
@@ -815,6 +818,7 @@ void gameTick(Game *g) {
         if (isRouter(kind)) tickRouter(g, b);
         else if (kind == CELL_BORE) tickBore(g, b);
         else if (kind == CELL_CRUSHER) tickCrusher(g, b);
+        else if (kind == CELL_IMPACTDRILL) tickImpact(g, b);
         else if (kind == CELL_DBRIDGE) tickBridge(g, b);
         else if (kind == CELL_JUNCTION) tickJunction(g, b);
         else if (kind == CELL_PRESS) tickPress(g, b);

@@ -149,7 +149,8 @@ presets = dict((n, int(i)) for n, i in re.findall(r'(\w+):(\d+)', re.search(r'pr
 names = (out / 'tools/sectors.txt').read_text().split()
 for name in names:
     if name.startswith('sector-'): presets[name] = int(name[7:])
-presets['onset'] = 10                          # its place in the game's data (Erekir's own grid)
+for x in json.load(zipfile.ZipFile(out / 'data/content-160.9.zip').open('sector.json')):    # Erekir: its own grid
+    if x and x['name'] in ('onset', 'aegis'): presets[x['name']] = x['sector']['id']
 ref = next(x for x in json.load(zipfile.ZipFile(out / 'data/content-160.9.zip').open('sector.json')) if x and x['name'] == 'groundZero')
 centre = ref['sector']['rect']['center']
 assert math.dist(sectors[presets['groundZero']].v, norm((centre['x'], centre['y'], centre['z']))) < 1e-3, 'grid order differs from the game'
