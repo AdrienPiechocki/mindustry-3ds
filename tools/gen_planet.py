@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Serpulo as the game draws it: same hex grid, same terrain noise, same sector places.
+"""Serpulo and Erekir as the game draws them: same hex grid, same terrain noise, same sector places.
 Usage: gen_planet.py <Mindustry checkout> <project dir>. Port of PlanetGrid and SerpuloPlanetGenerator (GPL-3.0)."""
 import json, math, re, sys, zipfile
 from pathlib import Path
@@ -138,12 +138,42 @@ def color(name):
         colors[name] = tuple(sum(c[i] for c in px) // len(px) for i in range(3))
     return colors[name]
 
+# ---- ErekirPlanetGenerator. Its ridged noise (from Arc) is redone here on the simplex one, so the patches differ a little.
+def ridged(seed, x, y, z, octaves, freq):
+    value, weight, amp = 0, 1, 1
+    for octave in range(octaves):
+        signal = (1 - abs(raw3d(seed + octave, x*freq, y*freq, z*freq))) ** 2 * weight
+        weight = min(max(signal * 2, 0), 1)
+        value += signal * amp
+        amp *= 0.5; freq *= 2
+    return value * 1.25 - 1
+
+def erekir_height(p):
+    return noise3d(0, 8, 0.7, 1/0.9, 10 + p[0], 10 + p[1], 10 + p[2])
+
+TERRAIN = ['regolith'] * 4 + ['yellowStone', 'rhyolite', 'rhyolite', 'carbonStone']
+
+def erekir_block(p):
+    px, py, pz = p
+    ice = math.dist(p, (0, 0, 1)) * 2.2 - noise3d(0, 8, 0.54, 1.4, 10 + px, 10 + py, 10 + pz) * 2.9
+    res = TERRAIN[min(max(int(min(max(erekir_height(p) * 1.2, 0), 1) * 8), 0), 7)]
+    if ice < 0.3 + abs(ridged(8, px + 4, py + 8, pz + 1, 2, 0.9)) * 0.3: return 'crystalFloor'
+    if ice < 0.6 and res in ('rhyolite', 'yellowStone', 'regolith'): return 'carbonStone'
+    if ice < 3.1 - 0.3 and ridged(7, px + 2, py + 8, pz + 1, 2, 0.83) > 0.28: res = 'beryllicStone'
+    if ice > 3.1: return 'redStone'
+    return 'regolith' if ice > 2.7 else res
+
+SPRITE.update({'regolith': 'regolith1', 'yellowStone': 'yellow-stone1', 'rhyolite': 'rhyolite1', 'carbonStone': 'carbon-stone1',
+               'crystalFloor': 'crystal-floor1', 'beryllicStone': 'beryllic-stone1', 'redStone': 'red-stone1'})
+
 # ---- write the tables
 def q(v, scale=1.0): return '{%d,%d,%d}' % tuple(round(c * scale * 16000) for c in v)
 water = 2 / 13
 tiles, corners = grid(5)
 lift = lambda p: 1 + (max(raw_height(p), water) - water) * 0.12
 sectors, _ = grid(3)
+sectors_e, _ = grid(2)                       # Erekir has larger sectors
+lift_e = lambda p: 1 + erekir_height(p) ** 3 * 0.06
 
 presets = dict((n, int(i)) for n, i in re.findall(r'(\w+):(\d+)', re.search(r'presets:\{([^}]*)\}', (repo / 'core/assets/planets/serpulo.json').read_text()).group(1)))
 names = (out / 'tools/sectors.txt').read_text().split()
@@ -165,9 +195,15 @@ h.append('static const PlanetTile PLANET_TILE[PLANET_TILES] = {')
 for t in tiles:
     h.append('{%s,{%d,%d,%d},%d,{%s}},' % (q(t.v, lift(t.v)), *color(block(t.v)), t.n, ','.join(str(c.id) for c in t.corners)))
 h.append('};')
+h.append('static const short PLANET_CORNER_E[PLANET_CORNERS][3] = {')
+h.append(','.join(q(c.v, lift_e(c.v)) for c in corners) + '};')
+h.append('static const PlanetTile PLANET_TILE_E[PLANET_TILES] = {')
+for t in tiles:
+    h.append('{%s,{%d,%d,%d},%d,{%s}},' % (q(t.v, lift_e(t.v)), *color(erekir_block(t.v)), t.n, ','.join(str(c.id) for c in t.corners)))
+h.append('};')
 h.append('static const PlanetSector PLANET_SECTOR[%d] = {   // in the order of sectors.txt' % len(names))
 for name in names:
-    t = sectors[presets[name]]
+    t = (sectors_e if name in ('onset', 'aegis') else sectors)[presets[name]]
     ring = [q(c.v, 1.05) for c in t.corners] + ['{0,0,0}'] * (6 - t.n)
     h.append('{%s,{%s},%d},  // %s' % (q(t.v, 1.05), ','.join(ring), t.n, name))
 h.append('};')

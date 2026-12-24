@@ -3,13 +3,12 @@
 #define PLANET_CY 104
 #define UNIT (1.0f / 16000)
 
-enum { PLANET_NONE, PLANET_PLAY, PLANET_TREE, PLANET_BACK, PLANET_TUTORIAL };
+enum { PLANET_NONE, PLANET_PLAY, PLANET_TREE, PLANET_BACK };
 
 static float viewLon, viewLat, viewRadius = 135;
 static int picked;                           // the chosen sector
 #define ON_PLANET(i) (SECTORS[i].planet == SECTORS[picked].planet)   // one globe shows one planet
 static bool gliding;                         // the globe is turning towards it
-static bool tutorialArmed;                   // replaying over a saved game asks twice
 static float axisX[3], axisY[3], axisZ[3];   // screen right, up, and towards the player
 
 static void sectorStatus(int i, char *status, size_t size) {
@@ -47,7 +46,6 @@ static void sectorAngles(int i, float *lon, float *lat) {
 static void pickSector(int i) {
     picked = i;
     gliding = true;
-    tutorialArmed = false;
 }
 
 // Start in front of the first sector still to take.
@@ -115,7 +113,6 @@ static int planetInput(u32 down, u32 held) {
     } else if ((down & KEY_TOUCH) && t.py >= 208) {
         if (t.px < 78) action = PLANET_BACK;
         else if (t.px < 156) action = PLANET_TREE;
-        else if (t.px < 234) { if (picked < 2 && unlocked(picked) && !(bitHas(&progress.contested, picked))) action = PLANET_TUTORIAL; }
         else action = PLANET_PLAY;
     } else if (down & KEY_TOUCH) {
         dragging = true;
@@ -155,10 +152,6 @@ static int planetInput(u32 down, u32 held) {
         if (fabsf(turn) < 0.01f && fabsf(lat - viewLat) < 0.01f) gliding = false;
     }
     if (action == PLANET_PLAY && !unlocked(picked)) action = PLANET_NONE;
-    if (action == PLANET_TUTORIAL && hasSave(picked) && !tutorialArmed) {
-        tutorialArmed = true;
-        action = PLANET_NONE;
-    }
     return action;
 }
 
@@ -174,14 +167,16 @@ static void drawPlanet(void) {
     for (int i = 0; i < 70; i++)                         // stars
         C2D_DrawRectSolid((i * 137 + 29) % 320, (i * 89 + 11) % 206, 0.1f, 1 + !(i % 9), 1 + !(i % 9),
                           C2D_Color32(120, 120, 140, 255));
-    C2D_DrawCircleSolid(PLANET_CX, PLANET_CY, 0.2f, viewRadius * 1.07f, C2D_Color32(120, 80, 160, 60));
-    for (int i = 0; i < PLANET_CORNERS; i++) project(PLANET_CORNER[i], &cx[i], &cy[i]);
+    C2D_DrawCircleSolid(PLANET_CX, PLANET_CY, 0.2f, viewRadius * 1.07f,
+                        SECTORS[picked].planet ? C2D_Color32(240, 114, 24, 60) : C2D_Color32(120, 80, 160, 60));
+    bool erekir = SECTORS[picked].planet;
+    for (int i = 0; i < PLANET_CORNERS; i++) project((erekir ? PLANET_CORNER_E : PLANET_CORNER)[i], &cx[i], &cy[i]);
     // light from the upper left, fixed to the screen
     float lx = -0.45f * axisX[0] + 0.45f * axisY[0] + 0.77f * axisZ[0];
     float ly = -0.45f * axisX[1] + 0.45f * axisY[1] + 0.77f * axisZ[1];
     float lz = -0.45f * axisX[2] + 0.45f * axisY[2] + 0.77f * axisZ[2];
     for (int i = 0; i < PLANET_TILES; i++) {
-        const PlanetTile *p = &PLANET_TILE[i];
+        const PlanetTile *p = &(erekir ? PLANET_TILE_E : PLANET_TILE)[i];
         float x = p->v[0] * UNIT, y = p->v[1] * UNIT, z = p->v[2] * UNIT;
         if (x * axisZ[0] + y * axisZ[1] + z * axisZ[2] < 0.02f) continue;
         float lit = 0.35f + 0.75f * clampf(x * lx + y * ly + z * lz, 0, 1);
@@ -244,8 +239,6 @@ static void drawPlanet(void) {
     text(250, 7, 0.45f, GRAY, SECTORS[picked].planet ? "Serpulo >" : "Erekir >");
     planetButton(2, L("Back", "Retour"), false);
     planetButton(82, L("Tree", "Arbre"), false);
-    if (picked < 2 && unlocked(picked) && !(bitHas(&progress.contested, picked)))
-        planetButton(162, tutorialArmed ? L("Sure?", "Écraser ?") : L("Tutorial", "Tutoriel"), tutorialArmed);
     planetButton(242, bitHas(&progress.contested, picked) ? L("Defend", "Défendre") : L("Play", "Jouer"), unlocked(picked));
 }
 

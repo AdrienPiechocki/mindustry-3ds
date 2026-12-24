@@ -277,9 +277,7 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
         if (gameConfigurable(&game, d->x, d->y) && d->ammo && onScreen(d->x, d->y, camX, camY))
             sprite(sheet, SPR_ITEM[d->ammo - 1], x, y, 0, 0.67f, NULL);
     }
-    if (SECTORS[game.sector].planet)
-        sprite(sheet, SPR_BASTION[0], game.coreX * TILE + 8 - camX, game.coreY * TILE + 8 - camY, 0, 0.6f, NULL);
-    else if (game.coreLevel)
+    if (game.coreLevel)
         sprite(sheet, game.coreLevel == 1 ? SPR_FOUNDATION[0] : SPR_NUCLEUS[0],
                game.coreX * TILE + 8 - camX, game.coreY * TILE + 8 - camY, 0, 0.6f, NULL);
     for (int i = 0; i < game.defenseCount; i++) {
@@ -1402,7 +1400,6 @@ int main(void) {
         musicFrame(!inMenu ? MUSIC_GAME : screen == SCREEN_CAMPAIGN || screen == SCREEN_TREE ? MUSIC_PLANET : MUSIC_MENU);
         if (ok && inMenu) {
             int choice = -1;                 // sector to start
-            bool teach = false;
             circlePosition scroll;
             hidCircleRead(&scroll);
             if (screen == SCREEN_LOAD) {
@@ -1429,7 +1426,6 @@ int main(void) {
                     node = SECTORS[picked].planet ? TOOL_DUCT : TOOL_CONVEYOR;
                 }
                 else if (action == PLANET_PLAY) choice = picked;
-                else if (action == PLANET_TUTORIAL) { choice = picked; teach = true; }
             } else
             if (down & KEY_TOUCH) {
                 touchPosition t;
@@ -1459,14 +1455,7 @@ int main(void) {
                 }
             }
             if (choice >= 0) {
-                if (teach) {                         // the tutorial starts the sector anew
-                    char path[64];
-                    savePath(path, sizeof path, choice);
-                    remove(path);
-                    savesChanged();
-                }
                 ok = startSector(choice);
-                if (ok && teach) gameTutorialStart(&game);
                 inMenu = false;
                 buildMode = erasing = drawing = palette = paused = false;
                 viewW = SCREEN_W;

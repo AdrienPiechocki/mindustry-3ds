@@ -219,7 +219,7 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_CONDENSER": [sprite(first("turbine-condenser"))], "SPR_BEAMNODE": [sprite(first("beam-node"))],
        "SPR_BEWALL": [sprite(first("beryllium-wall"))], "SPR_BEBIG": [sprite(first("beryllium-wall-large"))],
        "SPR_BREACH": [sprite(first("breach"))], "SPR_ARCFURNACE": [sprite(first("silicon-arc-furnace"))],
-       "SPR_TANKFAB": [sprite(first("tank-fabricator"))], "SPR_BASTION": [sprite(first("core-bastion"))],
+       "SPR_TANKFAB": [sprite(first("tank-fabricator"))],
        "SPR_DUCTBELT": ducts,
        "SPR_RCONDUIT": [sprite("reinforced-conduit-top-0")], "SPR_VCONDENSER": [sprite(first("vent-condenser"))],
        "SPR_IMPACTDRILL": [sprite(first("impact-drill"))], "SPR_TUWALL": [sprite(first("tungsten-wall"))],
@@ -332,8 +332,15 @@ def convert(number, name):
     for y in range(h):
         for x in range(w):
             src, dst = (h - 1 - y) * w + x, y * w + x
-            layers[0][dst] = pick(floor[src], x, y)
+            vent = floor[src].endswith("-vent")
+            ground = floor[src]
+            if vent:
+                ground = next(g for g in (floor[src][:-5], floor[src][:-5] + "-stone") if variants(g))
+            layers[0][dst] = pick(ground, x, y)
             if ore[src] not in ("air", "spawn"): layers[1][dst] = pick(ore[src], x, y)
+            if vent and 0 < x < w - 1 and 0 < y < h - 1 and all(floor[src + dy * w + dx] == floor[src]
+                                                              for dy in (-1, 0, 1) for dx in (-1, 0, 1)):
+                layers[1][dst] = pick(floor[src], x, y)
             b = block[src]
             if b != "air": layers[2][dst] = pick(b, x, y)
             if b.endswith("-wall") and layers[2][dst] >= 0 and not BLOCKS.get(b, {}).get("requirements"):
@@ -362,8 +369,9 @@ def convert(number, name):
     for i, b in enumerate(block):
         if b.startswith("core"):
             x, y = i % w, h - 1 - i // w
-            for dy in (-1, 0, 1):
-                for dx in (-1, 0, 1): tiles[(y + dy) * w + x + dx] |= 0x80
+            size = 4 if b == "core-bastion" else 3           # the map stores the lower left of the middle
+            for dy in range(-(size // 2), (size - 1) // 2 + 1):
+                for dx in range(-((size - 1) // 2), size // 2 + 1): tiles[(y + dy) * w + x + dx] |= 0x80
     (out / f"romfs/tiles{number}.bin").write_bytes(zlib.compress(bytes(tiles), 9))
 
     blank = Image.new("RGBA", (TILE, TILE))
