@@ -19,9 +19,12 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "laser-drill", "titanium-wall", "titanium-wall-large", "thorium-wall", "thorium-wall-large", "arc", "lancer", "ripple", "fuse", "air-factory", "additive-reconstructor", "multiplicative-reconstructor",
          "titanium-conveyor", "bridge-conveyor", "sorter", "inverted-sorter", "overflow-gate", "underflow-gate", "distributor",
          "container", "vault", "unloader", "bridge-conduit", "battery", "battery-large", "power-node-large", "solar-panel",
-         "wave", "tsunami", "parallax", "segment", "swarmer", "cyclone", "spectre", "meltdown", "foreshadow", "shock-mine", "door", "door-large", "scrap-wall", "scrap-wall-large", "plastanium-wall", "plastanium-wall-large", "surge-wall", "surge-wall-large", "phase-wall", "phase-wall-large", "mend-projector", "overdrive-projector", "overdrive-dome", "force-projector", "repair-point", "repair-turret", "oil-extractor", "plastanium-compressor", "surge-smelter", "phase-weaver"]
-ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy"]     # ids 1..13
+         "wave", "tsunami", "parallax", "segment", "swarmer", "cyclone", "spectre", "meltdown", "foreshadow", "shock-mine", "door", "door-large", "scrap-wall", "scrap-wall-large", "plastanium-wall", "plastanium-wall-large", "surge-wall", "surge-wall-large", "phase-wall", "phase-wall-large", "mend-projector", "overdrive-projector", "overdrive-dome", "force-projector", "repair-point", "repair-turret", "oil-extractor", "plastanium-compressor", "surge-smelter", "phase-weaver",
+         "pyratite-mixer", "blast-mixer", "cultivator", "spore-press", "coal-centrifuge", "multi-press", "silicon-crucible", "pulverizer", "melter", "separator", "disassembler", "cryofluid-mixer", "incinerator", "rotary-pump", "impulse-pump", "water-extractor", "liquid-container", "liquid-tank", "pulse-conduit", "plated-conduit", "phase-conduit", "blast-drill", "phase-conveyor", "armored-conveyor", "differential-generator", "rtg-generator", "thorium-reactor", "impact-reactor", "solar-panel-large", "surge-tower", "scrap-wall-huge", "scrap-wall-gigantic"]
+ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod"]     # ids 1..13
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
+SHORT = {"surge-alloy": "SURGE", "phase-fabric": "PHASE", "blast-compound": "BLAST", "spore-pod": "SPORE"}
+def ident(item): return SHORT.get(item, item.upper())
 def amounts(stacks):
     got = {s["item"]: s["amount"] for s in stacks}
     assert set(got) <= set(ITEMS), got
@@ -60,7 +63,7 @@ out.append("typedef struct { int item, multiplier, reload; float speed, damage, 
 out.append("static const FlakDef FLAK[3] = {")
 for item in ("lead", "scrap", "metaglass"):
     a = ammo["scatter"][item]
-    out.append(f"    {{ITEM_{item.upper()}, {int(a['ammoMultiplier'])}, {round(scatter['reload'] / a['reloadMultiplier'])}, "
+    out.append(f"    {{ITEM_{ident(item)}, {int(a['ammoMultiplier'])}, {round(scatter['reload'] / a['reloadMultiplier'])}, "
                f"(float){a['speed'] / 8:g}, (float){a['damage']:g}, (float){a['splashDamage']:g}, "
                f"(float){a['splashDamageRadius'] / 8:g}, {a['fragBullets'] if a.get('fragBullet') else 0}, "
                f"(float){(a.get('fragBullet') or {}).get('damage', 0):g}, (float){(a.get('fragBullet') or {}).get('speed', 0) / 8:g}, "
@@ -163,15 +166,15 @@ out.append(f"#define SALVO_SHOTS {salvo['shoot']['shots']}")
 out.append(f"#define SALVO_DELAY {int(salvo['shoot']['shotDelay'])}")
 # ammunition: item, units per item, ticks between shots, speed, damage, splash radius
 out.append("typedef struct { int item, multiplier, reload; float speed, damage, radius, range, homing; } AmmoDef;")
-for name, block, items in (("DUO", duo, ("copper", "graphite", "silicon")), ("HAIL", hail, ("graphite", "silicon")),
-                           ("SALVO", salvo, ("copper", "graphite", "silicon", "thorium"))):
+for name, block, items in (("DUO", duo, ("copper", "graphite", "silicon")), ("HAIL", hail, ("graphite", "silicon", "pyratite")),
+                           ("SALVO", salvo, ("copper", "graphite", "silicon", "thorium", "pyratite"))):
     types = dict(block["ammoTypes"])
     out.append(f"#define {name}_AMMOS {len(items)}")
     out.append(f"static const AmmoDef {name}_AMMO[{len(items)}] = {{")
     for item in items:
         a = types[item]
         damage = a["splashDamage"] if name == "HAIL" else a["damage"]
-        out.append(f"    {{ITEM_{item.upper()}, {int(a['ammoMultiplier'])}, {round(block['reload'] / a['reloadMultiplier'])}, "
+        out.append(f"    {{ITEM_{ident(item)}, {int(a['ammoMultiplier'])}, {round(block['reload'] / a['reloadMultiplier'])}, "
                    f"(float){a['speed'] / 8:g}, (float){damage:g}, (float){max(a['splashDamageRadius'], 0) / 8:g}, "
                    f"(float){a.get('rangeChange', 0) / 8:g}, (float){a.get('homingPower', 0):g}}},")
     out.append("};")
@@ -187,14 +190,14 @@ for key, block in (("ARC", arc), ("LANCER", lancer), ("RIPPLE", ripple), ("FUSE"
         out.append(f"#define {key}_DAMAGE ((float){block['shootType']['damage']:g})")
     else:
         out.append(f"#define {key}_MAX_AMMO {block['maxAmmo']}")
-for name, block, items in (("RIPPLE", ripple, ("graphite", "silicon")), ("FUSE", fuse, ("titanium", "thorium"))):
+for name, block, items in (("RIPPLE", ripple, ("graphite", "silicon", "pyratite", "blast-compound")), ("FUSE", fuse, ("titanium", "thorium"))):
     types = dict(block["ammoTypes"])
     out.append(f"#define {name}_AMMOS {len(items)}")
     out.append(f"static const AmmoDef {name}_AMMO[{len(items)}] = {{")
     for item in items:
         a = types[item]
         damage = a["splashDamage"] if name == "RIPPLE" else a["damage"]
-        out.append(f"    {{ITEM_{item.upper()}, {int(a['ammoMultiplier'])}, {round(block['reload'] / a.get('reloadMultiplier', 1))}, "
+        out.append(f"    {{ITEM_{ident(item)}, {int(a['ammoMultiplier'])}, {round(block['reload'] / a.get('reloadMultiplier', 1))}, "
                    f"(float){max(a['speed'] / 8, 0.1):g}, (float){damage:g}, (float){max(a['splashDamageRadius'], 0) / 8:g}, 0, 0}},")
     out.append("};")
 # stores, bridges, unloaders and the rest of the power blocks
@@ -213,7 +216,7 @@ out.append("typedef struct { int from, to, ticks; float power; int item[3], amou
 plans = []
 def plan_of(block, source, unit, ticks, stacks):
     b = blocks[block]
-    items = [(f"ITEM_{s['item'].upper()}", s["amount"]) for s in stacks] + [("ITEM_NONE", 0)] * 3
+    items = [(f"ITEM_{ident(s['item'])}", s["amount"]) for s in stacks] + [("ITEM_NONE", 0)] * 3
     plans.append(f"    {{{source}, {unit}, {ticks}, (float){power_use(b):g}, {{{', '.join(i for i, _ in items[:3])}}}, "
                  f"{{{', '.join(str(n) for _, n in items[:3])}}}}},")
 def made(block, unit): return next(p for p in blocks[block]["plans"] if p["unit"] == unit)
@@ -272,14 +275,15 @@ out.append(f"#define FORESHADOW_AMMO_PER_SHOT {blocks['foreshadow']['ammoPerShot
 out.append(f"#define SWARMER_SHOTS {blocks['swarmer']['shoot']['shots']}")
 # item, units per item, ticks between shots, speed, direct and splash damage, radius, homing, fragments and their damage, pierced
 out.append("typedef struct { int item, multiplier, reload; float speed, damage, splash, radius, homing; int frags; float fragDamage; int pierce; } ShellDef;")
-for name, items in (("swarmer", ("surge-alloy",)), ("cyclone", ("metaglass", "plastanium", "surge-alloy")), ("spectre", ("graphite", "thorium"))):
+for name, items in (("swarmer", ("blast-compound", "pyratite", "surge-alloy")), ("cyclone", ("metaglass", "blast-compound", "plastanium", "surge-alloy")),
+                    ("spectre", ("graphite", "thorium", "pyratite"))):
     types, key = dict(blocks[name]["ammoTypes"]), name.upper()
     out.append(f"#define {key}_AMMOS {len(items)}")
     out.append(f"static const ShellDef {key}_AMMO[{len(items)}] = {{")
     for item in items:
         a = types[item]
         frags = a.get("fragBullets", 0) if a.get("fragBullet") else 0
-        out.append(f"    {{ITEM_{item.upper().replace('-ALLOY', '')}, {int(a['ammoMultiplier'])}, {max(1, round(blocks[name]['reload'] / a.get('reloadMultiplier', 1)))}, "
+        out.append(f"    {{ITEM_{ident(item)}, {int(a['ammoMultiplier'])}, {max(1, round(blocks[name]['reload'] / a.get('reloadMultiplier', 1)))}, "
                    f"(float){a['speed'] / 8:g}, (float){a['damage']:g}, (float){max(a.get('splashDamage', 0), 0):g}, "
                    f"(float){max(a.get('splashDamageRadius', 0), 0) / 8:g}, (float){a.get('homingPower', 0):g}, "
                    f"{frags}, (float){(a.get('fragBullet') or {}).get('damage', 0) if frags else 0:g}, {max(a.get('pierceCap', 1), 1)}}},")
@@ -313,20 +317,63 @@ for key, name in (("POINT", "repair-point"), ("REPAIRTURRET", "repair-turret")):
     out.append(f"#define {key}_SPEED ((float){b['repairSpeed']:g})")
     out.append(f"#define {key}_POWER ((float){b['powerUse']:g})")
 # factories with several inputs, or a liquid
-extractor, press2 = blocks["oil-extractor"], blocks["plastanium-compressor"]
-out.append(f"#define EXTRACTOR_RATE ((float){extractor['pumpAmount']:g})")
-out.append(f"#define EXTRACTOR_WATER ((float){next(c['amount'] for c in extractor['consumers'] if c['class'] == 'ConsumeLiquid'):g})")
-out.append(f"#define EXTRACTOR_LIQUID ((float){extractor['liquidCapacity']:g})")
-out.append(f"#define COMPRESSOR_OIL ((float){next(c['amount'] for c in press2['consumers'] if c['class'] == 'ConsumeLiquid'):g})")
-out.append(f"#define COMPRESSOR_LIQUID ((float){press2['liquidCapacity']:g})")
 for key, name in (("WAVE", "wave"), ("TSUNAMI", "tsunami")):
     out.append(f"#define {key}_LIQUID ((float){blocks[name]['liquidCapacity']:g})")
-for key, name in (("COMPRESSOR", "plastanium-compressor"), ("SURGE", "surge-smelter"), ("WEAVER", "phase-weaver"), ("EXTRACTOR", "oil-extractor")):
+FLUIDS = {"water": "FLUID_WATER", "oil": "FLUID_OIL", "slag": "FLUID_SLAG", "cryofluid": "FLUID_CRYO"}
+RECIPES = ["plastanium-compressor", "surge-smelter", "phase-weaver", "oil-extractor", "pyratite-mixer", "blast-mixer", "cultivator",
+           "spore-press", "coal-centrifuge", "multi-press", "silicon-crucible", "pulverizer", "melter", "separator", "disassembler",
+           "cryofluid-mixer", "water-extractor"]
+out.append("typedef struct { int in[4], need[4]; int fluid; float use, power; int ticks, out, count, made; float rate, hold;")
+out.append("                 int results, result[4], weight[4]; } Recipe;")
+out.append(f"static const Recipe RECIPES[{len(RECIPES)}] = {{")
+for n in RECIPES:
+    b = blocks[n]
+    cons = {c["class"]: c for c in b.get("consumers", []) if not c.get("optional")}
+    stacks = cons.get("ConsumeItems", {}).get("items", [])
+    pairs = [(f"ITEM_{ident(s['item'])}", s["amount"]) for s in stacks] + [("ITEM_NONE", 0)] * 4
+    liquid = cons.get("ConsumeLiquid")
+    made = b.get("outputLiquid")
+    rate, fluid = (made["amount"], FLUIDS[made["liquid"]]) if made else (0, "FLUID_NONE")
+    if n == "oil-extractor": rate, fluid = b["pumpAmount"], "FLUID_OIL"
+    if n == "water-extractor": rate, fluid = b["pumpAmount"], "FLUID_WATER"
+    item = b.get("outputItem")
+    results = b.get("results") or []
+    mix = [(f"ITEM_{ident(r['item'])}", r["amount"]) for r in results] + [("ITEM_NONE", 0)] * 4
+    ticks = int(b.get("craftTime") or (60 if stacks else 0))
+    out.append(f"    {{{{{', '.join(i for i, _ in pairs[:4])}}}, {{{', '.join(str(k) for _, k in pairs[:4])}}}, "
+               f"{FLUIDS[liquid['liquid']] if liquid else 'FLUID_NONE'}, (float){liquid['amount'] if liquid else 0:g}, "
+               f"(float){cons.get('ConsumePower', {}).get('usage', 0):g}, {ticks}, "
+               f"{'ITEM_' + ident(item['item']) if item else 'ITEM_NONE'}, {item['amount'] if item else 0}, {fluid}, (float){rate:g}, "
+               f"(float){b.get('liquidCapacity', 10):g}, {len(results)}, {{{', '.join(i for i, _ in mix[:4])}}}, "
+               f"{{{', '.join(str(k) for _, k in mix[:4])}}}}},    // {n}")
+out.append("};")
+out.append(f"static const signed char RECIPE_OF[{len(NAMES)}] = {{{', '.join(str(RECIPES.index(n) if n in RECIPES else -1) for n in NAMES)}}};")
+# pumps, tanks, pipes and the far bridges
+for key, name in (("RPUMP", "rotary-pump"), ("IPUMP", "impulse-pump")):
     b = blocks[name]
-    stacks = next(c["items"] for c in b["consumers"] if c["class"] == "ConsumeItems")
+    out.append(f"#define {key}_RATE ((float){b['pumpAmount'] * b['size'] ** 2:g})")
     out.append(f"#define {key}_POWER ((float){power_use(b):g})")
-    if "craftTime" in b: out.append(f"#define {key}_TIME {int(b['craftTime'])}")
-    pairs = [(f"ITEM_{s['item'].upper()}", s["amount"]) for s in stacks] + [("ITEM_NONE", 0)] * 4
-    out.append(f"static const int {key}_IN[4] = {{{', '.join(i for i, _ in pairs[:4])}}}, {key}_NEED[4] = {{{', '.join(str(n) for _, n in pairs[:4])}}};")
+for key, name in (("RPUMP", "rotary-pump"), ("IPUMP", "impulse-pump"), ("LCONTAINER", "liquid-container"), ("LTANK", "liquid-tank"),
+                  ("PCONDUIT", "pulse-conduit"), ("PLCONDUIT", "plated-conduit"), ("PHCONDUIT", "phase-conduit")):
+    out.append(f"#define {key}_LIQUID ((float){blocks[name]['liquidCapacity']:g})")
+out.append(f"#define PHASE_RANGE {int(blocks['phase-conveyor']['range'])}")
+out.append(f"#define PHASE_POWER ((float){power_use(blocks['phase-conveyor']):g})")
+out.append(f"#define INCINERATOR_POWER ((float){power_use(blocks['incinerator']):g})")
+# the blast drill and the larger power blocks
+blast = blocks["blast-drill"]
+out.append(f"#define BLASTDRILL_TIME {int(blast['drillTime'])}")
+out.append(f"#define BLASTDRILL_WATER ((float){next(c['amount'] for c in blast['consumers'] if c['class'] == 'ConsumeLiquid'):g})")
+out.append(f"#define BLASTDRILL_LIQUID ((float){blast['liquidCapacity']:g})")
+for key, name in (("DIFF", "differential-generator"), ("RTG", "rtg-generator"), ("REACTOR", "thorium-reactor"), ("IMPACT", "impact-reactor")):
+    b = blocks[name]
+    out.append(f"#define {key}_POWER ((float){b['powerProduction']:g})")
+    out.append(f"#define {key}_BURN {int(b['itemDuration'])}")
+    out.append(f"#define {key}_COOLANT ((float){next((c['amount'] for c in b['consumers'] if c['class'] == 'ConsumeLiquid'), 0):g})")
+    out.append(f"#define {key}_LIQUID ((float){b['liquidCapacity']:g})")
+    out.append(f"#define {key}_ITEMS {int(b['itemCapacity'])}")
+out.append(f"#define IMPACT_INPUT ((float){power_use(blocks['impact-reactor']):g})")
+out.append(f"#define REACTOR_HEATING ((float){blocks['thorium-reactor']['heating']:g})")
+out.append(f"#define BIGSOLAR_POWER ((float){blocks['solar-panel-large']['powerProduction']:g})")
+out.append(f"#define SURGETOWER_RANGE ((float){blocks['surge-tower']['laserRange']:g})")
 (root / "source/blocks_gen.h").write_text("\n".join(out) + "\n")
 print("\n".join(out))

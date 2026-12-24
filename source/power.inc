@@ -12,17 +12,19 @@ static float powerUse(int kind) {
     case CELL_FORCE: return FORCE_POWER;
     case CELL_REPAIR: return POINT_POWER;
     case CELL_REPAIRTURRET: return REPAIRTURRET_POWER;
-    case CELL_EXTRACTOR: return EXTRACTOR_POWER;
-    case CELL_COMPRESSOR: return COMPRESSOR_POWER;
-    case CELL_SURGE: return SURGE_POWER;
-    case CELL_WEAVER: return WEAVER_POWER;
-    default: return 0;
+    case CELL_RPUMP: return RPUMP_POWER;
+    case CELL_IPUMP: return IPUMP_POWER;
+    case CELL_PHBRIDGE: case CELL_PHCONDUIT: return PHASE_POWER;
+    case CELL_INCINERATOR: return INCINERATOR_POWER;
+    case CELL_IMPACT: return IMPACT_INPUT;
+    default: return recipeOf(kind) ? recipeOf(kind)->power : 0;
     }
 }
 static bool usesPower(int kind) { return kind == CELL_NODE || kind == CELL_GENERATOR || kind == CELL_MENDER
     || kind == CELL_STEAM || kind == CELL_KILN || kind == CELL_SMELTER || kind == CELL_ARC || kind == CELL_LANCER || isFactory(kind)
-    || kind == CELL_BATTERY || kind == CELL_BIGBATTERY || kind == CELL_BIGNODE || kind == CELL_SOLAR || powerUse(kind) > 0; }
-static float nodeRange(int kind) { return kind == CELL_NODE ? NODE_RANGE : kind == CELL_BIGNODE ? BIG_NODE_RANGE : 0; }
+    || kind == CELL_BATTERY || kind == CELL_BIGBATTERY || kind == CELL_BIGNODE || kind == CELL_SOLAR || kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR
+    || kind == CELL_BIGSOLAR || kind == CELL_SURGETOWER || powerUse(kind) > 0; }
+static float nodeRange(int kind) { return kind == CELL_NODE ? NODE_RANGE : kind == CELL_BIGNODE ? BIG_NODE_RANGE : kind == CELL_SURGETOWER ? SURGETOWER_RANGE : 0; }
 static int gap(int a0, int a1, int b0, int b1) { return a0 > b1 ? a0 - b1 : b0 > a1 ? b0 - a1 : 0; }
 
 // As in the game: touching blocks share power, and a node reaches any power block around it.
@@ -81,6 +83,7 @@ static void mend(Game *g, const Defense *m) {
 
 static void tickPower(Game *g) {
     static float supply[MAX_DEFENSES], demand[MAX_DEFENSES];
+    int melted = -1;
     findNetworks(g);
     for (int i = 0; i < g->defenseCount; i++) supply[i] = demand[i] = 0;
     for (int i = 0; i < g->defenseCount; i++) {
@@ -98,6 +101,13 @@ static void tickPower(Game *g) {
                 supply[netOf[i]] += STEAM_POWER;
             }
         } else if (kind == CELL_SOLAR) supply[netOf[i]] += SOLAR_POWER;
+        else if (kind == CELL_BIGSOLAR) supply[netOf[i]] += BIGSOLAR_POWER;
+        else if (kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR || kind == CELL_IMPACT) {
+            float made = heavyPower(g, d, kind, d->item > 500);       // item: an impact reactor's own supply
+            if (made < 0) { melted = cell; made = 0; }
+            supply[netOf[i]] += made;
+            if (kind == CELL_IMPACT) demand[netOf[i]] += IMPACT_INPUT;
+        }
         else if (kind == CELL_MENDER) demand[netOf[i]] += MENDER_POWER;
         else if (isFactory(kind)) demand[netOf[i]] += PLANS[factoryPlan(g, d)].power;
         else if (kind == CELL_ARC) demand[netOf[i]] += ARC_POWER;
@@ -136,5 +146,10 @@ static void tickPower(Game *g) {
         d->item = share > 0;                                 // powered
         d->progress += share;
         if (d->progress >= MENDER_RELOAD) { d->progress = 0; mend(g, d); }
+    }
+    if (melted >= 0) {
+        float x = melted % g->w + 1.5f, y = melted / g->w - 0.5f;
+        erase(g, melted, false);
+        blowUp(g, x, y, 19, 5000);
     }
 }

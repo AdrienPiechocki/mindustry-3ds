@@ -45,6 +45,7 @@ static void testSounds(void) {
 static void testRules(void);
 static void testLogistics(void);
 static void testWorks(void);
+static void testIndustry(void);
 static void loadMakers(int sector);
 static void flat(int w, int h) {                 // an empty map with the core on the left
     static uint8_t ground[64 * 64];
@@ -86,7 +87,7 @@ int main(void) {
     }
     for (int i = 0; i < g.conveyorCount; i++) {
         Conveyor *c = &g.conveyors[i];
-        assert(g.kind[c->y * 32 + c->x] == CELL_CONVEYOR && g.index[c->y * 32 + c->x] == i);
+        assert(isBelt(g.kind[c->y * 32 + c->x]) && g.index[c->y * 32 + c->x] == i);
         assert(c->count <= CONVEYOR_CAPACITY);
     }
     // a fed turret kills the first wave; an undefended core falls
@@ -879,6 +880,7 @@ int main(void) {
     testSounds();
     testLogistics();
     testWorks();
+    testIndustry();
     puts("all tests passed");
     return 0;
 }
@@ -1072,11 +1074,11 @@ static void testWorks(void) {
     field();
     build(TOOL_SURGE, 20, 20, 0);
     powerAt(23, 20);
-    for (int i = 0; i < 4; i++) at(20, 20)->held[SURGE_IN[i]] = SURGE_NEED[i];
+    for (int i = 0; i < 4; i++) at(20, 20)->held[RECIPES[1].in[i]] = RECIPES[1].need[i];
     build(TOOL_CONTAINER, 18, 20, 0);
     build(TOOL_WEAVER, 30, 20, 0);
     powerAt(32, 20);
-    for (int i = 0; i < 2; i++) at(30, 20)->held[WEAVER_IN[i]] = WEAVER_NEED[i];
+    for (int i = 0; i < 2; i++) at(30, 20)->held[RECIPES[2].in[i]] = RECIPES[2].need[i];
     build(TOOL_CONTAINER, 28, 20, 0);
     run(60 * 5);
     assert(held(18, 20, ITEM_SURGE) == 1 && held(28, 20, ITEM_PHASE) == 1);
@@ -1178,6 +1180,87 @@ static void testWorks(void) {
     assert(gameLoad(&g, f));
     fclose(f);
     assert(g.fluid[20 * 64 + 20] == FLUID_OIL && at(30, 30)->held[ITEM_LEAD] == 7);
+}
+
+static void testIndustry(void) {
+    // every recipe runs: inputs in, its item or its liquid out
+    for (int tool = 0; tool < TOOL_COUNT; tool++) {
+        if (RECIPE_OF[tool] < 0) continue;
+        const Recipe *r = &RECIPES[RECIPE_OF[tool]];
+        field();
+        static uint8_t sand[64 * 64];
+        memset(sand, ITEM_SAND, sizeof sand);
+        g.tiles = sand;
+        build(tool, 20, 30, 0);
+        powerAt(20 + gameSize(tool), 30);
+        for (int k = 0; k < 4; k++) if (r->in[k]) at(20, 30)->held[r->in[k]] = r->need[k] * 2;
+        if (r->fluid && r->made) at(20, 30)->held[0] = 400;
+        else if (r->fluid) { g.liquid[30 * 64 + 20] = r->hold; g.fluid[30 * 64 + 20] = r->fluid; }
+        int before = g.inventory[ITEM_COPPER];
+        run(r->ticks ? r->ticks + 2 : 60);
+        bool made = r->made ? g.liquid[30 * 64 + 20] > 0 && g.fluid[30 * 64 + 20] == r->made : at(20, 30)->item > 0;
+        if (!made) fprintf(stderr, "recipe of tool %d gave nothing\n", tool);
+        assert(made && g.inventory[ITEM_COPPER] == before);
+    }
+
+    // liquids: a pump fills a tank through pipes, a phase conduit leaps twelve tiles
+    field();
+    static uint8_t pool[64 * 64];
+    for (int y = 29; y <= 30; y++) for (int x = 10; x <= 11; x++) pool[y * 64 + x] = 0x40;
+    g.tiles = pool;
+    build(TOOL_RPUMP, 10, 30, 0);
+    powerAt(10, 33);
+    build(TOOL_PCONDUIT, 12, 30, DIR_EAST);
+    build(TOOL_LTANK, 13, 31, 0);
+    build(TOOL_PHCONDUIT, 16, 30, 0);
+    build(TOOL_PHCONDUIT, 28, 30, 0);
+    powerAt(16, 33);
+    build(TOOL_LROUTER, 29, 30, 0);
+    run(60 * 20);
+    assert(g.liquid[31 * 64 + 13] > 100 && gameBridgeEnd(&g, at(16, 30)) == 30 * 64 + 28 && g.liquid[30 * 64 + 29] > 1);
+
+    // items leap with a powered phase conveyor; armored belts carry; an incinerator burns
+    field();
+    source(10, 20, ITEM_LEAD);
+    fill(8, 20, ITEM_LEAD, 60);
+    build(TOOL_ARMORED, 11, 20, DIR_EAST);
+    build(TOOL_PHBRIDGE, 12, 20, 0);
+    build(TOOL_PHBRIDGE, 24, 20, 0);
+    powerAt(12, 23);
+    powerAt(24, 23);
+    build(TOOL_CONTAINER, 25, 20, 0);
+    run(60 * 15);
+    assert(held(25, 20, ITEM_LEAD) == 60);
+    field();
+    source(10, 20, ITEM_LEAD);
+    fill(8, 20, ITEM_LEAD, 20);
+    build(TOOL_INCINERATOR, 11, 20, 0);
+    powerAt(12, 20);
+    run(60 * 5);
+    assert(held(8, 20, ITEM_LEAD) == 0);
+
+    // the airblast drill takes thorium
+    field();
+    static uint8_t ore[64 * 64];
+    memset(ore, 0, sizeof ore);
+    for (int y = 17; y <= 20; y++) for (int x = 20; x <= 23; x++) ore[y * 64 + x] = ITEM_THORIUM;
+    g.tiles = ore;
+    build(TOOL_BLASTDRILL, 20, 20, 0);
+    build(TOOL_CONTAINER, 24, 20, 0);
+    run(60 * 10);
+    assert(held(24, 20, ITEM_THORIUM) > 8);
+
+    // a thorium reactor lasts with cryofluid and melts down without it
+    field();
+    build(TOOL_REACTOR, 30, 30, 0);
+    build(TOOL_BIGBATTERY, 33, 30, 0);
+    build(TOOL_WALL, 36, 30, 0);
+    at(30, 30)->ammo = 30;
+    for (int t = 0; t < 60 * 6; t++) { g.liquid[30 * 64 + 30] = 30; g.fluid[30 * 64 + 30] = FLUID_CRYO; gameTick(&g); }
+    assert(g.kind[30 * 64 + 30] == CELL_REACTOR && at(33, 30)->progress > 1000);
+    g.liquid[30 * 64 + 30] = 0;
+    run(60 * 6);
+    assert(g.kind[30 * 64 + 30] == CELL_EMPTY && g.kind[30 * 64 + 36] == CELL_EMPTY);
 }
 
 static void testRules(void) {

@@ -107,7 +107,7 @@ static void tickDefense(Game *g, Defense *d, int kind) {
     } else if (kind == CELL_FORCE) {
         d->reload = d->held[ITEM_PHASE] > 0;                 // phase fabric: a stronger shield
         if (d->reload && ++d->from >= 600) { d->from = 0; d->held[ITEM_PHASE]--; }
-        float cool = g->fluid[cell] == FLUID_WATER && g->liquid[cell] >= 0.1f && d->progress > 0 ? 1.5f : 1;
+        float cool = coolantOf(g->fluid[cell]) > 0 && g->liquid[cell] >= 0.1f && d->progress > 0 ? 1.5f : 1;
         if (cool > 1) g->liquid[cell] -= 0.1f;
         if (d->progress > 0) d->progress -= (d->next ? 0.35f : 1.75f) * cool;
         if (d->progress <= 0) { d->progress = 0; d->next = 0; }

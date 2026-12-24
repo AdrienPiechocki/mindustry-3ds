@@ -10,7 +10,7 @@ import msav
 
 repo, out, names = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
 TILE = 16
-ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy"]      # ids 1..13
+ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod"]      # ids 1..13
 
 files = {p.stem: p for p in (repo / "core/assets-raw/sprites").rglob("*.png")}
 
@@ -45,6 +45,13 @@ belts = [sprite(f"conveyor-{t}-{k}") for t in range(5) for k in range(4)]
 belts += [flipped(f"conveyor-{t}-{k}") for t in (1, 2) for k in range(4)]
 titanium = [sprite(f"titanium-conveyor-{t}-{k}") for t in range(5) for k in range(4)]
 titanium += [flipped(f"titanium-conveyor-{t}-{k}") for t in (1, 2) for k in range(4)]
+
+armored = [sprite(f"armored-conveyor-{t}-{k}") for t in range(5) for k in range(4)]
+armored += [flipped(f"armored-conveyor-{t}-{k}") for t in (1, 2) for k in range(4)]
+
+# the picture of a block: some are only drawn in layers
+def first(name):
+    return next(k for k in (f"{name}-preview", name, f"{name}-bottom", f"{name}-0-0", f"{name}1", f"{name}-top-0") if k in files)
 
 # the game's own icon font, for the category buttons
 from PIL import ImageDraw, ImageFont
@@ -142,6 +149,41 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_COMPRESSOR": [sprite("plastanium-compressor")],
        "SPR_SURGE": [sprite("surge-smelter")],
        "SPR_WEAVER": [sprite("phase-weaver")],
+       "SPR_PYRATITE": [sprite(first("pyratite-mixer"))],
+       "SPR_BLASTMIXER": [sprite(first("blast-mixer"))],
+       "SPR_CULTIVATOR": [sprite(first("cultivator"))],
+       "SPR_SPOREPRESS": [sprite(first("spore-press"))],
+       "SPR_CENTRIFUGE": [sprite(first("coal-centrifuge"))],
+       "SPR_MULTIPRESS": [sprite(first("multi-press"))],
+       "SPR_CRUCIBLE": [sprite(first("silicon-crucible"))],
+       "SPR_PULVERIZER": [sprite(first("pulverizer"))],
+       "SPR_MELTER": [sprite(first("melter"))],
+       "SPR_SEPARATOR": [sprite(first("separator"))],
+       "SPR_DISASSEMBLER": [sprite(first("disassembler"))],
+       "SPR_CRYOMIXER": [sprite(first("cryofluid-mixer"))],
+       "SPR_INCINERATOR": [sprite(first("incinerator"))],
+       "SPR_RPUMP": [sprite(first("rotary-pump"))],
+       "SPR_IPUMP": [sprite(first("impulse-pump"))],
+       "SPR_WEXTRACTOR": [sprite(first("water-extractor"))],
+       "SPR_LCONTAINER": [sprite(first("liquid-container"))],
+       "SPR_LTANK": [sprite(first("liquid-tank"))],
+       "SPR_PCONDUIT": [sprite(first("pulse-conduit"))],
+       "SPR_PLCONDUIT": [sprite(first("plated-conduit"))],
+       "SPR_PHCONDUIT": [sprite(first("phase-conduit"))],
+       "SPR_BLASTDRILL": [sprite(first("blast-drill"))],
+       "SPR_PHBRIDGE": [sprite(first("phase-conveyor"))],
+       "SPR_ARMORED": [sprite(first("armored-conveyor"))],
+       "SPR_DIFF": [sprite(first("differential-generator"))],
+       "SPR_RTG": [sprite(first("rtg-generator"))],
+       "SPR_REACTOR": [sprite(first("thorium-reactor"))],
+       "SPR_IMPACT": [sprite(first("impact-reactor"))],
+       "SPR_BIGSOLAR": [sprite(first("solar-panel-large"))],
+       "SPR_SURGETOWER": [sprite(first("surge-tower"))],
+       "SPR_SCHUGE": [sprite(first("scrap-wall-huge1"))],
+       "SPR_SCGIANT": [sprite(first("scrap-wall-gigantic"))],
+       "SPR_PPIPE": [sprite(f"pulse-conduit-top-{t}") for t in range(5)] + [flipped(f"pulse-conduit-top-{t}") for t in (1, 2)],
+       "SPR_PLPIPE": [sprite(f"plated-conduit-top-{t}") for t in range(5)] + [flipped(f"plated-conduit-top-{t}") for t in (1, 2)],
+       "SPR_ARMORBELT": armored,
        "SPR_BASE": [sprite(f"block-{k}") for k in (1, 2, 3, 4)],
        "SPR_UNIT": [sprite(k) for k in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar") + MORE_UNITS],
        "SPR_LEGS": [sprite(f"{n}-base" if f"{n}-base" in files else n) for n in

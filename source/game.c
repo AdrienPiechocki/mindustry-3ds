@@ -21,7 +21,7 @@
 #define DRONE_TRANSFER 27.5f
 
 static const int DX[4] = {1, 0, -1, 0}, DY[4] = {0, 1, 0, -1};
-static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0, 0, 0, 3, 4, 0, 0, 0};
+static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0, 0, 0, 3, 4, 0, 0, 0, 0, 0, 0};
 #define SAILABLE(tile) (((tile) & 0x60) == 0x40)        // water, not tar
 
 void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles) {
@@ -48,11 +48,13 @@ bool gameAffordable(const int *inventory, int tool) {
 
 static int toolOf(int kind) { return kind - 1; }
 static int sizeOf(int kind) { return BLOCKS[kind - 1].size; }
-bool isBelt(int kind) { return kind == CELL_CONVEYOR || kind == CELL_TICONVEYOR; }
+bool isBelt(int kind) { return kind == CELL_CONVEYOR || kind == CELL_TICONVEYOR || kind == CELL_ARMORED; }
 static bool isBeltTool(int tool) { return isBelt(tool + 1); }
-static bool isPipeTool(int tool) { return tool == TOOL_CONDUIT; }
-bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL || kind == CELL_LDRILL; }
-bool isCrafter(int kind) { return kind == CELL_EXTRACTOR || kind == CELL_COMPRESSOR || kind == CELL_SURGE || kind == CELL_WEAVER; }
+static bool isConduit(int kind) { return kind == CELL_CONDUIT || kind == CELL_PCONDUIT || kind == CELL_PLCONDUIT; }
+static bool isPipeTool(int tool) { return isConduit(tool + 1); }
+static bool isPump(int kind) { return kind == CELL_PUMP || kind == CELL_RPUMP || kind == CELL_IPUMP; }
+static bool isTank(int kind) { return kind == CELL_LROUTER || kind == CELL_LCONTAINER || kind == CELL_LTANK; }
+bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL || kind == CELL_LDRILL || kind == CELL_BLASTDRILL; }
 bool isFactory(int kind) { return kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_ADDITIVE || kind == CELL_MULTI; }
 static bool isDrillTool(int tool) { return isDrill(tool + 1); }
 
@@ -73,14 +75,17 @@ static bool isFree(const Game *g, int x, int y, bool water) {
 static int anchor(const Game *g, int cell);
 static int toolOf(int kind);
 static void pour(Game *g, int from, int x, int y, int dir, bool level);
+static float coolantOf(int fluid);
 static bool isShellTurret(int kind);
 static bool feedShells(Defense *t, int kind, int item);
 #include "logistics.inc"
 #include "defense.inc"
+static bool dump(Game *g, int x, int y, int *next, int item);
+#include "industry.inc"
 
 // Which item a drill with this bottom-left tile would mine, and on how many tiles.
 static int drillOre(const Game *g, int x, int y, int tool, int *amount) {
-    int tier = tool == TOOL_LDRILL ? 4 : tool == TOOL_PDRILL ? 3 : 2, size = gameSize(tool);   // thorium needs the laser drill
+    int tier = tool == TOOL_BLASTDRILL ? 5 : tool == TOOL_LDRILL ? 4 : tool == TOOL_PDRILL ? 3 : 2, size = gameSize(tool);   // thorium needs the laser drill
     int count[ITEM_COUNT] = {0}, best = ITEM_NONE;
     for (int dy = 1 - size; dy <= 0; dy++)
         for (int dx = 0; dx < size; dx++)
@@ -101,7 +106,7 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
     int size = gameSize(tool), amount;
     for (int dy = 1 - size; dy <= 0; dy++)
         for (int dx = 0; dx < size; dx++)
-            if (!isFree(g, x + dx, y + dy, tool == TOOL_PUMP)) return false;
+            if (!isFree(g, x + dx, y + dy, isPump(tool + 1))) return false;
     if (isBeltTool(tool)) return g->conveyorCount < MAX_CONVEYORS;
     if (isDrillTool(tool))
         return g->drillCount < MAX_DRILLS && drillOre(g, x, y, tool, &amount) != ITEM_NONE;
@@ -183,7 +188,7 @@ static void tickBuilding(Game *g) {
 
 bool gameBuild(Game *g, int tool, int x, int y, int dir) {
     // building a conduit on a conduit turns it, as for conveyors
-    if (tool == TOOL_CONDUIT && inside(g, x, y) && g->kind[y * g->w + x] == CELL_CONDUIT) {
+    if (isPipeTool(tool) && inside(g, x, y) && g->kind[y * g->w + x] == tool + 1) {
         g->defenses[g->index[y * g->w + x]].from = dir;
         return true;
     }
@@ -205,10 +210,11 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
         occupy(g, x, y, tool + 1, g->drillCount++);
     } else {
         g->defenses[g->defenseCount] = (Defense){.x = x, .y = y, .angle = -1.5708f};
-        if (tool == TOOL_CONDUIT) g->defenses[g->defenseCount].from = dir;
+        if (isPipeTool(tool)) g->defenses[g->defenseCount].from = dir;
+        if (tool == TOOL_REACTOR || tool == TOOL_IMPACT) g->defenses[g->defenseCount].angle = 0;
         if (tool == TOOL_KILN || tool == TOOL_SMELTER || isFactory(tool + 1) || isCrafter(tool + 1)) g->defenses[g->defenseCount].angle = 0;
         occupy(g, x, y, tool + 1, g->defenseCount++);
-        if (tool == TOOL_BRIDGE || tool == TOOL_BCONDUIT) {   // led from the bridge placed before
+        if (isBridge(tool + 1)) {                              // led from the bridge placed before
             if (g->lastBridge) linkBridge(g, g->lastBridge - 1, y * g->w + x);
             g->lastBridge = y * g->w + x + 1;
         }
@@ -317,7 +323,7 @@ static void bridgeLine(Game *g, int tool, int dir, int x, int y, int toX, int to
     } else if (!gameReplace(g, tool, x, y, dir)) return;
     int sx = (toX > x) - (toX < x), sy = (toY > y) - (toY < y);
     while (x != toX || y != toY) {
-        int left = abs(toX - x) + abs(toY - y), step = left < BRIDGE_RANGE ? left : BRIDGE_RANGE;
+        int left = abs(toX - x) + abs(toY - y), step = left < bridgeRange(tool + 1) ? left : bridgeRange(tool + 1);
         for (; step; step--) {
             int nx = x + sx * step, ny = y + sy * step;
             if (inside(g, nx, ny) && g->kind[ny * g->w + nx] == tool + 1) {
@@ -335,7 +341,7 @@ static void bridgeLine(Game *g, int tool, int dir, int x, int y, int toX, int to
 void gameLine(Game *g, int tool, bool erase, int *dir, int x0, int y0, int x1, int y1) {
     gameLineEnd(x0, y0, &x1, &y1);
     *dir = gameLineDir(x0, y0, x1, y1, *dir);
-    if (!erase && (tool == TOOL_BRIDGE || tool == TOOL_BCONDUIT)) {
+    if (!erase && isBridge(tool + 1)) {
         bridgeLine(g, tool, *dir, x0, y0, x1, y1);
         return;
     }
@@ -360,13 +366,13 @@ bool gameCanReplace(const Game *g, int tool, int x, int y) {
     bool drill = isDrillTool(tool);
     if (!n || g->state != STATE_PLAYING || !bitHas(&g->unlocked, tool)) return false;
     for (int i = 0; i < n; i++) {
-        if (tool == TOOL_PUMP ? !(g->tiles[cells[i]] & 0x40) : (g->tiles[cells[i]] & 0x80)) return false;
+        if (isPump(tool + 1) ? !(g->tiles[cells[i]] & 0x40) : (g->tiles[cells[i]] & 0x80)) return false;
         if (g->foeAt[cells[i]]) return false;
         int kind = g->kind[cells[i]];
         if (kind == CELL_EMPTY) continue;
         taken++;
         // starting a belt or a pipe must not destroy anything that took some work
-        if ((isBeltTool(tool) || isPipeTool(tool)) && !isBelt(kind) && kind != CELL_CONDUIT
+        if ((isBeltTool(tool) || isPipeTool(tool)) && !isBelt(kind) && !isConduit(kind)
             && kind != CELL_ROUTER && kind != CELL_JUNCTION && kind != CELL_WALL && kind != CELL_BIGWALL
             && kind != CELL_LROUTER && kind != CELL_LJUNCTION && !isSorter(kind) && !isBridge(kind)
             && kind != CELL_OVERFLOW && kind != CELL_UNDERFLOW) return false;
@@ -467,7 +473,7 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     if (!inside(g, x, y)) return false;
     if (g->kind[y * g->w + x] != CELL_EMPTY && !gameReady(g, y * g->w + x)) return false;
     int kind = g->kind[y * g->w + x];
-    if (kind >= CELL_BRIDGE && kind <= CELL_VAULT) return logisticsTake(g, x, y, dir, item);
+    if ((kind >= CELL_BRIDGE && kind <= CELL_VAULT) || kind == CELL_PHBRIDGE) return logisticsTake(g, x, y, dir, item);
     if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO) {   // one kind of shell at a time
         Defense *t = &g->defenses[g->index[y * g->w + x]];
         int count, max;
@@ -493,7 +499,7 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
         Defense *t = &g->defenses[g->index[y * g->w + x]];
         const AmmoDef *list = kind == CELL_RIPPLE ? RIPPLE_AMMO : FUSE_AMMO;
         int max = kind == CELL_RIPPLE ? RIPPLE_MAX_AMMO : FUSE_MAX_AMMO;
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < (kind == CELL_RIPPLE ? RIPPLE_AMMOS : FUSE_AMMOS); i++) {
             if (list[i].item != item || (t->ammo && t->item != item) || t->ammo + list[i].multiplier > max) continue;
             t->ammo += list[i].multiplier;
             t->item = item;
@@ -501,15 +507,16 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
         }
         return false;
     }
-    if (isCrafter(kind)) {
+    if (isCrafter(kind)) return recipeTakes(&g->defenses[g->index[y * g->w + x]], recipeOf(kind), item);
+    if (kind == CELL_INCINERATOR) return g->defenses[g->index[y * g->w + x]].item > 0;      // burns anything
+    if (kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR || kind == CELL_IMPACT) {
         Defense *k = &g->defenses[g->index[y * g->w + x]];
-        const int *in = kind == CELL_COMPRESSOR ? COMPRESSOR_IN : kind == CELL_SURGE ? SURGE_IN
-                      : kind == CELL_WEAVER ? WEAVER_IN : EXTRACTOR_IN;
-        const int *need = kind == CELL_COMPRESSOR ? COMPRESSOR_NEED : kind == CELL_SURGE ? SURGE_NEED
-                        : kind == CELL_WEAVER ? WEAVER_NEED : EXTRACTOR_NEED;
-        for (int i = 0; i < 4; i++)
-            if (in[i] == item && k->held[item] < 2 * need[i] + 4) { k->held[item]++; return true; }
-        return false;
+        int most = kind == CELL_DIFF ? DIFF_ITEMS : kind == CELL_RTG ? RTG_ITEMS : kind == CELL_REACTOR ? REACTOR_ITEMS : IMPACT_ITEMS;
+        bool fuel = kind == CELL_DIFF ? item == ITEM_PYRATITE : kind == CELL_RTG ? item == ITEM_THORIUM || item == ITEM_PHASE
+                  : kind == CELL_REACTOR ? item == ITEM_THORIUM : item == ITEM_BLAST;
+        if (!fuel || k->ammo >= most) return false;
+        k->ammo++;
+        return true;
     }
     if (kind == CELL_MENDPRO || kind == CELL_OVERDRIVE || kind == CELL_DOME || kind == CELL_FORCE) {
         Defense *k = &g->defenses[g->index[y * g->w + x]];
@@ -535,7 +542,7 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     if (kind == CELL_SCATTER || kind == CELL_SCORCH || kind == CELL_PRESS || kind == CELL_GENERATOR) {
         Defense *t = &g->defenses[g->index[y * g->w + x]];
         int units = 0, max = 0;
-        if (kind == CELL_SCORCH && item == ITEM_COAL) { units = SCORCH_MULTIPLIER; max = SCORCH_MAX_AMMO; }
+        if (kind == CELL_SCORCH && (item == ITEM_COAL || item == ITEM_PYRATITE)) { units = item == ITEM_COAL ? SCORCH_MULTIPLIER : 6; max = SCORCH_MAX_AMMO; }
         if ((kind == CELL_PRESS || kind == CELL_GENERATOR) && item == ITEM_COAL) { units = 1; max = 10; }
         if (kind == CELL_SCATTER)
             for (int i = 0; i < 3; i++)                 // one kind of shell at a time
@@ -577,7 +584,7 @@ static bool feeds(const Game *g, const Conveyor *c, int side) {
     int kind = g->kind[cell];
     if (isDrill(kind) || kind == CELL_PRESS || kind == CELL_KILN || kind == CELL_SMELTER
         || kind == CELL_ROUTER || kind == CELL_JUNCTION || (kind >= CELL_BRIDGE && kind <= CELL_DISTRIBUTOR)
-        || kind == CELL_UNLOADER || isCrafter(kind)) return true;
+        || kind == CELL_UNLOADER || kind == CELL_PHBRIDGE || isCrafter(kind)) return true;
     return isBelt(kind) && g->conveyors[g->index[cell]].dir == (side + 2) % 4;
 }
 
@@ -602,8 +609,8 @@ static bool feedsPipe(const Game *g, const Defense *d, int side) {
     int x = d->x + DX[side], y = d->y + DY[side];
     if (!inside(g, x, y)) return false;
     int cell = y * g->w + x, kind = g->kind[cell];
-    if (kind == CELL_PUMP || kind == CELL_LROUTER || kind == CELL_LJUNCTION || kind == CELL_BCONDUIT) return true;
-    return kind == CELL_CONDUIT && g->defenses[g->index[cell]].from == (side + 2) % 4;
+    if (isPump(kind) || isTank(kind) || kind == CELL_LJUNCTION || isBridge(kind) || isCrafter(kind)) return true;
+    return isConduit(kind) && g->defenses[g->index[cell]].from == (side + 2) % 4;
 }
 
 int gameConduitShape(const Game *g, const Defense *d, bool *flip) {
@@ -676,50 +683,6 @@ static bool dump(Game *g, int x, int y, int *next, int item) {
     return false;
 }
 
-// Plastanium compressor, surge smelter, phase weaver: several inputs and power, the first two of them a liquid.
-static void tickRecipe(Game *g, Defense *k, int kind) {
-    int cell = k->y * g->w + k->x;
-    float rate = k->angle * boostOf(g, cell);
-    if (kind == CELL_EXTRACTOR) {                       // oil out of sand, with water (kept in held[0], in hundredths)
-        int tiles = 0;
-        for (int dy = -2; dy <= 0; dy++)
-            for (int dx = 0; dx < 3; dx++) tiles += (g->tiles[(k->y + dy) * g->w + k->x + dx] & TILE_ITEM) == ITEM_SAND;
-        float yield = EXTRACTOR_RATE * rate * tiles / 9 * 0.7f;
-        int water = (int)(EXTRACTOR_WATER * 100);
-        if (k->held[ITEM_SAND] && yield > 0 && k->held[0] >= water && g->liquid[cell] < EXTRACTOR_LIQUID) {
-            k->held[0] -= water;
-            g->liquid[cell] += yield;
-            g->fluid[cell] = FLUID_OIL;
-            if ((k->progress += rate) >= 60) { k->progress = 0; k->held[ITEM_SAND]--; }
-        }
-        for (int i = 0; i < 4 && g->liquid[cell] > 0; i++) {      // out into the pipes around
-            int x = i == 0 ? k->x + 3 : i == 2 ? k->x - 1 : k->x + 1, y = i == 1 ? k->y + 1 : i == 3 ? k->y - 3 : k->y - 1;
-            pour(g, cell, x, y, i, false);
-        }
-        return;
-    }
-    const int *in = kind == CELL_COMPRESSOR ? COMPRESSOR_IN : kind == CELL_SURGE ? SURGE_IN : WEAVER_IN;
-    const int *need = kind == CELL_COMPRESSOR ? COMPRESSOR_NEED : kind == CELL_SURGE ? SURGE_NEED : WEAVER_NEED;
-    int out = kind == CELL_COMPRESSOR ? ITEM_PLASTANIUM : kind == CELL_SURGE ? ITEM_SURGE : ITEM_PHASE;
-    int time = kind == CELL_COMPRESSOR ? COMPRESSOR_TIME : kind == CELL_SURGE ? SURGE_TIME : WEAVER_TIME;
-    bool ready = k->item < 10;
-    for (int i = 0; i < 4; i++) if (in[i] && k->held[in[i]] < need[i]) ready = false;
-    float oil = kind == CELL_COMPRESSOR ? COMPRESSOR_OIL * rate : 0;
-    if (oil > 0 && (g->fluid[cell] != FLUID_OIL || g->liquid[cell] < oil)) ready = false;
-    if (ready && rate > 0) {
-        if (oil > 0) g->liquid[cell] -= oil;
-        if ((k->progress += rate) >= time) {
-            k->progress = 0;
-            for (int i = 0; i < 4; i++) if (in[i]) k->held[in[i]] -= need[i];
-            k->item++;
-        }
-    }
-    if (++k->reload >= DUMP_TICKS) {
-        k->reload = 0;
-        if (k->item && dump(g, k->x, k->y, &k->next, out)) k->item--;
-    }
-}
-
 // Graphite press: coal in, graphite out. progress counts ticks, reload paces the output.
 static void tickPress(Game *g, Defense *p) {
     if (p->ammo >= PRESS_COAL && p->item < 10 && (p->progress += boostOf(g, p->y * g->w + p->x)) >= PRESS_TIME) {
@@ -765,11 +728,11 @@ void gameTick(Game *g) {
     for (int i = 0; i < g->drillCount; i++) {
         Drill *d = &g->drills[i];
         if (g->todo[d->y * g->w + d->x]) continue;
-        float need = (d->tool == TOOL_LDRILL ? LDRILL_TIME : d->tool == TOOL_PDRILL ? PDRILL_TIME : DRILL_TIME)
+        float need = (d->tool == TOOL_BLASTDRILL ? BLASTDRILL_TIME : d->tool == TOOL_LDRILL ? LDRILL_TIME : d->tool == TOOL_PDRILL ? PDRILL_TIME : DRILL_TIME)
                    + DRILL_HARDNESS_TIME * HARDNESS[d->item];
         if (d->stored < DRILL_STORAGE) {
             // water speeds a drill up
-            float use = d->tool == TOOL_LDRILL ? LDRILL_WATER : d->tool == TOOL_PDRILL ? PDRILL_WATER : DRILL_WATER, boost = 1;
+            float use = d->tool == TOOL_BLASTDRILL ? BLASTDRILL_WATER : d->tool == TOOL_LDRILL ? LDRILL_WATER : d->tool == TOOL_PDRILL ? PDRILL_WATER : DRILL_WATER, boost = 1;
             int at = d->y * g->w + d->x;
             if (g->liquid[at] >= use) { g->liquid[at] -= use; boost = DRILL_BOOST; }
             d->progress += d->ores * boost * boostOf(g, at);
@@ -789,7 +752,7 @@ void gameTick(Game *g) {
         else if (kind == CELL_JUNCTION) tickJunction(g, b);
         else if (kind == CELL_PRESS) tickPress(g, b);
         else if (kind == CELL_KILN || kind == CELL_SMELTER) tickCrafter(g, b, kind);
-        else if (kind == CELL_BRIDGE) tickBridge(g, b);
+        else if (kind == CELL_BRIDGE || (kind == CELL_PHBRIDGE && b->item > 0)) tickBridge(g, b);
         else if (isCrafter(kind)) tickRecipe(g, b, kind);
         else if (kind >= CELL_MENDPRO && kind <= CELL_REPAIRTURRET) tickDefense(g, b, kind);
         else if (kind == CELL_UNLOADER) tickUnloader(g, b);

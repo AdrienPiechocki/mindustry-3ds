@@ -5,7 +5,8 @@
 static bool offer(Game *g, int x, int y, int dir, int item);
 
 static bool isStore(int kind) { return kind == CELL_CONTAINER || kind == CELL_VAULT; }
-static bool isBridge(int kind) { return kind == CELL_BRIDGE || kind == CELL_BCONDUIT; }
+static bool isBridge(int kind) { return kind == CELL_BRIDGE || kind == CELL_BCONDUIT || kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT; }
+static int bridgeRange(int kind) { return kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT ? PHASE_RANGE : BRIDGE_RANGE; }
 static bool isSorter(int kind) { return kind == CELL_SORTER || kind == CELL_INVSORTER; }
 
 int gameStored(const Game *g, const Defense *d, int item) {
@@ -34,7 +35,7 @@ void gameConfigure(Game *g, int x, int y, int item) {
 // Whether a bridge of this kind could reach from one tile to the other: straight, four tiles at most.
 static bool inReach(const Game *g, int from, int to) {
     int dx = abs(from % g->w - to % g->w), dy = abs(from / g->w - to / g->w);
-    return (!dx || !dy) && dx + dy >= 1 && dx + dy <= BRIDGE_RANGE;
+    return (!dx || !dy) && dx + dy >= 1 && dx + dy <= bridgeRange(g->kind[from]);
 }
 
 // The tile a bridge leads to, or -1.
@@ -83,7 +84,7 @@ static bool logisticsTake(Game *g, int x, int y, int dir, int item) {
         store(d, item, held + 1);
         return true;
     }
-    if (kind == CELL_BRIDGE) return gameBridgeEnd(g, d) >= 0 ? queuePush(d, 0, item, BRIDGE_TICKS) : queuePush(d, 1, item, 0);
+    if (kind == CELL_BRIDGE || kind == CELL_PHBRIDGE) return gameBridgeEnd(g, d) >= 0 ? queuePush(d, 0, item, kind == CELL_PHBRIDGE ? 12 : BRIDGE_TICKS) : queuePush(d, 1, item, 0);
     if (kind == CELL_DISTRIBUTOR) {
         if (d->item) return false;
         d->item = item;
@@ -116,7 +117,7 @@ static void tickBridge(Game *g, Defense *b) {
         if (b->queued[0] && !b->wait[0][0] && gameReady(g, to)) {
             Defense *far = &g->defenses[g->index[to]];
             bool on = gameBridgeEnd(g, far) >= 0;           // crosses the next span too
-            if (queuePush(far, on ? 0 : 1, b->queue[0][0], on ? BRIDGE_TICKS : 0)) queuePop(b, 0);
+            if (queuePush(far, on ? 0 : 1, b->queue[0][0], on ? (g->kind[to] == CELL_PHBRIDGE ? 12 : BRIDGE_TICKS) : 0)) queuePop(b, 0);
         }
         return;
     }

@@ -2,30 +2,44 @@
 static float liquidRoom(int kind) {
     switch (kind) {
     case CELL_PUMP: return PUMP_LIQUID;
+    case CELL_RPUMP: return RPUMP_LIQUID;
+    case CELL_IPUMP: return IPUMP_LIQUID;
     case CELL_CONDUIT: return CONDUIT_LIQUID;
+    case CELL_PCONDUIT: return PCONDUIT_LIQUID;
+    case CELL_PLCONDUIT: return PLCONDUIT_LIQUID;
+    case CELL_PHCONDUIT: return PHCONDUIT_LIQUID;
+    case CELL_LCONTAINER: return LCONTAINER_LIQUID;
+    case CELL_LTANK: return LTANK_LIQUID;
+    case CELL_DIFF: return DIFF_LIQUID;
+    case CELL_REACTOR: return REACTOR_LIQUID;
+    case CELL_IMPACT: return IMPACT_LIQUID;
+    case CELL_BLASTDRILL: return BLASTDRILL_LIQUID;
     case CELL_LROUTER: return LROUTER_LIQUID;
     case CELL_BCONDUIT: return BRIDGE_CONDUIT_LIQUID;
     case CELL_STEAM: return STEAM_LIQUID;
     case CELL_DRILL: return DRILL_LIQUID;
     case CELL_PDRILL: return PDRILL_LIQUID;
     case CELL_LDRILL: return LDRILL_LIQUID;
-    case CELL_EXTRACTOR: return EXTRACTOR_LIQUID;
-    case CELL_COMPRESSOR: return COMPRESSOR_LIQUID;
     case CELL_WAVE: return WAVE_LIQUID;
     case CELL_TSUNAMI: return TSUNAMI_LIQUID;
     case CELL_SWARMER: case CELL_CYCLONE: case CELL_SPECTRE: case CELL_MELTDOWN: case CELL_FORESHADOW: case CELL_FORCE:
     case CELL_DUO: case CELL_SCATTER: case CELL_SCORCH: case CELL_HAIL: case CELL_SALVO: return TURRET_LIQUID;
-    default: return 0;
+    default: { const Recipe *r = recipeOf(kind); return r && (r->fluid || r->made) ? r->hold : 0; }
     }
 }
 
 // Move water from the block anchored on `from` into the tile (x, y), going in direction dir.
 // level: only let it run towards a block that is emptier, so that routers do not trade it back and forth.
+// Water cools a turret or a drill; cryofluid does it better.
+static float coolantOf(int fluid) { return fluid == FLUID_WATER ? 1 : fluid == FLUID_CRYO ? 2.25f : 0; }
+
 // Whether a block takes this liquid: pipes take any, the rest what they burn or cool with.
 static bool takes(int kind, int fluid) {
-    if (kind == CELL_CONDUIT || kind == CELL_LROUTER || kind == CELL_BCONDUIT) return true;
-    if (kind == CELL_WAVE || kind == CELL_TSUNAMI) return true;
-    if (kind == CELL_COMPRESSOR) return fluid == FLUID_OIL;
+    if (isConduit(kind) || isTank(kind) || isBridge(kind) || kind == CELL_WAVE || kind == CELL_TSUNAMI) return true;
+    const Recipe *r = recipeOf(kind);
+    if (r) return fluid == r->fluid;
+    if (kind == CELL_DIFF || kind == CELL_REACTOR || kind == CELL_IMPACT) return fluid == FLUID_CRYO;
+    if (isTurret(kind) || kind == CELL_FORCE) return coolantOf(fluid) > 0;
     return fluid == FLUID_WATER;
 }
 
@@ -36,14 +50,15 @@ static void pour(Game *g, int from, int x, int y, int dir, bool level) {
     }
     if (!inside(g, x, y)) return;
     int cell = y * g->w + x, kind = g->kind[cell];
-    if (kind == CELL_EMPTY || kind == CELL_PUMP || !gameReady(g, cell)) return;
-    if (kind == CELL_CONDUIT && g->defenses[g->index[cell]].from == (dir + 2) % 4) return;   // head on
+    if (kind == CELL_EMPTY || isPump(kind) || !gameReady(g, cell)) return;
+    if (isConduit(kind) && g->defenses[g->index[cell]].from == (dir + 2) % 4) return;   // head on
     int to = anchor(g, cell);
     float room = liquidRoom(kind);
-    if (kind == CELL_EXTRACTOR) {                          // its water is kept apart from its oil
+    const Recipe *r = recipeOf(kind);
+    if (r && r->fluid && r->made) {                       // what it uses is kept apart from what it makes
         Defense *e = &g->defenses[g->index[cell]];
-        float in = g->liquid[from] < 2 - e->held[0] / 100.0f ? g->liquid[from] : 2 - e->held[0] / 100.0f;
-        if (g->fluid[from] == FLUID_WATER && in >= 0.01f) { e->held[0] += (int)(in * 100); g->liquid[from] -= (int)(in * 100) / 100.0f; }
+        float space = 4 - e->held[0] / 100.0f, in = g->liquid[from] < space ? g->liquid[from] : space;
+        if (to != from && g->fluid[from] == r->fluid && in >= 0.01f) { e->held[0] += (int)(in * 100); g->liquid[from] -= (int)(in * 100) / 100.0f; }
         return;
     }
     int fluid = g->fluid[from];
@@ -67,20 +82,24 @@ static void tickLiquids(Game *g) {
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
         int cell = d->y * g->w + d->x, kind = g->kind[cell];
-        if (kind != CELL_PUMP && kind != CELL_CONDUIT && kind != CELL_LROUTER && kind != CELL_BCONDUIT) continue;
+        if (!isPump(kind) && !isConduit(kind) && !isTank(kind) && kind != CELL_BCONDUIT && kind != CELL_PHCONDUIT) continue;
         if (g->todo[cell]) continue;
-        if (kind == CELL_PUMP) {
-            g->fluid[cell] = g->tiles[cell] & TILE_OIL ? FLUID_OIL : FLUID_WATER;
-            g->liquid[cell] += PUMP_RATE * boostOf(g, cell);
-            if (g->liquid[cell] > PUMP_LIQUID) g->liquid[cell] = PUMP_LIQUID;
+        if (isPump(kind)) {                                  // the powered ones: item is their share
+            int fluid = g->tiles[cell] & TILE_OIL ? FLUID_OIL : FLUID_WATER;
+            float rate = kind == CELL_PUMP ? PUMP_RATE : (kind == CELL_RPUMP ? RPUMP_RATE : IPUMP_RATE) * d->item / 1000.0f;
+            if (g->liquid[cell] < 0.001f) g->fluid[cell] = fluid;
+            if (g->fluid[cell] == fluid) g->liquid[cell] += rate * boostOf(g, cell);
+            if (g->liquid[cell] > liquidRoom(kind)) g->liquid[cell] = liquidRoom(kind);
         }
         if (g->liquid[cell] <= 0) continue;
-        if (kind == CELL_CONDUIT) pour(g, cell, d->x + DX[d->from], d->y + DY[d->from], d->from, false);
-        else if (kind == CELL_BCONDUIT && gameBridgeEnd(g, d) >= 0) {       // across the span
+        bool bridge = kind == CELL_BCONDUIT || kind == CELL_PHCONDUIT;
+        if (isConduit(kind)) pour(g, cell, d->x + DX[d->from], d->y + DY[d->from], d->from, false);
+        else if (bridge && gameBridgeEnd(g, d) >= 0) {       // across the span
             int to = gameBridgeEnd(g, d);
-            pour(g, cell, to % g->w, to / g->w, 0, false);
-        } else for (int dir = 0; dir < 4; dir++)
-            if (kind != CELL_BCONDUIT || !bridgeFeeds(g, d, dir))
-                pour(g, cell, d->x + DX[dir], d->y + DY[dir], dir, kind == CELL_LROUTER);
+            if (kind == CELL_BCONDUIT || d->item > 0) pour(g, cell, to % g->w, to / g->w, 0, false);
+        } else if (sizeOf(kind) == 1) {
+            for (int dir = 0; dir < 4; dir++)
+                if (!bridge || !bridgeFeeds(g, d, dir)) pour(g, cell, d->x + DX[dir], d->y + DY[dir], dir, isTank(kind));
+        } else pourAround(g, cell, d->x, d->y, isTank(kind));
     }
 }

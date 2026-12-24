@@ -137,26 +137,62 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
             amount(sheet, 72, y, ITEM_COAL, line);
         } else powerLine(y, false, kind == CELL_ARC ? ARC_POWER : LANCER_POWER);
     } else if (isDrill(kind)) {
-        float time = tool == TOOL_LDRILL ? LDRILL_TIME : tool == TOOL_PDRILL ? PDRILL_TIME : DRILL_TIME;
+        float time = tool == TOOL_BLASTDRILL ? BLASTDRILL_TIME : tool == TOOL_LDRILL ? LDRILL_TIME : tool == TOOL_PDRILL ? PDRILL_TIME : DRILL_TIME;
         int size = gameSize(tool);
         snprintf(line, sizeof line, L("Copper on a full patch: %.2f/s (more with water)", "Cuivre sur un gisement plein : %.2f/s (plus avec de l'eau)"),
                  60.0 * size * size / (time + DRILL_HARDNESS_TIME));
         text(14, y, 0.4f, WHITE, line);
     } else if (kind == CELL_PRESS) {
         recipe(sheet, y, (int[]){ITEM_COAL}, (int[]){PRESS_COAL}, 1, ITEM_GRAPHITE, PRESS_TIME);
-    } else if (kind == CELL_COMPRESSOR) {
-        recipe(sheet, y, COMPRESSOR_IN, COMPRESSOR_NEED, 1, ITEM_PLASTANIUM, COMPRESSOR_TIME);
-        text(14, y + 15, 0.4f, GRAY, L("Also needs oil (pump on tar, or extractor).", "Demande aussi du pétrole (pompe sur goudron ou extracteur)."));
-        powerLine(y + 30, false, COMPRESSOR_POWER);
-    } else if (kind == CELL_SURGE) {
-        recipe(sheet, y, SURGE_IN, SURGE_NEED, 4, ITEM_SURGE, SURGE_TIME);
-        powerLine(y + 15, false, SURGE_POWER);
-    } else if (kind == CELL_WEAVER) {
-        recipe(sheet, y, WEAVER_IN, WEAVER_NEED, 2, ITEM_PHASE, WEAVER_TIME);
-        powerLine(y + 15, false, WEAVER_POWER);
-    } else if (kind == CELL_EXTRACTOR) {
-        text(14, y, 0.4f, WHITE, L("Makes oil from sand and water. Place it on sand.", "Tire du pétrole du sable avec de l'eau. À poser sur du sable."));
-        powerLine(y + 15, false, EXTRACTOR_POWER);
+    } else if (isCrafter(kind)) {                            // whatever the recipe says
+        const Recipe *r = &RECIPES[RECIPE_OF[tool]];
+        static const char *const LIQUID[2][FLUID_COUNT] = {{"", "water", "oil", "slag", "cryofluid"},
+                                                           {"", "eau", "pétrole", "scories", "cryofluide"}};
+        int inputs = 0;
+        while (inputs < 4 && r->in[inputs]) inputs++;
+        if (r->out) {
+            if (inputs) recipe(sheet, y, r->in, r->need, inputs, r->out, r->ticks);
+            else {
+                snprintf(line, sizeof line, L("Makes one every %.1f s:", "En produit un toutes les %.1f s :"), r->ticks / 60.0);
+                text(14, y, 0.4f, WHITE, line);
+                sprite(sheet, SPR_ITEM[r->out - 1], 190, y + 8, 0, 0.7f, NULL);
+            }
+            y += 15;
+        } else if (inputs || r->results) {
+            float x = 14;
+            for (int i = 0; i < inputs; i++) {
+                snprintf(line, sizeof line, "%d", r->need[i]);
+                x = amount(sheet, x, y, r->in[i], line);
+            }
+            if (r->results) text(x + 4, y, 0.4f, WHITE, L("gives one of:", "donne l'un de :"));
+            for (int i = 0; i < r->results; i++) sprite(sheet, SPR_ITEM[r->result[i] - 1], x + 100 + i * 16, y + 8, 0, 0.7f, NULL);
+            y += 15;
+        }
+        if (r->fluid) {
+            snprintf(line, sizeof line, L("Uses %s: %.0f/s", "Consomme (%s) : %.0f/s"), LIQUID[settings.french][r->fluid], r->use * 60);
+            text(14, y, 0.4f, GRAY, line);
+            y += 15;
+        }
+        if (r->made) {
+            snprintf(line, sizeof line, L("Makes %s: %.0f/s", "Produit (%s) : %.0f/s"), LIQUID[settings.french][r->made], r->rate * 60);
+            text(14, y, 0.4f, WHITE, line);
+            y += 15;
+        }
+        powerLine(y, false, r->power);
+    } else if (kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR || kind == CELL_IMPACT) {
+        powerLine(y, true, kind == CELL_DIFF ? DIFF_POWER : kind == CELL_RTG ? RTG_POWER : kind == CELL_REACTOR ? REACTOR_POWER : IMPACT_POWER);
+        text(14, y + 15, 0.4f, GRAY, kind == CELL_DIFF ? L("Burns pyratite, cooled with cryofluid.", "Brûle de la pyratite, refroidi au cryofluide.")
+             : kind == CELL_RTG ? L("Fed with thorium or phase fabric.", "Alimenté en thorium ou tissu de phase.")
+             : kind == CELL_REACTOR ? L("Thorium. Explodes without cryofluid!", "Thorium. Explose sans cryofluide !")
+             : L("Blast compound, cryofluid and power.", "Composé explosif, cryofluide et courant."));
+    } else if (kind == CELL_BIGSOLAR) powerLine(y, true, BIGSOLAR_POWER);
+    else if (kind == CELL_SURGETOWER) {
+        snprintf(line, sizeof line, L("Range: %g tiles", "Portée : %g cases"), SURGETOWER_RANGE);
+        text(14, y, 0.4f, WHITE, line);
+    } else if (kind == CELL_RPUMP || kind == CELL_IPUMP) {
+        snprintf(line, sizeof line, L("Liquid: %.0f/s", "Liquide : %.0f/s"), (kind == CELL_RPUMP ? RPUMP_RATE : IPUMP_RATE) * 60);
+        text(14, y, 0.4f, WHITE, line);
+        powerLine(y + 15, false, kind == CELL_RPUMP ? RPUMP_POWER : IPUMP_POWER);
     } else if (kind == CELL_DOOR || kind == CELL_BIGDOOR) {
         text(14, y, 0.4f, WHITE, L("In build mode, touch it to open or shut it.", "En mode build, la toucher pour l'ouvrir ou la fermer."));
     } else if (kind >= CELL_MENDPRO && kind <= CELL_REPAIRTURRET) {
@@ -200,8 +236,9 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
     } else if (kind == CELL_NODE || kind == CELL_BIGNODE) {
         snprintf(line, sizeof line, L("Range: %g tiles", "Portée : %g cases"), kind == CELL_NODE ? NODE_RANGE : BIG_NODE_RANGE);
         text(14, y, 0.4f, WHITE, line);
-    } else if (kind == CELL_BRIDGE || kind == CELL_BCONDUIT) {
-        snprintf(line, sizeof line, L("Spans %d tiles. Place two in a line.", "Portée %d cases. En poser deux alignés."), BRIDGE_RANGE);
+    } else if (kind == CELL_BRIDGE || kind == CELL_BCONDUIT || kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT) {
+        snprintf(line, sizeof line, L("Spans %d tiles. Place two in a line.", "Portée %d cases. En poser deux alignés."),
+                 kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT ? PHASE_RANGE : BRIDGE_RANGE);
         text(14, y, 0.4f, WHITE, line);
     } else if (kind == CELL_SORTER || kind == CELL_INVSORTER || kind == CELL_UNLOADER) {
         text(14, y, 0.4f, WHITE, L("In build mode, touch it to pick its item.", "En mode build, le toucher pour choisir l'objet."));

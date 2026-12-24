@@ -520,9 +520,9 @@ static void tickTurret(Game *g, Defense *t, int kind) {
     int at = t->y * g->w + t->x;                         // water makes turrets reload faster
     float use = kind == CELL_DUO ? DUO_COOLANT : kind == CELL_SCATTER ? SCATTER_COOLANT
               : kind == CELL_HAIL ? HAIL_COOLANT : kind == CELL_SALVO ? SALVO_COOLANT : SCORCH_COOLANT;
-    if (t->reload > 0 && g->liquid[at] >= use) {
+    if (t->reload > 0 && g->liquid[at] >= use && coolantOf(g->fluid[at]) > 0) {
         g->liquid[at] -= use;
-        t->from += (int)(1000 * (kind == CELL_DUO ? DUO_COOLING : kind == CELL_SCATTER ? SCATTER_COOLING
+        t->from += (int)(1000 * coolantOf(g->fluid[at]) * (kind == CELL_DUO ? DUO_COOLING : kind == CELL_SCATTER ? SCATTER_COOLING
                         : kind == CELL_HAIL ? HAIL_COOLING : kind == CELL_SALVO ? SALVO_COOLING : SCORCH_COOLING));
         for (; t->from >= 1000; t->from -= 1000) if (t->reload > 0) t->reload--;
     }

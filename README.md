@@ -77,8 +77,18 @@ Réglages : « Effacer toute la sauvegarde » (deux touches) repart de zéro.
 - Matériaux : extracteur de pétrole, compresseur à plastanium, fonderie d'alliage, tisseuse de phase.
   Le pétrole vient d'une pompe posée sur du goudron ou d'un extracteur posé sur du sable.
 
-Écarts : Vague et Tsunami ne font que repousser (ni ralentissement ni flaques) ; l'Essaim ne prend que l'alliage
-superchargé (pas de pyratite ni de composé explosif) ; l'extracteur rend selon le sable couvert.
+Écarts : Vague et Tsunami ne font que repousser (ni ralentissement ni flaques) ; l'extracteur rend selon le sable couvert.
+
+## Industrie, liquides et réacteurs
+- Pyratite, composé explosif, spores, cryofluide et scories, avec leurs usines, le séparateur et le désassembleur.
+- Pompes rotative et à impulsions, extracteur d'eau, réservoirs, conduits à impulsions, blindé et phasé.
+- Foreuse à souffle, convoyeur blindé, pont phasé, incinérateur, tour à surtension.
+- Générateurs différentiel et RTG, réacteur au thorium (il explose sans cryofluide), réacteur à impact.
+- Les tourelles acceptent la pyratite et le composé explosif ; le cryofluide les refroidit mieux que l'eau.
+
+Écarts : la foreuse à souffle n'a pas besoin de courant ; le convoyeur blindé accepte les côtés ; le cultivateur et
+l'extracteur d'eau rendent pareil partout. Restent à faire : convoyeur au plastanium, catapulte à masse, générateur
+thermique, diode, logique.
 
 ## Fiches des blocs
 Toucher le nom du bloc choisi (le « ? » en haut à droite du menu) affiche sa fiche sur l'écran du haut, le jeu

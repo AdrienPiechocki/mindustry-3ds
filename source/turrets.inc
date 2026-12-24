@@ -39,9 +39,9 @@ static void coolDown(Game *g, Defense *t, int kind) {
     COOL(CELL_MELTDOWN, MELTDOWN) COOL(CELL_FORESHADOW, FORESHADOW)
     #undef COOL
     int at = t->y * g->w + t->x;
-    if (use <= 0 || t->reload <= 0 || g->fluid[at] != FLUID_WATER || g->liquid[at] < use) return;
+    if (use <= 0 || t->reload <= 0 || coolantOf(g->fluid[at]) <= 0 || g->liquid[at] < use) return;
     g->liquid[at] -= use;
-    t->from += (int)(1000 * more);
+    t->from += (int)(1000 * more * coolantOf(g->fluid[at]));
     for (; t->from >= 1000; t->from -= 1000) if (t->reload > 0) t->reload--;
 }
 
@@ -61,6 +61,7 @@ static void tickBig(Game *g, Defense *t, int kind) {
         float push = big ? 0.06f : 0.03f;
         u->x += cosf(t->angle) * push; u->y += sinf(t->angle) * push;
         if (big) hurtUnit(u, 0.4f);
+        if (g->fluid[at] == FLUID_SLAG) u->hp -= big ? 4.75f : 4;
         flash(g, cx, cy, u->x, u->y);
         unitsGone(g);
         return;

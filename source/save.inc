@@ -1,5 +1,6 @@
 // Saved games. Included by game.c. GPL-3.0.
-#define SAVE_MAGIC 0x4553444du     // "MDSE"
+#define SAVE_MAGIC 0x4653444du     // "MDSF"
+#define SAVE_VE 0x4553444du        // 13 kinds of items
 #define SAVE_VD 0x4453444du        // 10 kinds of items, one liquid
 #define SAVE_VC 0x4353444du        // one kind of conveyor
 #define SAVE_VB 0x4253444du        // units without wave effects
@@ -62,14 +63,15 @@ bool gameSave(const Game *g, FILE *f) {
 bool gameLoad(Game *g, FILE *f) {
     uint32_t head[6], want[6] = {SAVE_MAGIC, sizeof(Conveyor), sizeof(Drill), sizeof(Defense), sizeof(Unit), sizeof(Drone)};
     GET(head);
-    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6, v7 = head[0] == SAVE_V7, v8 = head[0] == SAVE_V8, v9 = head[0] == SAVE_V9, va = head[0] == SAVE_VA, vb = head[0] == SAVE_VB, vc = head[0] == SAVE_VC, vd = head[0] == SAVE_VD, latest = head[0] == SAVE_MAGIC;
+    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6, v7 = head[0] == SAVE_V7, v8 = head[0] == SAVE_V8, v9 = head[0] == SAVE_V9, va = head[0] == SAVE_VA, vb = head[0] == SAVE_VB, vc = head[0] == SAVE_VC, vd = head[0] == SAVE_VD, ve = head[0] == SAVE_VE, latest = head[0] == SAVE_MAGIC;
     bool old = v4 || v5 || v6 || v7 || v8 || v9 || va || vb;     // units without effects
     size_t unit = old ? sizeof(Unit) - sizeof(int) : sizeof(Unit);
-    size_t defense = latest ? sizeof(Defense) : offsetof(Defense, held);    // shorter before MDSE
+    // Defense ends with one count per item, from MDSE on
+    size_t defense = latest ? sizeof(Defense) : offsetof(Defense, held) + (ve ? 14 * sizeof(uint16_t) : 0);
     if (!latest) { want[0] = head[0]; want[3] = defense; want[4] = unit; }
-    if (!(latest || old || vc || vd)) return false;
+    if (!(latest || old || vc || vd || ve)) return false;
     if (memcmp(head, want, sizeof head)) return false;
-    size_t items = (v4 ? 7 : v5 || v6 || v7 ? (v5 ? 9 : 10) : v8 ? 10 : latest ? ITEM_COUNT : 11) * sizeof(int);
+    size_t items = (v4 ? 7 : v5 || v6 || v7 ? (v5 ? 9 : 10) : v8 ? 10 : latest ? ITEM_COUNT : ve ? 14 : 11) * sizeof(int);
     int w, h, sector;
     GET(w); GET(h); GET(sector);
     if (w != g->w || h != g->h || sector != g->sector) return false;
@@ -89,7 +91,7 @@ bool gameLoad(Game *g, FILE *f) {
         int cell = c->y * g->w + c->x;
         uint8_t kind = CELL_CONVEYOR;
         GET(g->damage[cell]);
-        if (latest || vd) GET(kind);
+        if (latest || vd || ve) GET(kind);
         if (!isBelt(kind)) return false;
         g->kind[cell] = kind; g->index[cell] = i;
     }
@@ -111,7 +113,7 @@ bool gameLoad(Game *g, FILE *f) {
         if (kind == CELL_EMPTY || kind > TOOL_COUNT || isDrill(kind) || !inside(g, d->x, d->y)
             || !inside(g, d->x + sizeOf(kind) - 1, d->y - sizeOf(kind) + 1)) return false;
         occupy(g, d->x, d->y, kind, i);
-        if (!latest && isStore(kind)) {                      // stores counted in the queues
+        if (!latest && !ve && isStore(kind)) {                      // stores counted in the queues
             for (int item = 1; item <= 10; item++)
                 memcpy(&d->held[item], (const uint8_t *)d->queue + 2 * (item - 1), 2);
             memset(d->queue, 0, sizeof d->queue);
@@ -163,14 +165,14 @@ bool gameLoad(Game *g, FILE *f) {
         for (int i = 0; i < allies; i++) if (!readUnit(&g->allies[i], unit, f)) return false;
     }
     g->tutorial = g->tutorialCount = 0;
-    if (latest || va || vb || vc || vd) { GET(g->tutorial); GET(g->tutorialCount); }
+    if (latest || va || vb || vc || vd || ve) { GET(g->tutorial); GET(g->tutorialCount); }
     g->lastWave = SECTORS[sector].lastWave;
     g->invaded = false;
-    if (latest || vb || vc || vd) { GET(g->lastWave); GET(g->invaded); }
+    if (latest || vb || vc || vd || ve) { GET(g->lastWave); GET(g->invaded); }
     for (int i = 0; i < g->defenseCount; i++) {
         int cell = g->defenses[i].y * g->w + g->defenses[i].x;
         g->fluid[cell] = FLUID_WATER;                        // the only one before MDSE
-        if (latest) GET(g->fluid[cell]);
+        if (latest || ve) GET(g->fluid[cell]);
     }
     for (int i = 0; i < g->drillCount; i++) g->fluid[g->drills[i].y * g->w + g->drills[i].x] = FLUID_WATER;
     g->bulletCount = 0;
@@ -181,7 +183,7 @@ bool gameLoad(Game *g, FILE *f) {
 }
 bool gameSaveUsable(FILE *f) {
     uint32_t magic;
-    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_VD || magic == SAVE_VC || magic == SAVE_VB || magic == SAVE_VA || magic == SAVE_V9 || magic == SAVE_V8 || magic == SAVE_V7 || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
+    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_VE || magic == SAVE_VD || magic == SAVE_VC || magic == SAVE_VB || magic == SAVE_VA || magic == SAVE_V9 || magic == SAVE_V8 || magic == SAVE_V7 || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
 }
 
 bool progressWrite(const Progress *p, FILE *f) {
