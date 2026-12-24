@@ -34,6 +34,7 @@ static void testSounds(void) {
 }
 
 static void testRules(void);
+static void testLogistics(void);
 static void loadMakers(int sector);
 static void flat(int w, int h) {                 // an empty map with the core on the left
     static uint8_t ground[64 * 64];
@@ -861,6 +862,7 @@ int main(void) {
     }
     testRules();
     testSounds();
+    testLogistics();
     puts("all tests passed");
     return 0;
 }
@@ -878,6 +880,152 @@ static void loadMakers(int sector) {
     }
     fclose(f);
     assert(g.makerCount == count);
+}
+
+// A flat field with everything in stock, away from the core.
+static void field(void) {
+    static uint8_t ground[64 * 64];
+    memset(ground, 0, sizeof ground);
+    gameInit(&g, 64, 64, 4, 4, ground);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 3000;
+    g.waveTimer = 1 << 30;
+}
+static Defense *at(int x, int y) { return &g.defenses[g.index[y * g.w + x]]; }
+static void build(int tool, int x, int y, int dir) {
+    if (!gameBuild(&g, tool, x, y, dir)) { fprintf(stderr, "cannot build %d at %d,%d kind %d\n", tool, x, y, g.kind[y * g.w + x]); assert(0); }
+}
+// An unloader beside a store sends its items east, one belt tile from (x, y).
+static void source(int x, int y, int item) {
+    build(TOOL_CONTAINER, x - 2, y, 0);
+    build(TOOL_UNLOADER, x, y, 0);
+    gameConfigure(&g, x, y, item);
+}
+static void fill(int x, int y, int item, int count) {
+    uint16_t held = count;
+    memcpy((uint8_t *)at(x, y)->queue + 2 * (item - 1), &held, 2);
+}
+static int held(int x, int y, int item) { return gameStored(&g, at(x, y), item); }
+
+static void testLogistics(void) {
+    // bridges: a dragged line leaves gaps of four tiles, and carries items over a wall
+    field();
+    int dir = DIR_EAST;
+    source(10, 20, ITEM_LEAD);
+    fill(8, 20, ITEM_LEAD, 50);
+    gameLine(&g, TOOL_BRIDGE, false, &dir, 11, 20, 20, 20);
+    assert(g.kind[20 * 64 + 11] == CELL_BRIDGE && g.kind[20 * 64 + 15] == CELL_BRIDGE && g.kind[20 * 64 + 19] == CELL_BRIDGE);
+    assert(g.kind[20 * 64 + 20] == CELL_BRIDGE && g.kind[20 * 64 + 13] == CELL_EMPTY);
+    assert(gameBridgeEnd(&g, at(11, 20)) == 20 * 64 + 15 && gameBridgeEnd(&g, at(19, 20)) == 20 * 64 + 20);
+    assert(gameBridgeEnd(&g, at(20, 20)) < 0);
+    build(TOOL_WALL, 13, 20, 0);
+    build(TOOL_CONTAINER, 21, 20, 0);
+    run(60 * 10);
+    assert(held(21, 20, ITEM_LEAD) == 50 && held(8, 20, ITEM_LEAD) == 0);
+    // the far end removed: the items stay and come out where the span now ends
+    gameRemove(&g, 20, 20);
+    assert(gameBridgeEnd(&g, at(19, 20)) < 0);
+
+    // a sorter keeps its item going straight and turns the rest aside
+    field();
+    source(10, 20, 0);
+    fill(8, 20, ITEM_LEAD, 20);
+    fill(8, 20, ITEM_COPPER, 20);
+    build(TOOL_CONVEYOR, 11, 20, DIR_EAST);
+    build(TOOL_SORTER, 12, 20, 0);
+    gameConfigure(&g, 12, 20, ITEM_LEAD);
+    build(TOOL_CONTAINER, 13, 20, 0);
+    build(TOOL_CONTAINER, 11, 19, 0);                       // north of the sorter
+    run(60 * 10);
+    assert(held(13, 20, ITEM_LEAD) == 20 && held(13, 20, ITEM_COPPER) == 0);
+    assert(held(11, 19, ITEM_COPPER) == 20 && held(11, 19, ITEM_LEAD) == 0);
+
+    // overflow goes straight until that is full, underflow the other way round
+    for (int tool = TOOL_OVERFLOW; tool <= TOOL_UNDERFLOW; tool++) {
+        field();
+        source(10, 20, ITEM_LEAD);
+        fill(8, 20, ITEM_LEAD, 100);
+        build(TOOL_CONVEYOR, 11, 20, DIR_EAST);
+        build(tool, 12, 20, 0);
+        build(TOOL_CONTAINER, 13, 20, 0);
+        build(TOOL_CONTAINER, 11, 19, 0);
+        fill(13, 20, ITEM_LEAD, tool == TOOL_OVERFLOW ? 290 : 0);
+        fill(11, 19, ITEM_LEAD, tool == TOOL_UNDERFLOW ? 290 : 0);
+        run(60 * 25);
+        int ahead = held(13, 20, ITEM_LEAD), aside = held(11, 19, ITEM_LEAD);
+        assert(tool == TOOL_OVERFLOW ? ahead == 300 && aside == 90 : aside == 300 && ahead == 90);
+    }
+
+    // gates facing each other do not loop for ever
+    field();
+    source(10, 20, ITEM_LEAD);
+    fill(8, 20, ITEM_LEAD, 5);
+    for (int x = 11; x <= 12; x++) for (int y = 20; y <= 21; y++) build(TOOL_OVERFLOW, x, y, 0);
+    run(600);
+
+    // the unloader takes from the core too; a distributor hands out; titanium belts are faster
+    field();
+    build(TOOL_UNLOADER, 6, 4, 0);
+    gameConfigure(&g, 6, 4, ITEM_LEAD);
+    build(TOOL_TICONVEYOR, 7, 4, DIR_EAST);
+    build(TOOL_DISTRIBUTOR, 8, 4, 0);
+    build(TOOL_CONTAINER, 10, 4, 0);
+    int lead = g.inventory[ITEM_LEAD];
+    run(60 * 10);
+    int moved = lead - g.inventory[ITEM_LEAD], in = held(10, 4, ITEM_LEAD);
+    printf("unloaded from the core in 10 s: %d\n", moved);
+    assert(moved > 60 && in > 50 && moved - in < 8);
+    int before = g.inventory[ITEM_LEAD];
+    gameRemove(&g, 7, 4);                                     // the last belt entry takes its place
+    assert(g.conveyorCount == 0 && before <= g.inventory[ITEM_LEAD]);
+
+    // dragging titanium over copper belts upgrades them
+    field();
+    dir = DIR_EAST;
+    gameLine(&g, TOOL_CONVEYOR, false, &dir, 10, 30, 15, 30);
+    gameLine(&g, TOOL_TICONVEYOR, false, &dir, 10, 30, 15, 30);
+    for (int x = 10; x <= 15; x++) assert(g.kind[30 * 64 + x] == CELL_TICONVEYOR);
+    assert(g.conveyorCount == 6);
+
+    // water crosses a bridge conduit
+    field();
+    static uint8_t pool[64 * 64];
+    pool[30 * 64 + 10] = 0x40;
+    g.tiles = pool;
+    build(TOOL_PUMP, 10, 30, 0);
+    build(TOOL_BCONDUIT, 11, 30, 0);
+    build(TOOL_BCONDUIT, 15, 30, 0);
+    build(TOOL_LROUTER, 16, 30, 0);
+    run(600);
+    assert(gameBridgeEnd(&g, at(11, 30)) == 30 * 64 + 15 && g.liquid[30 * 64 + 16] > 1);
+
+    // power: solar panels fill a battery, which then feeds a big node's reach
+    field();
+    build(TOOL_SOLAR, 10, 40, 0);
+    build(TOOL_BATTERY, 11, 40, 0);
+    run(600);
+    assert(at(11, 40)->progress > 60 && at(11, 40)->progress < 90);
+    float stored = at(11, 40)->progress;
+    build(TOOL_BIGNODE, 24, 40, 0);
+    build(TOOL_MENDER, 36, 40, 0);
+    run(60);
+    assert(at(36, 40)->item == 1 && at(11, 40)->progress < stored);
+
+    // saving keeps the kind of each belt, what stores hold and where bridges lead
+    field();
+    build(TOOL_TICONVEYOR, 20, 20, DIR_EAST);
+    build(TOOL_CONVEYOR, 21, 20, DIR_EAST);
+    build(TOOL_VAULT, 30, 30, 0);
+    fill(30, 30, ITEM_THORIUM, 999);
+    build(TOOL_BRIDGE, 10, 10, 0);
+    build(TOOL_BRIDGE, 14, 10, 0);
+    FILE *f = tmpfile();
+    assert(gameSave(&g, f));
+    rewind(f);
+    field();
+    assert(gameLoad(&g, f));
+    fclose(f);
+    assert(g.kind[20 * 64 + 20] == CELL_TICONVEYOR && g.kind[20 * 64 + 21] == CELL_CONVEYOR);
+    assert(held(30, 30, ITEM_THORIUM) == 999 && gameBridgeEnd(&g, at(10, 10)) == 10 * 64 + 14);
 }
 
 static void testRules(void) {

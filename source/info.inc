@@ -141,7 +141,25 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
             text(x + 4, y, 0.4f, GRAY, line);
         }
         powerLine(y, false, PLANS[first].power);
-    } else if (kind == CELL_GENERATOR) powerLine(y, true, GENERATOR_POWER);
+    } else if (isBelt(kind)) {
+        snprintf(line, sizeof line, L("Carries %.1f items/s", "Transporte %.1f objets/s"), BLOCKS[tool].speed * 60 / 0.4f);
+        text(14, y, 0.4f, WHITE, line);
+    } else if (kind == CELL_CONTAINER || kind == CELL_VAULT) {
+        snprintf(line, sizeof line, L("Holds %d of each item", "Contient %d de chaque objet"), kind == CELL_VAULT ? VAULT_CAPACITY : CONTAINER_CAPACITY);
+        text(14, y, 0.4f, WHITE, line);
+    } else if (kind == CELL_BATTERY || kind == CELL_BIGBATTERY) {
+        snprintf(line, sizeof line, L("Stores %g power", "Stocke %g de courant"), kind == CELL_BATTERY ? BATTERY_CAPACITY : BIG_BATTERY_CAPACITY);
+        text(14, y, 0.4f, ACCENT, line);
+    } else if (kind == CELL_NODE || kind == CELL_BIGNODE) {
+        snprintf(line, sizeof line, L("Range: %g tiles", "Portée : %g cases"), kind == CELL_NODE ? NODE_RANGE : BIG_NODE_RANGE);
+        text(14, y, 0.4f, WHITE, line);
+    } else if (kind == CELL_BRIDGE || kind == CELL_BCONDUIT) {
+        snprintf(line, sizeof line, L("Spans %d tiles. Place two in a line.", "Portée %d cases. En poser deux alignés."), BRIDGE_RANGE);
+        text(14, y, 0.4f, WHITE, line);
+    } else if (kind == CELL_SORTER || kind == CELL_INVSORTER || kind == CELL_UNLOADER) {
+        text(14, y, 0.4f, WHITE, L("In build mode, touch it to pick its item.", "En mode build, le toucher pour choisir l'objet."));
+    } else if (kind == CELL_SOLAR) powerLine(y, true, SOLAR_POWER);
+    else if (kind == CELL_GENERATOR) powerLine(y, true, GENERATOR_POWER);
     else if (kind == CELL_STEAM) powerLine(y, true, STEAM_POWER);
     else if (kind == CELL_MENDER) {
         snprintf(line, sizeof line, L("Range: %g tiles", "Portée : %g cases"), MENDER_RANGE);

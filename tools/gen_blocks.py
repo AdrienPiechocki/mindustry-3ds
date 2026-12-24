@@ -16,7 +16,9 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "power-node", "combustion-generator", "mender",
          "mechanical-pump", "conduit", "liquid-router", "liquid-junction", "steam-generator", "kiln", "silicon-smelter",
          "hail", "salvo", "ground-factory",
-         "laser-drill", "titanium-wall", "titanium-wall-large", "thorium-wall", "thorium-wall-large", "arc", "lancer", "ripple", "fuse", "air-factory", "additive-reconstructor", "multiplicative-reconstructor"]
+         "laser-drill", "titanium-wall", "titanium-wall-large", "thorium-wall", "thorium-wall-large", "arc", "lancer", "ripple", "fuse", "air-factory", "additive-reconstructor", "multiplicative-reconstructor",
+         "titanium-conveyor", "bridge-conveyor", "sorter", "inverted-sorter", "overflow-gate", "underflow-gate", "distributor",
+         "container", "vault", "unloader", "bridge-conduit", "battery", "battery-large", "power-node-large", "solar-panel"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium"]     # ids 1..10
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
 def amounts(stacks):
@@ -194,6 +196,17 @@ for name, block, items in (("RIPPLE", ripple, ("graphite", "silicon")), ("FUSE",
         out.append(f"    {{ITEM_{item.upper()}, {int(a['ammoMultiplier'])}, {round(block['reload'] / a.get('reloadMultiplier', 1))}, "
                    f"(float){max(a['speed'] / 8, 0.1):g}, (float){damage:g}, (float){max(a['splashDamageRadius'], 0) / 8:g}, 0, 0}},")
     out.append("};")
+# stores, bridges, unloaders and the rest of the power blocks
+def capacity(n): return next(c["capacity"] for c in blocks[n]["consumers"] if c["class"] == "ConsumePower")
+out.append(f"#define CONTAINER_CAPACITY {int(blocks['container']['itemCapacity'])}")
+out.append(f"#define VAULT_CAPACITY {int(blocks['vault']['itemCapacity'])}")
+out.append(f"#define BRIDGE_RANGE {int(blocks['bridge-conveyor']['range'])}")
+out.append(f"#define UNLOADER_TICKS ((float){blocks['unloader']['speed']:g})")
+out.append(f"#define BRIDGE_CONDUIT_LIQUID ((float){blocks['bridge-conduit']['liquidCapacity']:g})")
+out.append(f"#define BATTERY_CAPACITY ((float){capacity('battery'):g})")
+out.append(f"#define BIG_BATTERY_CAPACITY ((float){capacity('battery-large'):g})")
+out.append(f"#define BIG_NODE_RANGE ((float){blocks['power-node-large']['laserRange']:g})")
+out.append(f"#define SOLAR_POWER ((float){blocks['solar-panel']['powerProduction']:g})")
 # what the factories and reconstructors need: unit made, unit taken, ticks, power, up to three items
 out.append("typedef struct { int from, to, ticks; float power; int item[3], amount[3]; } UnitPlan;")
 plans = []

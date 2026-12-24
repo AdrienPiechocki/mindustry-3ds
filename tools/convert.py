@@ -43,6 +43,8 @@ def flipped(key):
 # shapes 0..4 as in the game, then shapes 1 and 2 mirrored; 4 animation frames each
 belts = [sprite(f"conveyor-{t}-{k}") for t in range(5) for k in range(4)]
 belts += [flipped(f"conveyor-{t}-{k}") for t in (1, 2) for k in range(4)]
+titanium = [sprite(f"titanium-conveyor-{t}-{k}") for t in range(5) for k in range(4)]
+titanium += [flipped(f"titanium-conveyor-{t}-{k}") for t in (1, 2) for k in range(4)]
 
 # the game's own icon font, for the category buttons
 from PIL import ImageDraw, ImageFont
@@ -104,6 +106,12 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_FUSE": [sprite("block-3"), sprite("fuse-preview" if "fuse-preview" in files else "fuse")],
        "SPR_AIR": [sprite("air-factory")], "SPR_ADDITIVE": [sprite("additive-reconstructor")],
        "SPR_MULTI": [sprite("multiplicative-reconstructor")],
+       "SPR_TICONVEYOR": titanium,
+       **{f"SPR_{key}": [sprite(name)] for key, name in (
+           ("BRIDGE", "bridge-conveyor"), ("SORTER", "sorter"), ("INVSORTER", "inverted-sorter"), ("OVERFLOW", "overflow-gate"),
+           ("UNDERFLOW", "underflow-gate"), ("DISTRIBUTOR", "distributor"), ("CONTAINER", "container"), ("VAULT", "vault"),
+           ("UNLOADER", "unloader"), ("BCONDUIT", "bridge-conduit"), ("BATTERY", "battery"), ("BIGBATTERY", "battery-large"),
+           ("BIGNODE", "power-node-large"), ("SOLAR", "solar-panel"))},
        "SPR_BASE": [sprite(f"block-{k}") for k in (1, 2, 3, 4)],
        "SPR_UNIT": [sprite(k) for k in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar") + MORE_UNITS],
        "SPR_LEGS": [sprite(f"{n}-base" if f"{n}-base" in files else n) for n in

@@ -229,7 +229,8 @@ static int pickTarget(const Game *g, float x, float y, float range, bool air, bo
     for (int i = 0; i < g->defenseCount; i++)
         CONSIDER(g->defenses[i].x, g->defenses[i].y, g->kind[g->defenses[i].y * g->w + g->defenses[i].x]);
     for (int i = 0; i < g->drillCount; i++) CONSIDER(g->drills[i].x, g->drills[i].y, g->drills[i].tool + 1);
-    for (int i = 0; i < g->conveyorCount; i++) CONSIDER(g->conveyors[i].x, g->conveyors[i].y, CELL_CONVEYOR);
+    for (int i = 0; i < g->conveyorCount; i++)
+        CONSIDER(g->conveyors[i].x, g->conveyors[i].y, g->kind[g->conveyors[i].y * g->w + g->conveyors[i].x]);
     #undef CONSIDER
     return target;
 }

@@ -61,6 +61,15 @@ Il suit celui du jeu, sans l'étape des batteries (pas encore portées).
 SELECT : vague suivante. START : menu principal. Hors mode build, maintenir la mini-carte : regarder ailleurs.
 Réglages : « Effacer toute la sauvegarde » (deux touches) repart de zéro.
 
+## Logistique, stockage et courant
+- Convoyeur en titane (plus rapide ; le tirer sur du cuivre l'améliore), pont et pont à eau : un tracé les pose
+  tous les 4 cases et les relie ; on peut aussi toucher un pont puis en poser un autre aligné.
+- Répartiteur, trieurs, portes de trop-plein et de sous-plein, déchargeur (depuis le noyau ou un stockage).
+  En mode build, toucher un trieur ou un déchargeur choisit son objet ; toucher un conteneur montre son contenu.
+- Conteneur, coffre-fort, batteries, grand nœud électrique, panneau solaire.
+
+Écarts : un conteneur collé au noyau n'agrandit pas sa capacité, et le pont garde un peu moins d'objets en route.
+
 ## Fiches des blocs
 Toucher le nom du bloc choisi (le « ? » en haut à droite du menu) affiche sa fiche sur l'écran du haut, le jeu
 en pause : description du jeu, vie, taille, coût, portée, munitions, recettes, courant. Dans l'arbre

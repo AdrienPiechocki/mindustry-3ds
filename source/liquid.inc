@@ -4,6 +4,7 @@ static float liquidRoom(int kind) {
     case CELL_PUMP: return PUMP_LIQUID;
     case CELL_CONDUIT: return CONDUIT_LIQUID;
     case CELL_LROUTER: return LROUTER_LIQUID;
+    case CELL_BCONDUIT: return BRIDGE_CONDUIT_LIQUID;
     case CELL_STEAM: return STEAM_LIQUID;
     case CELL_DRILL: return DRILL_LIQUID;
     case CELL_PDRILL: return PDRILL_LIQUID;
@@ -44,7 +45,7 @@ static void tickLiquids(Game *g) {
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
         int cell = d->y * g->w + d->x, kind = g->kind[cell];
-        if (kind != CELL_PUMP && kind != CELL_CONDUIT && kind != CELL_LROUTER) continue;
+        if (kind != CELL_PUMP && kind != CELL_CONDUIT && kind != CELL_LROUTER && kind != CELL_BCONDUIT) continue;
         if (g->todo[cell]) continue;
         if (kind == CELL_PUMP) {
             g->liquid[cell] += PUMP_RATE;
@@ -52,7 +53,11 @@ static void tickLiquids(Game *g) {
         }
         if (g->liquid[cell] <= 0) continue;
         if (kind == CELL_CONDUIT) pour(g, cell, d->x + DX[d->from], d->y + DY[d->from], d->from, false);
-        else for (int dir = 0; dir < 4; dir++)
-            pour(g, cell, d->x + DX[dir], d->y + DY[dir], dir, kind == CELL_LROUTER);
+        else if (kind == CELL_BCONDUIT && gameBridgeEnd(g, d) >= 0) {       // across the span
+            int to = gameBridgeEnd(g, d);
+            pour(g, cell, to % g->w, to / g->w, 0, false);
+        } else for (int dir = 0; dir < 4; dir++)
+            if (kind != CELL_BCONDUIT || !bridgeFeeds(g, d, dir))
+                pour(g, cell, d->x + DX[dir], d->y + DY[dir], dir, kind == CELL_LROUTER);
     }
 }

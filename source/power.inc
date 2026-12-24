@@ -1,6 +1,8 @@
 // Power networks, combustion generators and menders. Included by game.c. GPL-3.0.
 static bool usesPower(int kind) { return kind == CELL_NODE || kind == CELL_GENERATOR || kind == CELL_MENDER
-    || kind == CELL_STEAM || kind == CELL_KILN || kind == CELL_SMELTER || kind == CELL_ARC || kind == CELL_LANCER || isFactory(kind); }
+    || kind == CELL_STEAM || kind == CELL_KILN || kind == CELL_SMELTER || kind == CELL_ARC || kind == CELL_LANCER || isFactory(kind)
+    || kind == CELL_BATTERY || kind == CELL_BIGBATTERY || kind == CELL_BIGNODE || kind == CELL_SOLAR; }
+static float nodeRange(int kind) { return kind == CELL_NODE ? NODE_RANGE : kind == CELL_BIGNODE ? BIG_NODE_RANGE : 0; }
 static int gap(int a0, int a1, int b0, int b1) { return a0 > b1 ? a0 - b1 : b0 > a1 ? b0 - a1 : 0; }
 
 // As in the game: touching blocks share power, and a node reaches any power block around it.
@@ -11,7 +13,8 @@ bool powerLinked(const Game *g, const Defense *a, const Defense *b) {
     int sa = sizeOf(ka), sb = sizeOf(kb);
     int dx = gap(a->x, a->x + sa - 1, b->x, b->x + sb - 1), dy = gap(a->y - sa + 1, a->y, b->y - sb + 1, b->y);
     if (dx + dy == 1) return true;
-    return (ka == CELL_NODE || kb == CELL_NODE) && dx * dx + dy * dy <= NODE_RANGE * NODE_RANGE;
+    float range = nodeRange(ka) > nodeRange(kb) ? nodeRange(ka) : nodeRange(kb);
+    return dx * dx + dy * dy <= range * range;
 }
 
 static int netOf[MAX_DEFENSES];
@@ -74,12 +77,30 @@ static void tickPower(Game *g) {
                 g->liquid[cell] -= STEAM_WATER;
                 supply[netOf[i]] += STEAM_POWER;
             }
-        } else if (kind == CELL_MENDER) demand[netOf[i]] += MENDER_POWER;
+        } else if (kind == CELL_SOLAR) supply[netOf[i]] += SOLAR_POWER;
+        else if (kind == CELL_MENDER) demand[netOf[i]] += MENDER_POWER;
         else if (isFactory(kind)) demand[netOf[i]] += PLANS[factoryPlan(g, d)].power;
         else if (kind == CELL_ARC) demand[netOf[i]] += ARC_POWER;
         else if (kind == CELL_LANCER) demand[netOf[i]] += LANCER_POWER;
         else if (kind == CELL_KILN) demand[netOf[i]] += KILN_POWER;
         else if (kind == CELL_SMELTER) demand[netOf[i]] += SMELTER_POWER;
+    }
+    // batteries take what is left over, and make up what is missing; progress is what each holds
+    for (int i = 0; i < g->defenseCount; i++) {
+        Defense *d = &g->defenses[i];
+        int kind = g->kind[d->y * g->w + d->x];
+        if ((kind != CELL_BATTERY && kind != CELL_BIGBATTERY) || netOf[i] < 0) continue;
+        float *have = &supply[netOf[i]], *need = &demand[netOf[i]];
+        float spare = *have - *need, room = (kind == CELL_BATTERY ? BATTERY_CAPACITY : BIG_BATTERY_CAPACITY) - d->progress;
+        if (spare > 0) {
+            float in = spare < room ? spare : room;
+            d->progress += in;
+            *have -= in;
+        } else {
+            float out = -spare < d->progress ? -spare : d->progress;
+            d->progress -= out;
+            *have += out;
+        }
     }
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];

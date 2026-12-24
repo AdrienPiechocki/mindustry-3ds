@@ -24,7 +24,10 @@ enum { TOOL_CONVEYOR, TOOL_DRILL, TOOL_DUO, TOOL_WALL, TOOL_ROUTER, TOOL_JUNCTIO
        TOOL_PUMP, TOOL_CONDUIT, TOOL_LROUTER, TOOL_LJUNCTION, TOOL_STEAM, TOOL_KILN, TOOL_SMELTER,
        TOOL_HAIL, TOOL_SALVO, TOOL_FACTORY,
        TOOL_LDRILL, TOOL_TIWALL, TOOL_TIBIG, TOOL_THWALL, TOOL_THBIG, TOOL_ARC, TOOL_LANCER, TOOL_RIPPLE, TOOL_FUSE,
-       TOOL_AIR, TOOL_ADDITIVE, TOOL_MULTI, TOOL_COUNT };
+       TOOL_AIR, TOOL_ADDITIVE, TOOL_MULTI,
+       TOOL_TICONVEYOR, TOOL_BRIDGE, TOOL_SORTER, TOOL_INVSORTER, TOOL_OVERFLOW, TOOL_UNDERFLOW, TOOL_DISTRIBUTOR,
+       TOOL_CONTAINER, TOOL_VAULT, TOOL_UNLOADER, TOOL_BCONDUIT, TOOL_BATTERY, TOOL_BIGBATTERY, TOOL_BIGNODE, TOOL_SOLAR,
+       TOOL_COUNT };
 enum { DIR_EAST, DIR_SOUTH, DIR_WEST, DIR_NORTH };   // screen directions
 enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, CELL_JUNCTION,
        CELL_BIGWALL, CELL_SCATTER, CELL_SCORCH, CELL_PRESS, CELL_PDRILL,
@@ -32,7 +35,9 @@ enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, 
        CELL_PUMP, CELL_CONDUIT, CELL_LROUTER, CELL_LJUNCTION, CELL_STEAM, CELL_KILN, CELL_SMELTER,
        CELL_HAIL, CELL_SALVO, CELL_FACTORY,
        CELL_LDRILL, CELL_TIWALL, CELL_TIBIG, CELL_THWALL, CELL_THBIG, CELL_ARC, CELL_LANCER, CELL_RIPPLE, CELL_FUSE,
-       CELL_AIR, CELL_ADDITIVE, CELL_MULTI };   // always tool + 1
+       CELL_AIR, CELL_ADDITIVE, CELL_MULTI,
+       CELL_TICONVEYOR, CELL_BRIDGE, CELL_SORTER, CELL_INVSORTER, CELL_OVERFLOW, CELL_UNDERFLOW, CELL_DISTRIBUTOR,
+       CELL_CONTAINER, CELL_VAULT, CELL_UNLOADER, CELL_BCONDUIT, CELL_BATTERY, CELL_BIGBATTERY, CELL_BIGNODE, CELL_SOLAR };   // always tool + 1
 enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 
 #define MAX_DEFENSES 2048
@@ -164,6 +169,7 @@ typedef struct {
     int legAge;
     Heard heard[MAX_HEARD];                  // for the interface to play and empty; never saved
     int heardCount;
+    int lastBridge;                          // the bridge the next one is led from, plus one; not saved
 } Game;
 
 void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles);
@@ -190,6 +196,12 @@ bool sectorUnlocked(const Progress *p, int sector);
 bool unitFlies(int type);
 float unitHealth(int type, int effect);      // full health, before difficulty
 bool isTurret(int kind);
+bool isBelt(int kind);
+// Sorters and unloaders are told which item to look for (0: none).
+bool gameConfigurable(const Game *g, int x, int y);
+void gameConfigure(Game *g, int x, int y, int item);
+int gameStored(const Game *g, const Defense *d, int item);   // what a container or vault holds
+int gameBridgeEnd(const Game *g, const Defense *d);          // the tile a bridge leads to, or -1
 bool isDrill(int kind);
 bool isFactory(int kind);
 int factoryPlan(const Game *g, const Defense *d);   // the PLANS entry it is working on
