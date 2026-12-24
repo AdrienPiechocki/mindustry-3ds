@@ -3,6 +3,8 @@
 typedef struct { float hp, speed, armor, range, damage; int reload; } UnitStats;
 static const UnitStats UNITS[UNIT_TYPES] = { UNIT_STATS_TABLE };
 
+bool unitFlies(int type) { return type == UNIT_FLARE || type == UNIT_ZENITH; }
+
 static float maxHealth(int kind) {
     return BLOCKS[toolOf(kind)].health;
 }
@@ -28,11 +30,13 @@ void gameCallWave(Game *g) {
         const SpawnGroup *s = &sector->group[k];
         if (g->wave < s->begin || g->wave > s->end || (g->wave - s->begin) % s->spacing) continue;
         int n = s->amount + (int)(((g->wave - s->begin) / s->spacing) / s->scaling);
+        float shield = s->shields + s->shieldScaling * (g->wave - s->begin);    // extra health
+        if (shield < 0) shield = 0;
         // as in the game, every spawn point receives the whole group
         for (int p = 0; p < g->spawnCount; p++)
             for (int i = 0; i < n && g->unitCount < MAX_UNITS; i++) {
                 float spread = (g->unitCount % 5) - 2;
-                g->units[g->unitCount++] = (Unit){.type = s->type, .hp = UNITS[s->type].hp,
+                g->units[g->unitCount++] = (Unit){.type = s->type, .hp = UNITS[s->type].hp + shield,
                     .x = g->spawn[p][0] + 0.5f + spread * 0.6f, .y = g->spawn[p][1] + 0.5f, .angle = 1.5708f};
             }
     }
@@ -149,7 +153,7 @@ static void tickUnit(Game *g, Unit *u) {
     const UnitStats *s = &UNITS[u->type];
     float tx = g->coreX + 0.5f, ty = g->coreY + 0.5f;
     bool move = true;
-    if (u->type == UNIT_FLARE) {
+    if (unitFlies(u->type)) {
         move = hypotf(tx - u->x, ty - u->y) > 7.0f;
     } else {
         int cx = (int)u->x, cy = (int)u->y;
@@ -184,8 +188,9 @@ static void tickUnit(Game *g, Unit *u) {
     float ax = target == -2 ? g->drone.x : target % g->w + 0.5f;
     float ay = target == -2 ? g->drone.y : target / g->w + 0.5f;
     if (!move) u->angle = atan2f(ay - u->y, ax - u->x);
-    shoot(g, u->x, u->y, ax, ay, u->type == UNIT_MACE ? 0.525f : 0.3125f, s->damage, target, true,
-          u->type == UNIT_MACE);
+    float speed = u->type == UNIT_MACE ? 0.525f : u->type == UNIT_NOVA ? 0.65f
+                : u->type == UNIT_SPIROCT ? 2.0f : 0.3125f;
+    shoot(g, u->x, u->y, ax, ay, speed, s->damage, target, true, u->type == UNIT_MACE);
     u->reload = s->reload;
 }
 
@@ -198,7 +203,7 @@ static void hurtUnit(Unit *u, float damage) {
 static void burst(Game *g, const Bullet *b) {
     const FlakDef *f = &FLAK[b->flak - 1];
     for (int i = 0; i < g->unitCount; i++)
-        if (g->units[i].type == UNIT_FLARE && hypotf(g->units[i].x - b->x, g->units[i].y - b->y) <= f->radius + 0.5f)
+        if (unitFlies(g->units[i].type) && hypotf(g->units[i].x - b->x, g->units[i].y - b->y) <= f->radius + 0.5f)
             hurtUnit(&g->units[i], f->splash);
 }
 
@@ -210,7 +215,7 @@ static void tickTurret(Game *g, Defense *t, int kind) {
     float best = kind == CELL_DUO ? DUO_RANGE : kind == CELL_SCATTER ? SCATTER_RANGE : SCORCH_RANGE;
     const Unit *target = NULL;
     for (int i = 0; i < g->unitCount; i++) {
-        bool flies = g->units[i].type == UNIT_FLARE;
+        bool flies = unitFlies(g->units[i].type);
         if ((kind == CELL_SCATTER && !flies) || (kind == CELL_SCORCH && flies)) continue;
         float d = hypotf(g->units[i].x - cx, g->units[i].y - cy);
         if (d < best) { best = d; target = &g->units[i]; }
@@ -241,7 +246,7 @@ static void tickTurret(Game *g, Defense *t, int kind) {
         for (int i = 0; i < g->unitCount; i++) {
             Unit *u = &g->units[i];
             float d = hypotf(u->x - cx, u->y - cy);
-            if (u->type == UNIT_FLARE || d > SCORCH_RANGE) continue;
+            if (unitFlies(u->type) || d > SCORCH_RANGE) continue;
             float off = remainderf(atan2f(u->y - cy, u->x - cx) - t->angle, 6.2831853f);
             if (fabsf(off) * d <= 0.8f) hurtUnit(u, SCORCH_DAMAGE);   // the dead are removed next tick
         }
@@ -355,12 +360,12 @@ static void tickCombat(Game *g) {
         } else {
             if (b->flak && b->ttl > FLAK_DELAY)             // close to an aircraft: fuse the shell
                 for (int k = 0; k < g->unitCount; k++)
-                    if (g->units[k].type == UNIT_FLARE
+                    if (unitFlies(g->units[k].type)
                         && hypotf(g->units[k].x - b->x, g->units[k].y - b->y) <= FLAK_TRIGGER) { b->ttl = FLAK_DELAY; break; }
             for (int k = 0; k < g->unitCount; k++) {
                 Unit *u = &g->units[k];
                 if (hypotf(u->x - b->x, u->y - b->y) > 0.7f) continue;
-                if (b->flak && u->type != UNIT_FLARE) continue;
+                if (b->flak && !unitFlies(u->type)) continue;
                 hurtUnit(u, b->damage);
                 if (u->hp <= 0) {
                     Unit dead = *u;

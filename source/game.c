@@ -1,6 +1,7 @@
 // GPL-3.0. Simplified from Mindustry's Drill, Conveyor and core behaviour.
 #include "game.h"
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define CORE_CAPACITY 4000
@@ -263,7 +264,8 @@ bool gameCanReplace(const Game *g, int tool, int x, int y) {
         taken++;
         // starting a belt on a drill, a turret or a press must not destroy it
         if (tool == TOOL_CONVEYOR && (isDrill(kind) || kind == CELL_DUO || kind == CELL_SCATTER
-                                      || kind == CELL_SCORCH || kind == CELL_PRESS)) return false;
+                                      || kind == CELL_SCORCH || kind == CELL_PRESS
+                                      || kind == CELL_GENERATOR || kind == CELL_MENDER)) return false;
         // the same block in the same place: nothing to do
         if (kind == tool + 1 && anchor(g, cells[i]) == y * g->w + x) return false;
     }
@@ -298,9 +300,8 @@ bool researchSpend(Progress *p, int tool, int *inventory) {
 }
 
 bool sectorUnlocked(const Progress *p, int sector) {
-    if (sector == 0) return true;
-    // Frozen Forest: Ground Zero captured, junction and router researched
-    return (p->captured & 1) && (p->researched >> TOOL_JUNCTION & 1) && (p->researched >> TOOL_ROUTER & 1);
+    const Sector *s = &SECTORS[sector];
+    return (s->after < 0 || (p->captured >> s->after & 1)) && (p->researched & s->blocks) == s->blocks;
 }
 
 static void coreAdd(Game *g, int item) {
@@ -315,12 +316,12 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     if (!inside(g, x, y)) return false;
     if (g->kind[y * g->w + x] != CELL_EMPTY && !gameReady(g, y * g->w + x)) return false;
     int kind = g->kind[y * g->w + x];
-    if (kind == CELL_DUO || kind == CELL_SCATTER || kind == CELL_SCORCH || kind == CELL_PRESS) {
+    if (kind == CELL_DUO || kind == CELL_SCATTER || kind == CELL_SCORCH || kind == CELL_PRESS || kind == CELL_GENERATOR) {
         Defense *t = &g->defenses[g->index[y * g->w + x]];
         int units = 0, max = 0;
         if (kind == CELL_DUO && item == ITEM_COPPER) { units = 2; max = DUO_MAX_AMMO; }
         if (kind == CELL_SCORCH && item == ITEM_COAL) { units = SCORCH_MULTIPLIER; max = SCORCH_MAX_AMMO; }
-        if (kind == CELL_PRESS && item == ITEM_COAL) { units = 1; max = 10; }
+        if ((kind == CELL_PRESS || kind == CELL_GENERATOR) && item == ITEM_COAL) { units = 1; max = 10; }
         if (kind == CELL_SCATTER)
             for (int i = 0; i < 2; i++)                 // one kind of shell at a time
                 if (FLAK[i].item == item && (!t->ammo || t->item == item)) { units = FLAK[i].multiplier; max = SCATTER_MAX_AMMO; }
@@ -452,6 +453,7 @@ static void tickPress(Game *g, Defense *p) {
     }
 }
 
+#include "power.inc"
 #include "combat.inc"
 #include "save.inc"
 
@@ -481,5 +483,6 @@ void gameTick(Game *g) {
         else if (kind == CELL_JUNCTION) tickJunction(g, b);
         else if (kind == CELL_PRESS) tickPress(g, b);
     }
+    tickPower(g);
     tickCombat(g);
 }

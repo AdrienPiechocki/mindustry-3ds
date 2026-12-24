@@ -12,9 +12,10 @@ units = {u["name"]: u for u in json.load(z.open("unit.json"))}
 
 # order = tool numbers used by the game
 NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "junction",
-         "copper-wall-large", "scatter", "scorch", "graphite-press", "pneumatic-drill"]
+         "copper-wall-large", "scatter", "scorch", "graphite-press", "pneumatic-drill",
+         "power-node", "combustion-generator", "mender"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite"]     # ids 1..6
-SECTORS = ["groundZero", "frozenForest"]
+SECTORS = ["groundZero", "frozenForest", "crateredBattleground", "biomassFacility"]
 def amounts(stacks):
     got = {s["item"]: s["amount"] for s in stacks}
     assert set(got) <= set(ITEMS), got
@@ -59,15 +60,25 @@ out.append(f"#define FLAK_TRIGGER ((float){ammo['scatter']['lead']['explodeRange
 out.append(f"#define FLAK_DELAY {int(ammo['scatter']['lead']['explodeDelay'])}")
 # hp, speed, armor, range (tiles), damage and reload for one volley
 out.append("#define UNIT_STATS_TABLE \\")
-for n in ("dagger", "mace", "flare", "crawler"):
+for n in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct"):
     u = units[n]
     weapons = u["weapons"]
     bullet = weapons[0]["bullet"]
     shots = (weapons[0].get("shoot") or {}).get("shots", 1)
     reload = int(weapons[0]["reload"] / len(weapons))
+    if n == "zenith":                                     # missiles also splash
+        bullet = dict(bullet, damage=bullet["damage"] + bullet["splashDamage"])
     out.append(f"    {{{u['health']:g}, (float){u['speed'] / 8:g}, {u['armor']:g}, (float){u['range'] / 8:g}, "
                f"{(bullet.get('splashDamage') if n == 'crawler' else bullet['damage'] * shots):g}, {reload}}}, /* {n} */ \\")
 out.append("")
+node, gen, mender = (blocks[n] for n in ("power-node", "combustion-generator", "mender"))
+out.append(f"#define NODE_RANGE ((float){node['laserRange']:g})")
+out.append(f"#define BURN_TIME {int(gen['itemDuration'])}")
+out.append(f"#define GENERATOR_POWER ((float){gen['powerProduction']:g})")
+out.append(f"#define MENDER_POWER ((float){mender['consumers'][0]['usage']:g})")
+out.append(f"#define MENDER_RELOAD {int(mender['reload'])}")
+out.append(f"#define MENDER_RANGE ((float){mender['range'] / 8:g})")
+out.append(f"#define MENDER_HEAL ((float){mender['healPercent'] / 100:g})")
 # research cost and parent of each block, from the game's tech tree
 tree = {}
 def walk(node, parent):

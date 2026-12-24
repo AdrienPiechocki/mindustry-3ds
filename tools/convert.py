@@ -75,9 +75,13 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_SCORCH": [sprite("block-1"), sprite("scorch")],
        "SPR_PRESS": [sprite("graphite-press")],
        "SPR_PDRILL": [sprite(k) for k in ("pneumatic-drill", "pneumatic-drill-rotator", "pneumatic-drill-top")],
+       "SPR_NODE": [sprite("power-node")],
+       "SPR_GENERATOR": [sprite("combustion-generator")],
+       "SPR_MENDER": [sprite("mender")],
        "SPR_JUNCTION": [sprite("junction")],
-       "SPR_UNIT": [sprite(k) for k in ("dagger", "mace", "flare", "crawler")],
-       "SPR_LEGS": [sprite(k) for k in ("dagger-base", "mace-base", "flare", "crawler-base")],
+       "SPR_UNIT": [sprite(k) for k in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct")],
+       "SPR_LEGS": [sprite(k if k in files else k.replace("-base", "")) for k in
+                    ("dagger-base", "mace-base", "flare", "crawler-base", "zenith", "nova-base", "atrax-base", "spiroct-base")],
        "SPR_ALPHA": [sprite("alpha")],
        # turret, production, distribution, liquid, power, defense, crafting, units, effect, logic
        "SPR_CATEGORY": [icon(c) for c in (59505, 59486, 59412, 59484, 59810, 59469, 59440, 59501, 59475, 59406)],
@@ -126,7 +130,8 @@ def convert(number, name):
                 minimap.putpixel((i % w, i // w), colors[s][:3])
 
     # mapN.bin: width, height, core x, core y, spawn count, spawns, then 3 layers of int16 sprite ids
-    core = next(((i % w, h - 1 - i // w) for i, b in enumerate(block) if b.startswith("core")), (w // 2, h // 2))
+    cores = [(i % w, h - 1 - i // w) for i, b in enumerate(block) if b.startswith("core")]
+    core = cores[len(cores) // 2] if cores else (w // 2, h // 2)     # the port plays with one core
     spawns = [(i % w, h - 1 - i // w) for i, o in enumerate(ore) if o == "spawn"][:4]
     with open(out / f"romfs/map{number}.bin", "wb") as f:
         f.write(struct.pack("<5H", w, h, *core, len(spawns)))

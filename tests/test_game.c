@@ -337,6 +337,67 @@ int main(void) {
     assert(progressRead(&back, pf) && back.captured == 1 && back.researched == 5);
     assert(back.reserve[ITEM_COPPER] == 70 && back.reserve[ITEM_LEAD] == 8 && back.paid[2][ITEM_COPPER] == 50);
     fclose(pf);
+    // a generator fed with coal powers a mender through a node; without power nothing heals
+    gameInit(&g, 64, 64, 50, 50, ground);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 500;
+    g.drone.x = g.drone.y = 62;
+    gameBuild(&g, TOOL_GENERATOR, 10, 10, 0);
+    gameBuild(&g, TOOL_NODE, 14, 10, 0);
+    gameBuild(&g, TOOL_MENDER, 19, 10, 0);
+    gameBuild(&g, TOOL_WALL, 20, 10, 0);
+    g.damage[10 * 64 + 20] = 100;
+    run(MENDER_RELOAD * 2);
+    assert(g.damage[10 * 64 + 20] == 100);
+    g.defenses[0].ammo = 10;
+    run(MENDER_RELOAD + 5);
+    printf("wall damage after one powered mender cycle: %.1f\n", g.damage[10 * 64 + 20]);
+    assert(g.damage[10 * 64 + 20] < 100 - 12 && g.defenses[0].ammo < 10);
+
+    // sectors unlock in order, with their research
+    Progress u = {0};
+    assert(sectorUnlocked(&u, 0) && !sectorUnlocked(&u, 1) && !sectorUnlocked(&u, 2) && !sectorUnlocked(&u, 3));
+    u.captured = 3;
+    u.researched = 1u << TOOL_MENDER | 1u << TOOL_GENERATOR;
+    assert(sectorUnlocked(&u, 2) && !sectorUnlocked(&u, 3));
+    u.captured = 7;
+    u.researched |= 1u << TOOL_NODE | 1u << TOOL_SCATTER | 1u << TOOL_PRESS;
+    assert(sectorUnlocked(&u, 3));
+
+    // the previous progress file (11 blocks) is still read
+    uint32_t v2[1 + 2 + 7 + 11 * 7] = {0x3250444du, 3, 5};
+    v2[3 + 1] = 90;
+    v2[3 + 7 + 7 * 2 + 1] = 50;
+    FILE *old2 = tmpfile();
+    fwrite(v2, sizeof v2, 1, old2);
+    rewind(old2);
+    assert(progressRead(&back, old2) && back.captured == 3 && back.researched == 5);
+    assert(back.reserve[ITEM_COPPER] == 90 && back.paid[TOOL_DUO][ITEM_COPPER] == 50);
+    fclose(old2);
+
+    // on every map, each spawn can walk to the core
+    for (int s = 0; s < SECTOR_COUNT; s++) {
+        char path[64];
+        snprintf(path, sizeof path, "romfs/map%d.bin", s);
+        FILE *mf = fopen(path, "rb");
+        uint16_t head[5], spawn[4][2];
+        assert(mf && fread(head, 2, 5, mf) == 5 && fread(spawn, sizeof spawn, 1, mf) == 1);
+        fclose(mf);
+        snprintf(path, sizeof path, "romfs/tiles%d.bin", s);
+        FILE *tf = fopen(path, "rb");
+        static uint8_t data[256 * 256];
+        assert(tf && fread(data, 1, (size_t)head[0] * head[1], tf) == (size_t)head[0] * head[1]);
+        fclose(tf);
+        gameInit(&g, head[0], head[1], head[2], head[3], data);
+        gameSetSector(&g, s);
+        for (int k = 0; k < head[4]; k++) gameAddSpawn(&g, spawn[k][0], spawn[k][1]);
+        gameCallWave(&g);
+        for (int k = 0; k < 40; k++) gameTick(&g);
+        for (int k = 0; k < head[4]; k++) {
+            int cell = spawn[k][1] * head[0] + spawn[k][0];
+            printf("%s spawn %d: path cost %u\n", SECTORS[s].name, k, g.dist[cell]);
+            assert(g.dist[cell] != NO_PATH);
+        }
+    }
     puts("all tests passed");
     return 0;
 }

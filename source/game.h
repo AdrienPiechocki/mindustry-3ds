@@ -15,11 +15,14 @@ enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM
 #define CONVEYOR_CAPACITY 3
 
 enum { TOOL_CONVEYOR, TOOL_DRILL, TOOL_DUO, TOOL_WALL, TOOL_ROUTER, TOOL_JUNCTION,
-       TOOL_BIGWALL, TOOL_SCATTER, TOOL_SCORCH, TOOL_PRESS, TOOL_PDRILL, TOOL_COUNT };
+       TOOL_BIGWALL, TOOL_SCATTER, TOOL_SCORCH, TOOL_PRESS, TOOL_PDRILL,
+       TOOL_NODE, TOOL_GENERATOR, TOOL_MENDER, TOOL_COUNT };
 enum { DIR_EAST, DIR_SOUTH, DIR_WEST, DIR_NORTH };   // screen directions
 enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, CELL_JUNCTION,
-       CELL_BIGWALL, CELL_SCATTER, CELL_SCORCH, CELL_PRESS, CELL_PDRILL };   // always tool + 1
-enum { UNIT_DAGGER, UNIT_MACE, UNIT_FLARE, UNIT_CRAWLER, UNIT_TYPES };
+       CELL_BIGWALL, CELL_SCATTER, CELL_SCORCH, CELL_PRESS, CELL_PDRILL,
+       CELL_NODE, CELL_GENERATOR, CELL_MENDER };   // always tool + 1
+enum { UNIT_DAGGER, UNIT_MACE, UNIT_FLARE, UNIT_CRAWLER,
+       UNIT_ZENITH, UNIT_NOVA, UNIT_ATRAX, UNIT_SPIROCT, UNIT_TYPES };
 enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 
 #define MAX_DEFENSES 2048
@@ -32,6 +35,7 @@ enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 #define NO_PATH 0xffffffffu
 
 // Any block that is neither a conveyor nor a drill. Large ones keep their bottom-left tile.
+// Power blocks: the generator holds coal in ammo, progress is the fuel left, next is the network.
 // The graphite press holds coal in ammo and graphite in item; scatter keeps its ammo type in item.
 typedef struct {
     int x, y, ammo, reload;
@@ -115,6 +119,8 @@ int gameSize(int tool);                             // width and height in tiles
 bool researchOpen(const Progress *p, int tool);                  // its parent is researched
 bool researchSpend(Progress *p, int tool, int *inventory);       // true if anything was paid
 bool sectorUnlocked(const Progress *p, int sector);
+bool unitFlies(int type);
+bool powerLinked(const Game *g, const Defense *a, const Defense *b);    // wired together directly
 bool gameReady(const Game *g, int cell);             // false while still under construction
 void gameSetSpawn(Game *g, int x, int y);          // a single spawn point
 void gameAddSpawn(Game *g, int x, int y);

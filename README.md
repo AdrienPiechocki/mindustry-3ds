@@ -6,13 +6,15 @@ restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). 
 
 ## Ce qui est jouable
 - Menu principal ; Partie perso. et Éditeur ne sont pas encore faits.
-- Secteurs Ground Zero et Frozen Forest, avec leurs vagues.
+- Secteurs Ground Zero, Frozen Forest, Cratered Battleground et Biomass Facility, avec leurs vagues.
 - Drone, minage, construction et démolition progressives, mode build au stylet.
 - Blocs : convoyeur, jonction, routeur, foreuses mécanique et pneumatique, presse à graphite, Duo,
-  Scatter, Scorch, murs de cuivre petit et grand.
+  Scatter, Scorch, murs de cuivre petit et grand, nœud électrique, générateur à charbon, réparateur.
 - Arbre de recherche (coûts du jeu) et sauvegarde sur la carte SD (`/3ds/mindustry-3ds/`).
 
-Pas encore : électricité, liquides, autres secteurs.
+Pas encore : liquides, secteurs d'attaque (bases ennemies) et navals.
+Écarts avec le jeu : un seul noyau par carte, Biomass Facility n'exige pas le générateur à vapeur,
+les Nova ne soignent pas et les Atrax et Spiroct ne franchissent pas les murs.
 
 ## Commandes
 Stick : piloter le drone. A (maintenir, hors mode build) : miner. R : mode build au stylet.
@@ -34,7 +36,7 @@ Inutile pour compiler. Avec une copie du code de Mindustry (Python 3 et Pillow) 
 
     python3 tools/gen_blocks.py .
     python3 tools/gen_sectors.py <dossier Mindustry> .
-    python3 tools/convert.py <dossier Mindustry> . groundZero frozenForest
+    python3 tools/convert.py <dossier Mindustry> . groundZero frozenForest crateredBattleground biomassFacility
 
 `data/content-160.9.zip` contient les données extraites avec `tools/ExtractContent.java` et
 `server-release.jar` (publication officielle de Mindustry) :

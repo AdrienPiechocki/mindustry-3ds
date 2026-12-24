@@ -1,6 +1,7 @@
 // Saved games. Included by game.c. GPL-3.0.
 #define SAVE_MAGIC 0x3453444du     // "MDS4"
-#define PROGRESS_MAGIC 0x3250444du // "MDP2"
+#define PROGRESS_MAGIC 0x3350444du // "MDP3"
+#define PROGRESS_V2 0x3250444du    // the same without the block count, with 11 blocks
 
 #define PUT(v) do { if (fwrite(&(v), sizeof(v), 1, f) != 1) return false; } while (0)
 #define GET(v) do { if (fread(&(v), sizeof(v), 1, f) != 1) return false; } while (0)
@@ -86,23 +87,28 @@ bool gameSaveUsable(FILE *f) {
 }
 
 bool progressWrite(const Progress *p, FILE *f) {
-    uint32_t magic = PROGRESS_MAGIC;
-    PUT(magic); PUT(*p);
+    uint32_t magic = PROGRESS_MAGIC, tools = TOOL_COUNT;
+    PUT(magic); PUT(tools); PUT(p->captured); PUT(p->researched); PUT(p->reserve); PUT(p->paid);
     return true;
 }
 
 bool progressRead(Progress *p, FILE *f) {
-    struct { uint32_t captured, researched; int reserve[6], paid[6]; } old;   // copper only
-    uint32_t data[1 + sizeof(Progress) / 4];
+    static uint32_t data[2048];
     size_t got = fread(data, 1, sizeof data, f);
     memset(p, 0, sizeof *p);
-    if (got == sizeof data && data[0] == PROGRESS_MAGIC) {
-        memcpy(p, data + 1, sizeof *p);
-    } else if (got == sizeof old) {
-        memcpy(&old, data, sizeof old);
-        p->captured = old.captured;
-        p->researched = old.researched;
-        for (int i = 0; i < 6; i++) { p->reserve[i] = old.reserve[i]; p->paid[i][ITEM_COPPER] = old.paid[i]; }
+    if (got >= 8 && (data[0] == PROGRESS_MAGIC || data[0] == PROGRESS_V2)) {
+        bool v3 = data[0] == PROGRESS_MAGIC;
+        size_t tools = v3 ? data[1] : 11, at = v3 ? 2 : 1;
+        if (tools > TOOL_COUNT || got != (at + 2 + ITEM_COUNT * (tools + 1)) * 4) return false;
+        p->captured = data[at];
+        p->researched = data[at + 1];
+        memcpy(p->reserve, data + at + 2, sizeof p->reserve);
+        memcpy(p->paid, data + at + 2 + ITEM_COUNT, tools * sizeof p->paid[0]);
+    } else if (got == 56) {                              // copper-only layout
+        const int *old = (const int *)data;
+        p->captured = data[0];
+        p->researched = data[1];
+        for (int i = 0; i < 6; i++) { p->reserve[i] = old[2 + i]; p->paid[i][ITEM_COPPER] = old[8 + i]; }
     } else if (got == 4) p->captured = data[0];           // the first version
     else return false;
     return true;
