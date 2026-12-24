@@ -127,6 +127,14 @@ de l'écran ; X maintenu les masque. Les deux premiers secteurs gardent le tutor
 Écarts : les comptes à rebours d'événements ennemis que le port ne joue pas ne sont pas affichés ; les objectifs
 impossibles ici (mode commandement, par exemple) sont considérés comme faits.
 
+## Erekir (première tranche)
+Secteur Onset (bouton « Erekir » ou Y sur l'écran des planètes) : béryllium et tungstène, foreuse à plasma, broyeur
+de falaise, condenseur sur évents, transmetteur à faisceau, conduits, murs en béryllium, tourelle Brèche, four à arc,
+fabricateur de chars (Stell), Bastion.
+
+Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
+la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.
+
 ## Fiches des blocs
 Toucher le nom du bloc choisi (le « ? » en haut à droite du menu) affiche sa fiche sur l'écran du haut, le jeu
 en pause : description du jeu, vie, taille, coût, portée, munitions, recettes, courant. Dans l'arbre

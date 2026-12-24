@@ -119,7 +119,7 @@ static void drawBuildings(C2D_SpriteSheet sheet, int camX, int camY, int frame) 
         int shape = gameConveyorShape(&game, c, &flip);
         if (flip) shape += 4;                           // mirrored 1 and 2 follow shape 4
         int belt = game.kind[c->y * game.w + c->x];
-        const int *frames = belt == CELL_TICONVEYOR ? SPR_TICONVEYOR : belt == CELL_ARMORED ? SPR_ARMORBELT : belt == CELL_STACK ? SPR_STACKBELT : SPR_CONVEYOR;
+        const int *frames = belt == CELL_TICONVEYOR ? SPR_TICONVEYOR : belt == CELL_ARMORED ? SPR_ARMORBELT : belt == CELL_STACK ? SPR_STACKBELT : belt == CELL_DUCT ? SPR_DUCTBELT : SPR_CONVEYOR;
         sprite(sheet, frames[shape * 4 + (frame / 4) % 4], c->x * TILE + 8 - camX,
                c->y * TILE + 8 - camY, c->dir * (float)M_PI / 2, 0.5f, NULL);
     }
@@ -277,7 +277,9 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
         if (gameConfigurable(&game, d->x, d->y) && d->ammo && onScreen(d->x, d->y, camX, camY))
             sprite(sheet, SPR_ITEM[d->ammo - 1], x, y, 0, 0.67f, NULL);
     }
-    if (game.coreLevel)
+    if (SECTORS[game.sector].planet)
+        sprite(sheet, SPR_BASTION[0], game.coreX * TILE + 8 - camX, game.coreY * TILE + 8 - camY, 0, 0.6f, NULL);
+    else if (game.coreLevel)
         sprite(sheet, game.coreLevel == 1 ? SPR_FOUNDATION[0] : SPR_NUCLEUS[0],
                game.coreX * TILE + 8 - camX, game.coreY * TILE + 8 - camY, 0, 0.6f, NULL);
     for (int i = 0; i < game.defenseCount; i++) {
@@ -497,7 +499,7 @@ static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, i
         SPR_AIR, SPR_ADDITIVE, SPR_MULTI, SPR_TICONVEYOR, SPR_BRIDGE, SPR_SORTER, SPR_INVSORTER, SPR_OVERFLOW, SPR_UNDERFLOW,
         SPR_DISTRIBUTOR, SPR_CONTAINER, SPR_VAULT, SPR_UNLOADER, SPR_BCONDUIT, SPR_BATTERY, SPR_BIGBATTERY, SPR_BIGNODE, SPR_SOLAR,
         &SPR_WAVE[1], &SPR_TSUNAMI[1], &SPR_PARALLAX[1], &SPR_SEGMENT[1], &SPR_SWARMER[1], &SPR_CYCLONE[1], &SPR_SPECTRE[1], &SPR_MELTDOWN[1], &SPR_FORESHADOW[1], SPR_MINE, SPR_DOOR, SPR_BIGDOOR, SPR_SCWALL, SPR_SCBIG, SPR_PLWALL, SPR_PLBIG, SPR_SUWALL, SPR_SUBIG, SPR_PHWALL, SPR_PHBIG, SPR_MENDPRO, SPR_OVERDRIVE, SPR_DOME, SPR_FORCE, &SPR_REPAIR[1], &SPR_REPAIRTURRET[1], SPR_EXTRACTOR, SPR_COMPRESSOR, SPR_SURGE, SPR_WEAVER,
-        SPR_PYRATITE, SPR_BLASTMIXER, SPR_CULTIVATOR, SPR_SPOREPRESS, SPR_CENTRIFUGE, SPR_MULTIPRESS, SPR_CRUCIBLE, SPR_PULVERIZER, SPR_MELTER, SPR_SEPARATOR, SPR_DISASSEMBLER, SPR_CRYOMIXER, SPR_INCINERATOR, SPR_RPUMP, SPR_IPUMP, SPR_WEXTRACTOR, SPR_LCONTAINER, SPR_LTANK, SPR_PCONDUIT, SPR_PLCONDUIT, SPR_PHCONDUIT, SPR_BLASTDRILL, SPR_PHBRIDGE, SPR_ARMORED, SPR_DIFF, SPR_RTG, SPR_REACTOR, SPR_IMPACT, SPR_BIGSOLAR, SPR_SURGETOWER, SPR_SCHUGE, SPR_SCGIANT, SPR_NAVAL, SPR_EXPONENTIAL, SPR_TETRATIVE, SPR_FOUNDATION, SPR_NUCLEUS, SPR_ADVPAD, SPR_LANDPAD, SPR_ACCELERATOR, SPR_MASSDRIVER, SPR_STACK};
+        SPR_PYRATITE, SPR_BLASTMIXER, SPR_CULTIVATOR, SPR_SPOREPRESS, SPR_CENTRIFUGE, SPR_MULTIPRESS, SPR_CRUCIBLE, SPR_PULVERIZER, SPR_MELTER, SPR_SEPARATOR, SPR_DISASSEMBLER, SPR_CRYOMIXER, SPR_INCINERATOR, SPR_RPUMP, SPR_IPUMP, SPR_WEXTRACTOR, SPR_LCONTAINER, SPR_LTANK, SPR_PCONDUIT, SPR_PLCONDUIT, SPR_PHCONDUIT, SPR_BLASTDRILL, SPR_PHBRIDGE, SPR_ARMORED, SPR_DIFF, SPR_RTG, SPR_REACTOR, SPR_IMPACT, SPR_BIGSOLAR, SPR_SURGETOWER, SPR_SCHUGE, SPR_SCGIANT, SPR_NAVAL, SPR_EXPONENTIAL, SPR_TETRATIVE, SPR_FOUNDATION, SPR_NUCLEUS, SPR_ADVPAD, SPR_LANDPAD, SPR_ACCELERATOR, SPR_MASSDRIVER, SPR_STACK, SPR_DUCT, SPR_DROUTER, SPR_DBRIDGE, SPR_DOVERFLOW, SPR_BORE, SPR_CRUSHER, SPR_CONDENSER, SPR_BEAMNODE, SPR_BEWALL, SPR_BEBIG, SPR_BREACH, SPR_ARCFURNACE, SPR_TANKFAB};
     int size = gameSize(tool), ghost = *GHOST[tool];
     float px = x * TILE - camX, py = (y - size + 1) * TILE - camY, side = size * TILE;
     bool directed = isBelt(tool + 1) || tool == TOOL_CONDUIT || tool == TOOL_PCONDUIT || tool == TOOL_PLCONDUIT;
@@ -553,20 +555,20 @@ static void pane(float x, float y, float w, float h) {
 static const int MENU[10][PALETTE_COLS * PALETTE_ROWS] = {
     [0] = {B(TOOL_DUO), B(TOOL_SCATTER), B(TOOL_SCORCH), B(TOOL_HAIL), B(TOOL_SALVO),
            B(TOOL_ARC), B(TOOL_LANCER), B(TOOL_RIPPLE), B(TOOL_FUSE),
-           B(TOOL_WAVE), B(TOOL_TSUNAMI), B(TOOL_PARALLAX), B(TOOL_SEGMENT), B(TOOL_SWARMER), B(TOOL_CYCLONE), B(TOOL_SPECTRE), B(TOOL_MELTDOWN), B(TOOL_FORESHADOW)}, [1] = {B(TOOL_DRILL), B(TOOL_PDRILL), B(TOOL_LDRILL), B(TOOL_EXTRACTOR),
-           B(TOOL_BLASTDRILL), B(TOOL_CULTIVATOR), B(TOOL_WEXTRACTOR)},
+           B(TOOL_WAVE), B(TOOL_TSUNAMI), B(TOOL_PARALLAX), B(TOOL_SEGMENT), B(TOOL_SWARMER), B(TOOL_CYCLONE), B(TOOL_SPECTRE), B(TOOL_MELTDOWN), B(TOOL_FORESHADOW), B(TOOL_BREACH)}, [1] = {B(TOOL_DRILL), B(TOOL_PDRILL), B(TOOL_LDRILL), B(TOOL_EXTRACTOR),
+           B(TOOL_BLASTDRILL), B(TOOL_CULTIVATOR), B(TOOL_WEXTRACTOR), B(TOOL_BORE), B(TOOL_CRUSHER)},
     [2] = {B(TOOL_CONVEYOR), B(TOOL_TICONVEYOR), B(TOOL_JUNCTION), B(TOOL_BRIDGE), B(TOOL_ROUTER), B(TOOL_DISTRIBUTOR),
            B(TOOL_SORTER), B(TOOL_INVSORTER), B(TOOL_OVERFLOW), B(TOOL_UNDERFLOW), B(TOOL_UNLOADER),
-           B(TOOL_ARMORED), B(TOOL_PHBRIDGE), B(TOOL_INCINERATOR), B(TOOL_STACK), B(TOOL_MASSDRIVER)}, [5] = {B(TOOL_WALL), B(TOOL_BIGWALL), B(TOOL_TIWALL), B(TOOL_TIBIG), B(TOOL_THWALL), B(TOOL_THBIG),
+           B(TOOL_ARMORED), B(TOOL_PHBRIDGE), B(TOOL_INCINERATOR), B(TOOL_STACK), B(TOOL_MASSDRIVER), B(TOOL_DUCT), B(TOOL_DROUTER), B(TOOL_DBRIDGE), B(TOOL_DOVERFLOW)}, [5] = {B(TOOL_WALL), B(TOOL_BIGWALL), B(TOOL_TIWALL), B(TOOL_TIBIG), B(TOOL_THWALL), B(TOOL_THBIG),
            B(TOOL_DOOR), B(TOOL_BIGDOOR), B(TOOL_SCWALL), B(TOOL_SCBIG), B(TOOL_PLWALL), B(TOOL_PLBIG), B(TOOL_SUWALL), B(TOOL_SUBIG), B(TOOL_PHWALL), B(TOOL_PHBIG),
-           B(TOOL_SCHUGE), B(TOOL_SCGIANT)}, [6] = {B(TOOL_PRESS), B(TOOL_SMELTER), B(TOOL_KILN), B(TOOL_COMPRESSOR), B(TOOL_SURGE), B(TOOL_WEAVER),
-           B(TOOL_PYRATITE), B(TOOL_BLASTMIXER), B(TOOL_MULTIPRESS), B(TOOL_CRUCIBLE), B(TOOL_CENTRIFUGE), B(TOOL_SPOREPRESS), B(TOOL_PULVERIZER), B(TOOL_MELTER), B(TOOL_SEPARATOR), B(TOOL_DISASSEMBLER), B(TOOL_CRYOMIXER)},
+           B(TOOL_SCHUGE), B(TOOL_SCGIANT), B(TOOL_BEWALL), B(TOOL_BEBIG)}, [6] = {B(TOOL_PRESS), B(TOOL_SMELTER), B(TOOL_KILN), B(TOOL_COMPRESSOR), B(TOOL_SURGE), B(TOOL_WEAVER),
+           B(TOOL_PYRATITE), B(TOOL_BLASTMIXER), B(TOOL_MULTIPRESS), B(TOOL_CRUCIBLE), B(TOOL_CENTRIFUGE), B(TOOL_SPOREPRESS), B(TOOL_PULVERIZER), B(TOOL_MELTER), B(TOOL_SEPARATOR), B(TOOL_DISASSEMBLER), B(TOOL_CRYOMIXER), B(TOOL_ARCFURNACE)},
     [3] = {B(TOOL_PUMP), B(TOOL_CONDUIT), B(TOOL_LJUNCTION), B(TOOL_LROUTER), B(TOOL_BCONDUIT),
            B(TOOL_RPUMP), B(TOOL_IPUMP), B(TOOL_PCONDUIT), B(TOOL_PLCONDUIT), B(TOOL_PHCONDUIT), B(TOOL_LCONTAINER), B(TOOL_LTANK)},
     [4] = {B(TOOL_NODE), B(TOOL_BIGNODE), B(TOOL_BATTERY), B(TOOL_BIGBATTERY), B(TOOL_GENERATOR), B(TOOL_STEAM),
            B(TOOL_SOLAR),
-           B(TOOL_BIGSOLAR), B(TOOL_SURGETOWER), B(TOOL_DIFF), B(TOOL_RTG), B(TOOL_REACTOR), B(TOOL_IMPACT)}, [7] = {B(TOOL_FACTORY), B(TOOL_AIR), B(TOOL_ADDITIVE), B(TOOL_MULTI),
-           B(TOOL_NAVAL), B(TOOL_EXPONENTIAL), B(TOOL_TETRATIVE)}, [8] = {B(TOOL_MENDER), B(TOOL_MENDPRO), B(TOOL_OVERDRIVE), B(TOOL_DOME), B(TOOL_FORCE), B(TOOL_REPAIR),
+           B(TOOL_BIGSOLAR), B(TOOL_SURGETOWER), B(TOOL_DIFF), B(TOOL_RTG), B(TOOL_REACTOR), B(TOOL_IMPACT), B(TOOL_CONDENSER), B(TOOL_BEAMNODE)}, [7] = {B(TOOL_FACTORY), B(TOOL_AIR), B(TOOL_ADDITIVE), B(TOOL_MULTI),
+           B(TOOL_NAVAL), B(TOOL_EXPONENTIAL), B(TOOL_TETRATIVE), B(TOOL_TANKFAB)}, [8] = {B(TOOL_MENDER), B(TOOL_MENDPRO), B(TOOL_OVERDRIVE), B(TOOL_DOME), B(TOOL_FORCE), B(TOOL_REPAIR),
            B(TOOL_REPAIRTURRET), B(TOOL_MINE), B(TOOL_CONTAINER), B(TOOL_VAULT), B(TOOL_FOUNDATION), B(TOOL_NUCLEUS), B(TOOL_ADVPAD), B(TOOL_LANDPAD), B(TOOL_ACCELERATOR)}};
 
 static int categoryOf(int tool) {
@@ -585,7 +587,7 @@ static void drawBlock(C2D_SpriteSheet sheet, int tool, float cx, float cy, float
         SPR_UNDERFLOW, SPR_DISTRIBUTOR, SPR_CONTAINER, SPR_VAULT, SPR_UNLOADER, SPR_BCONDUIT, SPR_BATTERY, SPR_BIGBATTERY,
         SPR_BIGNODE, SPR_SOLAR,
         SPR_WAVE, SPR_TSUNAMI, SPR_PARALLAX, SPR_SEGMENT, SPR_SWARMER, SPR_CYCLONE, SPR_SPECTRE, SPR_MELTDOWN, SPR_FORESHADOW, SPR_MINE, SPR_DOOR, SPR_BIGDOOR, SPR_SCWALL, SPR_SCBIG, SPR_PLWALL, SPR_PLBIG, SPR_SUWALL, SPR_SUBIG, SPR_PHWALL, SPR_PHBIG, SPR_MENDPRO, SPR_OVERDRIVE, SPR_DOME, SPR_FORCE, SPR_REPAIR, SPR_REPAIRTURRET, SPR_EXTRACTOR, SPR_COMPRESSOR, SPR_SURGE, SPR_WEAVER,
-        SPR_PYRATITE, SPR_BLASTMIXER, SPR_CULTIVATOR, SPR_SPOREPRESS, SPR_CENTRIFUGE, SPR_MULTIPRESS, SPR_CRUCIBLE, SPR_PULVERIZER, SPR_MELTER, SPR_SEPARATOR, SPR_DISASSEMBLER, SPR_CRYOMIXER, SPR_INCINERATOR, SPR_RPUMP, SPR_IPUMP, SPR_WEXTRACTOR, SPR_LCONTAINER, SPR_LTANK, SPR_PCONDUIT, SPR_PLCONDUIT, SPR_PHCONDUIT, SPR_BLASTDRILL, SPR_PHBRIDGE, SPR_ARMORED, SPR_DIFF, SPR_RTG, SPR_REACTOR, SPR_IMPACT, SPR_BIGSOLAR, SPR_SURGETOWER, SPR_SCHUGE, SPR_SCGIANT, SPR_NAVAL, SPR_EXPONENTIAL, SPR_TETRATIVE, SPR_FOUNDATION, SPR_NUCLEUS, SPR_ADVPAD, SPR_LANDPAD, SPR_ACCELERATOR, SPR_MASSDRIVER, SPR_STACK};
+        SPR_PYRATITE, SPR_BLASTMIXER, SPR_CULTIVATOR, SPR_SPOREPRESS, SPR_CENTRIFUGE, SPR_MULTIPRESS, SPR_CRUCIBLE, SPR_PULVERIZER, SPR_MELTER, SPR_SEPARATOR, SPR_DISASSEMBLER, SPR_CRYOMIXER, SPR_INCINERATOR, SPR_RPUMP, SPR_IPUMP, SPR_WEXTRACTOR, SPR_LCONTAINER, SPR_LTANK, SPR_PCONDUIT, SPR_PLCONDUIT, SPR_PHCONDUIT, SPR_BLASTDRILL, SPR_PHBRIDGE, SPR_ARMORED, SPR_DIFF, SPR_RTG, SPR_REACTOR, SPR_IMPACT, SPR_BIGSOLAR, SPR_SURGETOWER, SPR_SCHUGE, SPR_SCGIANT, SPR_NAVAL, SPR_EXPONENTIAL, SPR_TETRATIVE, SPR_FOUNDATION, SPR_NUCLEUS, SPR_ADVPAD, SPR_LANDPAD, SPR_ACCELERATOR, SPR_MASSDRIVER, SPR_STACK, SPR_DUCT, SPR_DROUTER, SPR_DBRIDGE, SPR_DOVERFLOW, SPR_BORE, SPR_CRUSHER, SPR_CONDENSER, SPR_BEAMNODE, SPR_BEWALL, SPR_BEBIG, SPR_BREACH, SPR_ARCFURNACE, SPR_TANKFAB};
     int layers = isDrill(tool + 1) ? 3 : isTurret(tool + 1) && tool != TOOL_DUO ? 2
                : tool == TOOL_DUO || tool == TOOL_SCATTER || tool == TOOL_SCORCH
                || tool == TOOL_CONDUIT || tool == TOOL_LROUTER || tool == TOOL_HAIL || tool == TOOL_SALVO
@@ -613,7 +615,7 @@ static const char *BLOCK_NAMES[2][TOOL_COUNT] = {{"Conveyor", "Mechanical Drill"
     "Titanium Conveyor", "Bridge Conveyor", "Sorter", "Inverted Sorter", "Overflow Gate", "Underflow Gate", "Distributor",
     "Container", "Vault", "Unloader", "Bridge Conduit", "Battery", "Large Battery", "Large Power Node", "Solar Panel",
     "Wave", "Tsunami", "Parallax", "Segment", "Swarmer", "Cyclone", "Spectre", "Meltdown", "Foreshadow", "Shock Mine", "Door", "Large Door", "Scrap Wall", "Large Scrap Wall", "Plastanium Wall", "Large Plastanium Wall", "Surge Wall", "Large Surge Wall", "Phase Wall", "Large Phase Wall", "Mend Projector", "Overdrive Projector", "Overdrive Dome", "Force Projector", "Repair Point", "Repair Turret", "Oil Extractor", "Plastanium Compressor", "Surge Smelter", "Phase Weaver",
-    "Pyratite Mixer", "Blast Mixer", "Cultivator", "Spore Press", "Coal Centrifuge", "Multi-Press", "Silicon Crucible", "Pulverizer", "Melter", "Separator", "Disassembler", "Cryofluid Mixer", "Incinerator", "Rotary Pump", "Impulse Pump", "Water Extractor", "Liquid Container", "Liquid Tank", "Pulse Conduit", "Plated Conduit", "Phase Conduit", "Airblast Drill", "Phase Conveyor", "Armored Conveyor", "Differential Generator", "RTG Generator", "Thorium Reactor", "Impact Reactor", "Large Solar Panel", "Surge Tower", "Huge Scrap Wall", "Gigantic Scrap Wall", "Naval Factory", "Exponential Reconstructor", "Tetrative Reconstructor", "Core: Foundation", "Core: Nucleus", "Launch Pad", "Landing Pad", "Interplanetary Accelerator", "Mass Driver", "Plastanium Conveyor"},
+    "Pyratite Mixer", "Blast Mixer", "Cultivator", "Spore Press", "Coal Centrifuge", "Multi-Press", "Silicon Crucible", "Pulverizer", "Melter", "Separator", "Disassembler", "Cryofluid Mixer", "Incinerator", "Rotary Pump", "Impulse Pump", "Water Extractor", "Liquid Container", "Liquid Tank", "Pulse Conduit", "Plated Conduit", "Phase Conduit", "Airblast Drill", "Phase Conveyor", "Armored Conveyor", "Differential Generator", "RTG Generator", "Thorium Reactor", "Impact Reactor", "Large Solar Panel", "Surge Tower", "Huge Scrap Wall", "Gigantic Scrap Wall", "Naval Factory", "Exponential Reconstructor", "Tetrative Reconstructor", "Core: Foundation", "Core: Nucleus", "Launch Pad", "Landing Pad", "Interplanetary Accelerator", "Mass Driver", "Plastanium Conveyor", "Duct", "Duct Router", "Duct Bridge", "Overflow Duct", "Plasma Bore", "Cliff Crusher", "Turbine Condenser", "Beam Node", "Beryllium Wall", "Large Beryllium Wall", "Breach", "Silicon Arc Furnace", "Tank Fabricator"},
     {"Convoyeur", "Foreuse méca.", "Duo", "Mur de cuivre", "Routeur",
     "Jonction", "Grand mur", "Scatter", "Scorch", "Presse graphite", "Foreuse pneu.",
     "Nœud électrique", "Générateur", "Réparateur",
@@ -623,7 +625,7 @@ static const char *BLOCK_NAMES[2][TOOL_COUNT] = {{"Conveyor", "Mechanical Drill"
     "Convoyeur titane", "Pont", "Trieur", "Trieur inversé", "Trop-plein", "Sous-plein", "Distributeur",
     "Conteneur", "Coffre-fort", "Déchargeur", "Pont à eau", "Batterie", "Grande batterie", "Grand nœud", "Panneau solaire",
     "Vague", "Tsunami", "Parallaxe", "Segment", "Essaim", "Cyclone", "Spectre", "Fusion", "Présage", "Mine à arcs", "Porte", "Grande porte", "Mur de ferraille", "Grand mur ferraille", "Mur de plastanium", "Grand mur plastanium", "Mur superchargé", "Grand mur superchargé", "Mur phasé", "Grand mur phasé", "Projecteur soin", "Accélérateur", "Dôme accélérateur", "Champ de force", "Point de réparation", "Tourelle réparation", "Extracteur pétrole", "Compresseur plastanium", "Fonderie alliage", "Tisseuse de phase",
-    "Mélangeur pyratite", "Mélangeur explosif", "Cultivateur", "Presse à spores", "Centrifugeuse", "Presse multiple", "Creuset à silicium", "Pulvérisateur", "Fonderie scories", "Séparateur", "Désassembleur", "Mélangeur cryofluide", "Incinérateur", "Pompe rotative", "Pompe à impulsions", "Extracteur d'eau", "Conteneur liquide", "Réservoir", "Conduit à impulsions", "Conduit blindé", "Conduit phasé", "Foreuse à souffle", "Pont phasé", "Convoyeur blindé", "Générateur différentiel", "Générateur RTG", "Réacteur au thorium", "Réacteur à impact", "Grand panneau solaire", "Tour à surtension", "Très grand mur ferraille", "Mur ferraille géant", "Usine navale", "Reconstructeur exponentiel", "Reconstructeur tétratif", "Noyau : Fondation", "Noyau : Épicentre", "Rampe de lancement", "Aire d'atterrissage", "Accélérateur interplanétaire", "Catapulte électromagnétique", "Convoyeur au plastanium"}};
+    "Mélangeur pyratite", "Mélangeur explosif", "Cultivateur", "Presse à spores", "Centrifugeuse", "Presse multiple", "Creuset à silicium", "Pulvérisateur", "Fonderie scories", "Séparateur", "Désassembleur", "Mélangeur cryofluide", "Incinérateur", "Pompe rotative", "Pompe à impulsions", "Extracteur d'eau", "Conteneur liquide", "Réservoir", "Conduit à impulsions", "Conduit blindé", "Conduit phasé", "Foreuse à souffle", "Pont phasé", "Convoyeur blindé", "Générateur différentiel", "Générateur RTG", "Réacteur au thorium", "Réacteur à impact", "Grand panneau solaire", "Tour à surtension", "Très grand mur ferraille", "Mur ferraille géant", "Usine navale", "Reconstructeur exponentiel", "Reconstructeur tétratif", "Noyau : Fondation", "Noyau : Épicentre", "Rampe de lancement", "Aire d'atterrissage", "Accélérateur interplanétaire", "Catapulte électromagnétique", "Convoyeur au plastanium", "Conduit", "Routeur de conduit", "Pont de conduit", "Conduit à débordement", "Foreuse à plasma", "Broyeur de falaise", "Condenseur à turbine", "Transmetteur à faisceau", "Mur en béryllium", "Grand mur en béryllium", "Brèche", "Four à arc", "Fabricateur de chars"}};
 
 
 // "85 [copper] 45 [lead]": each resource of a cost, red when there is not enough of it.
@@ -984,7 +986,7 @@ static void newGame(int sector) {
     gameInit(&game, mapW, mapH, coreX, coreY, tileData);
     gameSetSector(&game, sector);
     game.timed = true;
-    game.unlocked = progress.researched;
+    game.unlocked = gameSectorBlocks(&progress, sector);
     banked = false;
     gameSetDifficulty(&game, settings.difficulty);
     game.waveTimer *= game.waveScale;
@@ -1486,7 +1488,7 @@ int main(void) {
                 if (t.py >= 206 && t.px >= 8 && t.px < 104) treeInGame = false;
                 if (t.py >= 206 && t.px >= 112 && t.px < 168) treeCard = !treeCard;
                 if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, game.inventory)) {
-                    game.unlocked = progress.researched;
+                    game.unlocked = gameSectorBlocks(&progress, game.sector);
                     click(SND_UI_UNLOCK);
                     writeProgress();
                     storeGame();             // keep the spent copper spent

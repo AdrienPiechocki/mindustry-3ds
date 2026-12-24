@@ -11,7 +11,7 @@ import msav
 
 repo, out, names = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
 TILE = 16
-ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod"]      # ids 1..13
+ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod", "beryllium", "tungsten", "oxide", "carbide"]      # ids 1..13
 
 files = {p.stem: p for p in (repo / "core/assets-raw/sprites").rglob("*.png")}
 
@@ -54,6 +54,9 @@ armored += [flipped(f"armored-conveyor-{t}-{k}") for t in (1, 2) for k in range(
 stacked = [sprite(f"plastanium-conveyor-{t if t < 3 else 0}") for t in range(5) for k in range(4)]
 stacked += [flipped(f"plastanium-conveyor-{t}") for t in (1, 2) for k in range(4)]
 
+# the duct's shapes, without the items' run
+ducts = [sprite(f"duct-top-{t}") for t in range(5) for k in range(4)] + [flipped(f"duct-top-{t}") for t in (1, 2) for k in range(4)]
+
 # the picture of a block: some are only drawn in layers
 def first(name):
     return next(k for k in (f"{name}-preview", name, f"{name}-bottom", f"{name}-0-0", f"{name}1", f"{name}-top-0") if k in files)
@@ -77,7 +80,7 @@ def logo():
 
 MORE_UNITS = ("poly", "mega", "quad", "oct", "quasar", "vela", "corvus", "antumbra", "eclipse", "scepter", "reign",
               "arkyid", "toxopid", "risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires",
-              "navanax", "mono")
+              "navanax", "mono", "stell")
 ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_LOGO": [logo()],
        # campaign, custom game, load, editor, settings, about, quit
@@ -192,6 +195,14 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_ACCELERATOR": [sprite(first("interplanetary-accelerator"))], "SPR_MASSDRIVER": [sprite(first("mass-driver"))],
        "SPR_STACK": [sprite(first("plastanium-conveyor"))],
        "SPR_STACKBELT": stacked,
+       "SPR_DUCT": [sprite("duct-top-0")], "SPR_DROUTER": [sprite(first("duct-router"))],
+       "SPR_DBRIDGE": [sprite(first("duct-bridge"))], "SPR_DOVERFLOW": [sprite(first("overflow-duct"))],
+       "SPR_BORE": [sprite(first("plasma-bore"))], "SPR_CRUSHER": [sprite(first("cliff-crusher"))],
+       "SPR_CONDENSER": [sprite(first("turbine-condenser"))], "SPR_BEAMNODE": [sprite(first("beam-node"))],
+       "SPR_BEWALL": [sprite(first("beryllium-wall"))], "SPR_BEBIG": [sprite(first("beryllium-wall-large"))],
+       "SPR_BREACH": [sprite(first("breach"))], "SPR_ARCFURNACE": [sprite(first("silicon-arc-furnace"))],
+       "SPR_TANKFAB": [sprite(first("tank-fabricator"))], "SPR_BASTION": [sprite(first("core-bastion"))],
+       "SPR_DUCTBELT": ducts,
        "SPR_EXPONENTIAL": [sprite(first("exponential-reconstructor"))],
        "SPR_TETRATIVE": [sprite(first("tetrative-reconstructor"))],
        "SPR_PPIPE": [sprite(f"pulse-conduit-top-{t}") for t in range(5)] + [flipped(f"pulse-conduit-top-{t}") for t in (1, 2)],
@@ -214,11 +225,13 @@ WORKERS = {"mend-projector": 3, "force-projector": 4, "repair-point": 5, "repair
 UNIT_NAMES = re.findall(r'"([\w-]+)"', re.search(r"UNIT_NAMES = \[(.*?)\]", (out / "tools/gen_blocks.py").read_text(), re.S).group(1))
 DIRS = ((1, 0), (0, 1), (-1, 0), (0, -1))             # rotations, y pointing up as in the map
 
+ENEMIES = {2}                                        # the team of the sector being converted: 3 on Erekir
+
 def production(w, h, block, teams, raws):
     """The enemy factories: the unit each one is set to make, and the reconstructors its units go through."""
     at = {}                                          # tile -> the building covering it
     for i, b in enumerate(block):
-        if teams.get(i) != 2 or b not in BLOCKS: continue
+        if teams.get(i) not in ENEMIES or b not in BLOCKS: continue
         size = BLOCKS[b].get("size", 1)
         for dy in range(size):
             for dx in range(size): at[(i % w - (size - 1) // 2 + dx, i // w - (size - 1) // 2 + dy)] = i
@@ -244,7 +257,7 @@ def production(w, h, block, teams, raws):
 
     makers = []
     for i, b in enumerate(block):
-        if teams.get(i) != 2 or not b.endswith("-factory") or b not in BLOCKS or "plans" not in BLOCKS[b]: continue
+        if teams.get(i) not in ENEMIES or not b.endswith("-factory") or b not in BLOCKS or "plans" not in BLOCKS[b]: continue
         plan = int.from_bytes(raws[i][-11:-9], "big", signed=True)
         if not 0 <= plan < len(BLOCKS[b]["plans"]): continue
         made = BLOCKS[b]["plans"][plan]
@@ -255,6 +268,7 @@ def production(w, h, block, teams, raws):
 def convert(number, name):
     teams, raws = {}, {}
     w, h, floor, ore, block = msav.read(msav.map_of(repo, out, name), teams, raws)
+    ENEMIES.clear(); ENEMIES.update({2, 3} if name == "onset" else {2})
     n = w * h
     makers = production(w, h, block, teams, raws)
     def place(i):                                    # the bottom-left tile of a building, on screen
@@ -274,7 +288,7 @@ def convert(number, name):
     # enemy buildings are not part of the ground: they can be destroyed
     foes = []
     for i, b in enumerate(block):
-        if teams.get(i) != 2 or b not in BLOCKS: continue
+        if teams.get(i) not in ENEMIES or b not in BLOCKS: continue
         size = BLOCKS[b].get("size", 1)
         x = i % w - (size - 1) // 2
         y = h - 1 - i // w + (size - 1) // 2                # bottom-left tile on screen
@@ -307,7 +321,10 @@ def convert(number, name):
         for x in range(w):
             src, dst = (h - 1 - y) * w + x, y * w + x
             item = ore[src][4:] if ore[src].startswith("ore-") else DROPS.get(floor[src])
+            if item and item.startswith("wall-"): item = item[5:]                 # mined from the side
+            if block[src] == "graphitic-wall": item = "graphite"
             code = ITEMS.index(item) + 1 if item in ITEMS else 0
+            if not code and floor[src].endswith("-vent") and block[src] == "air": code = 31
             b = block[src]
             solid = b != "air" and not ("boulder" in b or "bush" in b)
             # shallow water can be walked and built on; bit 6 lets a pump stand there

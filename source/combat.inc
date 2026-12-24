@@ -38,6 +38,12 @@ void gameSetSector(Game *g, int sector) {
     g->waveTimer = SECTORS[sector].firstWaveTicks;
     g->lastWave = SECTORS[sector].lastWave;
     g->inventory[ITEM_COPPER] = SECTORS[sector].copper;
+    if (SECTORS[sector].planet) {                        // Erekir: a bastion, and beryllium to start with
+        g->inventory[ITEM_COPPER] = 0;
+        g->inventory[ITEM_BERYLLIUM] = 300;
+        g->inventory[ITEM_GRAPHITE] = 120;
+        g->coreHealth = BASTION_HEALTH;
+    }
 }
 
 // Where a unit of this kind appears for spawn point p: ships on water, walkers on dry land.
@@ -422,6 +428,7 @@ static void burst(Game *g, const Bullet *b) {
 // The line of each turret in FOE_TURRETS, which holds how it turns and how much it scatters.
 static const FoeTurret *turretOf(int kind) {
     switch (kind) {                                       // the newer ones, in the table's order
+    case CELL_BREACH: return &FOE_TURRETS[18];
     case CELL_WAVE: return &FOE_TURRETS[5];
     case CELL_SWARMER: return &FOE_TURRETS[8];
     case CELL_CYCLONE: return &FOE_TURRETS[9];
@@ -500,6 +507,7 @@ static void tickHeavy(Game *g, Defense *t, int kind) {
 
 static const AmmoDef *ammoList(int kind, int *count, int *max) {
     if (kind == CELL_DUO) { *count = 3; *max = DUO_MAX_AMMO; return DUO_AMMO; }
+    if (kind == CELL_BREACH) { *count = BREACH_AMMOS; *max = BREACH_MAX_AMMO; return BREACH_AMMO; }
     if (kind == CELL_HAIL) { *count = HAIL_AMMOS; *max = HAIL_MAX_AMMO; return HAIL_AMMO; }
     *count = SALVO_AMMOS; *max = SALVO_MAX_AMMO;
     return SALVO_AMMO;
@@ -518,7 +526,7 @@ static void tickTurret(Game *g, Defense *t, int kind) {
     }
     if (t->reload > 0) t->reload--;
     int at = t->y * g->w + t->x;                         // water makes turrets reload faster
-    float use = kind == CELL_DUO ? DUO_COOLANT : kind == CELL_SCATTER ? SCATTER_COOLANT
+    float use = kind == CELL_DUO || kind == CELL_BREACH ? DUO_COOLANT : kind == CELL_SCATTER ? SCATTER_COOLANT
               : kind == CELL_HAIL ? HAIL_COOLANT : kind == CELL_SALVO ? SALVO_COOLANT : SCORCH_COOLANT;
     if (t->reload > 0 && g->liquid[at] >= use && coolantOf(g->fluid[at]) > 0) {
         g->liquid[at] -= use;
@@ -530,12 +538,12 @@ static void tickTurret(Game *g, Defense *t, int kind) {
     // scatter only shoots what flies, scorch and hail only what walks
     float cx = t->x + gameSize(kind - 1) * 0.5f, cy = t->y + 1 - gameSize(kind - 1) * 0.5f;
     const AmmoDef *a = NULL;                             // the loaded ammunition
-    if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO) {
+    if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO || kind == CELL_BREACH) {
         int count, max;
         a = ammoList(kind, &count, &max);
         while (t->item && a->item != t->item) a++;
     }
-    float best = kind == CELL_DUO ? DUO_RANGE : kind == CELL_SCATTER ? SCATTER_RANGE
+    float best = kind == CELL_BREACH ? BREACH_RANGE : kind == CELL_DUO ? DUO_RANGE : kind == CELL_SCATTER ? SCATTER_RANGE
                : kind == CELL_HAIL ? HAIL_RANGE : kind == CELL_SALVO ? SALVO_RANGE : SCORCH_RANGE;
     if (a && t->ammo) best += a->range;                  // some ammunition flies further
     float range = best;
@@ -608,7 +616,7 @@ static void tickTurret(Game *g, Defense *t, int kind) {
 #define MINE_RANGE 8.75f
 static bool droneCanMine(const Game *g, int cell) {
     int item = g->tiles[cell] & TILE_ITEM;                 // tier 1: no coal
-    return item && item != ITEM_COAL && item != ITEM_TITANIUM && !(g->tiles[cell] & 0x80) && g->kind[cell] == CELL_EMPTY
+    return item && item != TILE_VENT && item != ITEM_COAL && item != ITEM_TITANIUM && item != ITEM_TUNGSTEN && !(g->tiles[cell] & 0x80) && g->kind[cell] == CELL_EMPTY
         && !g->foeAt[cell];
 }
 

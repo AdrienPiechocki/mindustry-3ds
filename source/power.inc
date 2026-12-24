@@ -17,6 +17,8 @@ static float powerUse(int kind) {
     case CELL_PHBRIDGE: case CELL_PHCONDUIT: return PHASE_POWER;
     case CELL_INCINERATOR: return INCINERATOR_POWER;
     case CELL_ADVPAD: return ADVPAD_POWER;
+    case CELL_BORE: return BORE_POWER;
+    case CELL_CRUSHER: return CRUSHER_POWER;
     case CELL_MASSDRIVER: return DRIVER_POWER;
     case CELL_ACCELERATOR: return ACCELERATOR_POWER;
     case CELL_IMPACT: return IMPACT_INPUT;
@@ -26,8 +28,8 @@ static float powerUse(int kind) {
 static bool usesPower(int kind) { return kind == CELL_NODE || kind == CELL_GENERATOR || kind == CELL_MENDER
     || kind == CELL_STEAM || kind == CELL_KILN || kind == CELL_SMELTER || kind == CELL_ARC || kind == CELL_LANCER || isFactory(kind)
     || kind == CELL_BATTERY || kind == CELL_BIGBATTERY || kind == CELL_BIGNODE || kind == CELL_SOLAR || kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR
-    || kind == CELL_BIGSOLAR || kind == CELL_SURGETOWER || powerUse(kind) > 0; }
-static float nodeRange(int kind) { return kind == CELL_NODE ? NODE_RANGE : kind == CELL_BIGNODE ? BIG_NODE_RANGE : kind == CELL_SURGETOWER ? SURGETOWER_RANGE : 0; }
+    || kind == CELL_BIGSOLAR || kind == CELL_SURGETOWER || kind == CELL_CONDENSER || kind == CELL_BEAMNODE || powerUse(kind) > 0; }
+static float nodeRange(int kind) { return kind == CELL_NODE ? NODE_RANGE : kind == CELL_BIGNODE ? BIG_NODE_RANGE : kind == CELL_SURGETOWER ? SURGETOWER_RANGE : kind == CELL_BEAMNODE ? BEAM_RANGE : 0; }
 static int gap(int a0, int a1, int b0, int b1) { return a0 > b1 ? a0 - b1 : b0 > a1 ? b0 - a1 : 0; }
 
 // As in the game: touching blocks share power, and a node reaches any power block around it.
@@ -103,7 +105,8 @@ static void tickPower(Game *g) {
                 g->liquid[cell] -= STEAM_WATER;
                 supply[netOf[i]] += STEAM_POWER;
             }
-        } else if (kind == CELL_SOLAR) supply[netOf[i]] += SOLAR_POWER;
+        } else if (kind == CELL_CONDENSER) supply[netOf[i]] += CONDENSER_POWER * vents(g, d->x, d->y);
+        else if (kind == CELL_SOLAR) supply[netOf[i]] += SOLAR_POWER;
         else if (kind == CELL_BIGSOLAR) supply[netOf[i]] += BIGSOLAR_POWER;
         else if (kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR || kind == CELL_IMPACT) {
             float made = heavyPower(g, d, kind, d->item > 500);       // item: an impact reactor's own supply
@@ -144,7 +147,7 @@ static void tickPower(Game *g) {
         float share = netOf[i] >= 0 && demand[netOf[i]] > 0 ? supply[netOf[i]] / demand[netOf[i]] : 0;
         if (share > 1) share = 1;
         if (kind == CELL_ARC || kind == CELL_LANCER) { d->item = (int)(share * 1000); continue; }   // angle is the aim
-        if (kind >= CELL_ADVPAD && kind <= CELL_MASSDRIVER) { d->angle = share; continue; }
+        if ((kind >= CELL_ADVPAD && kind <= CELL_MASSDRIVER) || kind == CELL_BORE || kind == CELL_CRUSHER) { d->angle = share; continue; }
         if (powerUse(kind) > 0 && !isCrafter(kind)) { d->item = (int)(share * 1000); continue; }
         if (kind != CELL_MENDER) { d->angle = share; continue; }
         d->item = share > 0;                                 // powered

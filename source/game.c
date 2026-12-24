@@ -20,7 +20,7 @@
 #define DRONE_TRANSFER 27.5f
 
 static const int DX[4] = {1, 0, -1, 0}, DY[4] = {0, 1, 0, -1};
-static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0, 0, 0, 3, 4, 0, 0, 0, 0, 0, 0};
+static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0, 0, 0, 3, 4, 0, 0, 0, 0, 0, 0, 3, 5, 0, 0};
 #define SAILABLE(tile) (((tile) & 0x60) == 0x40)        // water, not tar
 
 void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles) {
@@ -47,7 +47,8 @@ bool gameAffordable(const int *inventory, int tool) {
 
 static int toolOf(int kind) { return kind - 1; }
 static int sizeOf(int kind) { return BLOCKS[kind - 1].size; }
-bool isBelt(int kind) { return kind == CELL_CONVEYOR || kind == CELL_TICONVEYOR || kind == CELL_ARMORED || kind == CELL_STACK; }
+bool isBelt(int kind) { return kind == CELL_CONVEYOR || kind == CELL_TICONVEYOR || kind == CELL_ARMORED || kind == CELL_STACK || kind == CELL_DUCT; }
+static bool isRouter(int kind) { return kind == CELL_ROUTER || kind == CELL_DROUTER; }
 static bool isBeltTool(int tool) { return isBelt(tool + 1); }
 static bool isConduit(int kind) { return kind == CELL_CONDUIT || kind == CELL_PCONDUIT || kind == CELL_PLCONDUIT; }
 static bool isPipeTool(int tool) { return isConduit(tool + 1); }
@@ -56,7 +57,7 @@ static bool isTank(int kind) { return kind == CELL_LROUTER || kind == CELL_LCONT
 bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL || kind == CELL_LDRILL || kind == CELL_BLASTDRILL; }
 bool isFactory(int kind) {
     return kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_ADDITIVE || kind == CELL_MULTI
-        || kind == CELL_NAVAL || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE;
+        || kind == CELL_NAVAL || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE || kind == CELL_TANKFAB;
 }
 // Ships are built on the water.
 static bool onWater(int tool) { return tool == TOOL_PUMP || tool == TOOL_RPUMP || tool == TOOL_IPUMP || tool == TOOL_NAVAL; }
@@ -86,6 +87,7 @@ static bool feedShells(Defense *t, int kind, int item);
 #include "defense.inc"
 static bool dump(Game *g, int x, int y, int *next, int item);
 #include "industry.inc"
+#include "erekir.inc"
 #include "transfer.inc"
 
 // Which item a drill with this bottom-left tile would mine, and on how many tiles.
@@ -94,7 +96,7 @@ static int drillOre(const Game *g, int x, int y, int tool, int *amount) {
     int count[ITEM_COUNT] = {0}, best = ITEM_NONE;
     for (int dy = 1 - size; dy <= 0; dy++)
         for (int dx = 0; dx < size; dx++)
-            if (inside(g, x + dx, y + dy)) count[g->tiles[(y + dy) * g->w + x + dx] & TILE_ITEM]++;
+            if (inside(g, x + dx, y + dy)) count[tileOre(g->tiles[(y + dy) * g->w + x + dx])]++;
     // sand and scrap only win when there is nothing better, as in the game
     for (int i = 1; i < ITEM_COUNT; i++) {
         if (!count[i] || HARDNESS[i] > tier) continue;
@@ -123,6 +125,9 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
         for (int dx = 0; dx < size; dx++)
             if (!isFree(g, x + dx, y + dy, onWater(tool))) return false;
     if (isBeltTool(tool)) return g->conveyorCount < MAX_CONVEYORS;
+    if (tool == TOOL_BORE) { int item, side; return g->defenseCount < MAX_DEFENSES && boreAim(g, x, y, &item, &side) > 0; }
+    if (tool == TOOL_CRUSHER) return g->defenseCount < MAX_DEFENSES && crusherWalls(g, x, y) > 0;
+    if (tool == TOOL_CONDENSER) return g->defenseCount < MAX_DEFENSES && vents(g, x, y) > 0;
     if (isDrillTool(tool))
         return g->drillCount < MAX_DRILLS && drillOre(g, x, y, tool, &amount) != ITEM_NONE;
     return g->defenseCount < MAX_DEFENSES;
@@ -238,7 +243,8 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
         if (isPipeTool(tool)) g->defenses[g->defenseCount].from = dir;
         if (tool == TOOL_REACTOR || tool == TOOL_IMPACT) g->defenses[g->defenseCount].angle = 0;
         if (tool == TOOL_KILN || tool == TOOL_SMELTER || isFactory(tool + 1) || isCrafter(tool + 1)) g->defenses[g->defenseCount].angle = 0;
-        if (tool >= TOOL_ADVPAD && tool <= TOOL_MASSDRIVER) g->defenses[g->defenseCount].angle = 0;
+        if ((tool >= TOOL_ADVPAD && tool <= TOOL_MASSDRIVER) || tool == TOOL_BORE || tool == TOOL_CRUSHER)
+            g->defenses[g->defenseCount].angle = 0;
         occupy(g, x, y, tool + 1, g->defenseCount++);
         if (tool == TOOL_MASSDRIVER) linkDriver(g, y * g->w + x);
         if (isBridge(tool + 1)) {                              // led from the bridge placed before
@@ -400,9 +406,9 @@ bool gameCanReplace(const Game *g, int tool, int x, int y) {
         taken++;
         // starting a belt or a pipe must not destroy anything that took some work
         if ((isBeltTool(tool) || isPipeTool(tool)) && !isBelt(kind) && !isConduit(kind)
-            && kind != CELL_ROUTER && kind != CELL_JUNCTION && kind != CELL_WALL && kind != CELL_BIGWALL
+            && !isRouter(kind) && kind != CELL_JUNCTION && kind != CELL_WALL && kind != CELL_BIGWALL
             && kind != CELL_LROUTER && kind != CELL_LJUNCTION && !isSorter(kind) && !isBridge(kind)
-            && kind != CELL_OVERFLOW && kind != CELL_UNDERFLOW) return false;
+            && kind != CELL_OVERFLOW && kind != CELL_UNDERFLOW && kind != CELL_DOVERFLOW) return false;
         // the same block in the same place: nothing to do
         if (kind == tool + 1 && anchor(g, cells[i]) == y * g->w + x) return false;
     }
@@ -441,6 +447,18 @@ bool sectorUnlocked(const Progress *p, int sector) {
     for (int i = 0; i < TOOL_WORDS; i++) if (s->blocks.word[i] & ~p->researched.word[i]) return false;
     for (int i = 0; i < TOOL_WORDS; i++) if (s->after.word[i] & ~p->captured.word[i]) return false;
     return true;
+}
+
+// Each planet has its own blocks; Erekir starts with what its first sector needs.
+Bits gameSectorBlocks(const Progress *p, int sector) {
+    static const int START[] = {TOOL_DUCT, TOOL_DROUTER, TOOL_DBRIDGE, TOOL_BORE, TOOL_CRUSHER, TOOL_CONDENSER, TOOL_BEAMNODE,
+                                TOOL_BEWALL, TOOL_BREACH, TOOL_ARCFURNACE, TOOL_TANKFAB};
+    Bits b = p->researched;
+    bool erekir = SECTORS[sector].planet == 1;
+    for (int t = 0; t < TOOL_COUNT; t++)
+        if ((t >= TOOL_DUCT) != erekir) b.word[t / 32] &= ~(1u << (t % 32));
+    for (int i = 0; erekir && i < (int)(sizeof START / sizeof *START); i++) bitSet(&b, START[i]);
+    return b;
 }
 
 int progressTurn(Progress *p, const Bits *eligible, const Bits *near, uint32_t roll) {
@@ -511,8 +529,8 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     if (!inside(g, x, y)) return false;
     if (g->kind[y * g->w + x] != CELL_EMPTY && !gameReady(g, y * g->w + x)) return false;
     int kind = g->kind[y * g->w + x];
-    if ((kind >= CELL_BRIDGE && kind <= CELL_VAULT) || kind == CELL_PHBRIDGE) return logisticsTake(g, x, y, dir, item);
-    if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO) {   // one kind of shell at a time
+    if ((kind >= CELL_BRIDGE && kind <= CELL_VAULT) || kind == CELL_PHBRIDGE || kind == CELL_DBRIDGE || kind == CELL_DOVERFLOW) return logisticsTake(g, x, y, dir, item);
+    if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO || kind == CELL_BREACH) {   // one kind of shell at a time
         Defense *t = &g->defenses[g->index[y * g->w + x]];
         int count, max;
         const AmmoDef *list = ammoList(kind, &count, &max);
@@ -590,7 +608,7 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
         if (kind == CELL_SCATTER) t->item = item;
         return true;
     }
-    if (g->kind[y * g->w + x] == CELL_ROUTER) {
+    if (isRouter(g->kind[y * g->w + x])) {
         Defense *r = &g->defenses[g->index[y * g->w + x]];
         if (r->item) return false;
         r->item = item;
@@ -621,7 +639,7 @@ static bool feeds(const Game *g, const Conveyor *c, int side) {
     int cell = y * g->w + x;
     int kind = g->kind[cell];
     if (isDrill(kind) || kind == CELL_PRESS || kind == CELL_KILN || kind == CELL_SMELTER
-        || kind == CELL_ROUTER || kind == CELL_JUNCTION || (kind >= CELL_BRIDGE && kind <= CELL_DISTRIBUTOR)
+        || isRouter(kind) || kind == CELL_DOVERFLOW || kind == CELL_JUNCTION || (kind >= CELL_BRIDGE && kind <= CELL_DISTRIBUTOR)
         || kind == CELL_UNLOADER || kind == CELL_PHBRIDGE || isCrafter(kind)) return true;
     return isBelt(kind) && g->conveyors[g->index[cell]].dir == (side + 2) % 4;
 }
@@ -685,7 +703,7 @@ static void tickRouter(Game *g, Defense *r) {
     for (int k = 0; k < 4; k++) {
         int d = (r->next + k) % 4, x = r->x + DX[d], y = r->y + DY[d];
         // as in the game, only a hand-over to another router has to wait
-        if (r->progress < 1 && inside(g, x, y) && g->kind[y * g->w + x] == CELL_ROUTER) continue;
+        if (r->progress < 1 && inside(g, x, y) && isRouter(g->kind[y * g->w + x])) continue;
         if (offer(g, x, y, d, r->item)) {
             r->item = ITEM_NONE;
             r->next = (d + 1) % 4;
@@ -794,7 +812,10 @@ void gameTick(Game *g) {
         Defense *b = &g->defenses[i];
         if (g->todo[b->y * g->w + b->x]) continue;
         int kind = g->kind[b->y * g->w + b->x];
-        if (kind == CELL_ROUTER) tickRouter(g, b);
+        if (isRouter(kind)) tickRouter(g, b);
+        else if (kind == CELL_BORE) tickBore(g, b);
+        else if (kind == CELL_CRUSHER) tickCrusher(g, b);
+        else if (kind == CELL_DBRIDGE) tickBridge(g, b);
         else if (kind == CELL_JUNCTION) tickJunction(g, b);
         else if (kind == CELL_PRESS) tickPress(g, b);
         else if (kind == CELL_KILN || kind == CELL_SMELTER) tickCrafter(g, b, kind);

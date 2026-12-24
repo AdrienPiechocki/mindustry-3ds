@@ -94,7 +94,8 @@ for number, name in enumerate(names):
             what = ITEMS.index(item) + 1 if item in ITEMS else -1
         elif kind in ("DestroyBlock", "DestroyBlocks"):
             spot = o.get("pos") or (o.get("positions") or [{}])[-1]
-            x, y = int(spot.get("x", 0)), height - 1 - int(spot.get("y", 0))
+            left, low = msav.offset(msav.map_of(repo, root, name))
+            x, y = int(spot.get("x", 0)) - left, height - 1 - (int(spot.get("y", 0)) - low)
         count = int(float(o.get("count") or o.get("amount") or 1))
         # what the port has no way to check is taken as done
         code = KINDS.index(kind) if kind in KINDS and what >= 0 else -1

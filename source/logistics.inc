@@ -5,10 +5,10 @@
 static bool offer(Game *g, int x, int y, int dir, int item);
 
 static bool isStore(int kind) { return kind == CELL_CONTAINER || kind == CELL_VAULT; }
-static bool isBridge(int kind) { return kind == CELL_BRIDGE || kind == CELL_BCONDUIT || kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT; }
-static int bridgeRange(int kind) { return kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT ? PHASE_RANGE : BRIDGE_RANGE; }
+static bool isBridge(int kind) { return kind == CELL_BRIDGE || kind == CELL_BCONDUIT || kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT || kind == CELL_DBRIDGE; }
+static int bridgeRange(int kind) { return kind == CELL_DBRIDGE ? DUCT_BRIDGE_RANGE : kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT ? PHASE_RANGE : BRIDGE_RANGE; }
 static bool isSorter(int kind) { return kind == CELL_SORTER || kind == CELL_INVSORTER; }
-int factoryChoices(int kind) { return kind == CELL_FACTORY ? GROUND_PLANS : kind == CELL_AIR ? AIR_PLANS : kind == CELL_NAVAL ? NAVAL_PLANS : 0; }
+int factoryChoices(int kind) { return kind == CELL_FACTORY ? GROUND_PLANS : kind == CELL_AIR ? AIR_PLANS : kind == CELL_NAVAL ? NAVAL_PLANS : kind == CELL_TANKFAB ? TANKFAB_PLANS : 0; }
 
 int gameStored(const Game *g, const Defense *d, int item) {
     (void)g;
@@ -93,14 +93,14 @@ static bool logisticsTake(Game *g, int x, int y, int dir, int item) {
         d->item = item;
         return true;
     }
-    if (!isSorter(kind) && kind != CELL_OVERFLOW && kind != CELL_UNDERFLOW) return false;
+    if (!isSorter(kind) && kind != CELL_OVERFLOW && kind != CELL_UNDERFLOW && kind != CELL_DOVERFLOW) return false;
     // these pass the item on at once; a ring of them must not go round for ever
     static int depth;
     if (depth >= 4) return false;
     bool straight = isSorter(kind) && (item == d->ammo) == (kind == CELL_SORTER), done = false;
     depth++;
     for (int step = 0; step < 2 && !done; step++) {
-        bool forward = isSorter(kind) ? straight : (kind == CELL_OVERFLOW) == (step == 0);
+        bool forward = isSorter(kind) ? straight : (kind == CELL_OVERFLOW || kind == CELL_DOVERFLOW) == (step == 0);
         if (forward) done = offer(g, x + DX[dir], y + DY[dir], dir, item);
         else for (int k = 0; k < 2 && !done; k++) {       // the two sides in turn
             int side = (dir + ((d->next + k) % 2 ? 3 : 1)) % 4;

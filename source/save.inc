@@ -217,7 +217,9 @@ bool progressWrite(const Progress *p, FILE *f) {
     uint32_t sectors = SECTOR_COUNT;
     PUT(magic); PUT(tools); PUT(items); PUT(sectors); PUT(p->captured); PUT(p->researched); PUT(p->reserve);
     for (int t = 0; t < TOOL_COUNT; t++) PUT(p->paid[t]);
-    PUT(p->contested); PUT(p->held); PUT(p->clock); PUT(p->produce);
+    PUT(p->contested); PUT(p->held);
+    if (SECTOR_COUNT & 1) { uint16_t pad = 0; PUT(pad); }      // the reader counts in words
+    PUT(p->clock); PUT(p->produce);
     return true;
 }
 

@@ -1,4 +1,5 @@
 """Reader for Mindustry map files (.msav), GPL-3.0. Formats taken from SaveVersion.java."""
+import re
 import io, struct, zlib
 
 class _R:
@@ -7,12 +8,32 @@ class _R:
     def utf(s): return s.f.read(s.u("H")).decode()
     def chunk(s): return _R(s.f.read(s.u("i")))
 
-def read(path, teams=None, raws=None):
+def area(meta):
+    """Erekir maps are played in a part of their ground only: (x, y, width, height), or None."""
+    if b"planet:erekir" not in meta or b"limitMapArea:true" not in meta: return None
+    return tuple(int(re.search(k + rb":(\d+)", meta).group(1)) for k in (b"limitX", b"limitY", b"limitWidth", b"limitHeight"))
+
+def cropped(crop, w, h, block):
+    x0, y0, cw, ch = crop
+    x1, y1 = x0 + cw, y0 + ch
+    for i, b in enumerate(block):
+        if b.startswith("core"):
+            x, y = i % w, i // w
+            x0, y0, x1, y1 = min(x0, x - 14), min(y0, y - 14), max(x1, x + 15), max(y1, y + 15)
+    x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, w), min(y1, h)
+    return x0, y0, x1 - x0, y1 - y0
+
+def offset(path):
+    """Where the played part starts in the whole map."""
+    return read(path, at=True)
+
+def read(path, teams=None, raws=None, at=False):
     """Returns width, height and three lists of block names (floor, ore, block), y pointing up."""
     r = _R(zlib.decompress(path.read_bytes()))
     assert r.f.read(4) == b"MSAV"
     version = r.u("i")
-    r.chunk()                                   # meta
+    meta = r.chunk()
+    crop = area(meta.f.read())
     if version >= 12: r.chunk()                 # patches come before the content list
     content = r.chunk()
     if version == 11: r.chunk()                 # ...but after it in version 11
@@ -53,10 +74,23 @@ def read(path, teams=None, raws=None):
             i += run
         i += 1
     assert m.f.read() == b"", "map region not fully read"
-    return w, h, floor, ore, block
+    if crop:                                    # the first area, widened to take in every base
+        crop = cropped(crop, w, h, block)
+        if at: return crop[:2]
+    if crop:                                    # keep the part of the map that is played
+        x0, y0, cw, ch = crop
+        keep = [(y0 + y) * w + x0 + x for y in range(ch) for x in range(cw)]
+        for extra in (teams, raws):
+            if extra is None: continue
+            moved = {j: extra[i] for j, i in enumerate(keep) if i in extra}
+            extra.clear(); extra.update(moved)
+        floor, ore, block = ([layer[i] for i in keep] for layer in (floor, ore, block))
+        return cw, ch, floor, ore, block
+    return (0, 0) if at else (w, h, floor, ore, block)
 
 def map_of(repo, root, name):
     """Where the map of a sector is: named ones, hand-made numbered ones, or generated ones."""
+    if name == "onset": return repo / "core/assets/maps/erekir/onset.msav"
     if not name.startswith("sector-"): return repo / f"core/assets/maps/serpulo/{name}.msav"
     hidden = repo / f"core/assets/maps/serpulo/hidden/{name[7:]}.msav"
     return hidden if hidden.exists() else root / f"data/sectors/{name}.msav"

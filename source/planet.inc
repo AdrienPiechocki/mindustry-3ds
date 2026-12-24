@@ -7,6 +7,7 @@ enum { PLANET_NONE, PLANET_PLAY, PLANET_TREE, PLANET_BACK, PLANET_TUTORIAL };
 
 static float viewLon, viewLat, viewRadius = 135;
 static int picked;                           // the chosen sector
+#define ON_PLANET(i) (SECTORS[i].planet == SECTORS[picked].planet)   // one globe shows one planet
 static bool gliding;                         // the globe is turning towards it
 static bool tutorialArmed;                   // replaying over a saved game asks twice
 static float axisX[3], axisY[3], axisZ[3];   // screen right, up, and towards the player
@@ -85,14 +86,26 @@ static int planetInput(u32 down, u32 held) {
     if (down & (KEY_DLEFT | KEY_DRIGHT | KEY_DUP | KEY_DDOWN)) {     // through the sectors, in order
         int at = 0, way = down & (KEY_DRIGHT | KEY_DDOWN) ? 1 : SECTOR_COUNT - 1;
         while (SECTOR_ORDER[at] != picked) at++;
-        pickSector(SECTOR_ORDER[(at + way) % SECTOR_COUNT]);
+        do at = (at + way) % SECTOR_COUNT; while (!ON_PLANET(SECTOR_ORDER[at]));
+        pickSector(SECTOR_ORDER[at]);
     }
 
     int action = PLANET_NONE;
     if (down & KEY_A) action = PLANET_PLAY;
+    if (down & KEY_Y)                                    // the other planet's first sector
+        for (int k = SECTOR_COUNT - 1; k >= 0; k--)
+            if (SECTORS[SECTOR_ORDER[k]].planet != SECTORS[picked].planet) {
+                int other = SECTORS[SECTOR_ORDER[k]].planet, first = 0;
+                while (SECTORS[SECTOR_ORDER[first]].planet != other) first++;
+                pickSector(SECTOR_ORDER[first]);
+                break;
+            }
     touchPosition t;
     if (held & KEY_TOUCH) hidTouchRead(&t);
-    if ((down & KEY_TOUCH) && t.py >= 208) {
+    if ((down & KEY_TOUCH) && t.px >= 242 && t.py < 26) {
+        for (int k = 0; k < SECTOR_COUNT; k++)
+            if (SECTORS[SECTOR_ORDER[k]].planet != SECTORS[picked].planet) { pickSector(SECTOR_ORDER[k]); break; }
+    } else if ((down & KEY_TOUCH) && t.py >= 208) {
         if (t.px < 78) action = PLANET_BACK;
         else if (t.px < 156) action = PLANET_TREE;
         else if (t.px < 234) { if (picked < 2 && unlocked(picked) && !(bitHas(&progress.contested, picked))) action = PLANET_TUTORIAL; }
@@ -119,7 +132,7 @@ static int planetInput(u32 down, u32 held) {
             float closest = 24;
             for (int i = 0; i < SECTOR_COUNT; i++) {
                 float x, y, facing = project(PLANET_SECTOR[i].v, &x, &y);
-                if (facing > 0.25f && hypotf(x - lastX, y - lastY) < closest) { closest = hypotf(x - lastX, y - lastY); best = i; }
+                if (ON_PLANET(i) && facing > 0.25f && hypotf(x - lastX, y - lastY) < closest) { closest = hypotf(x - lastX, y - lastY); best = i; }
             }
             if (best == picked) action = PLANET_PLAY;
             else if (best >= 0) pickSector(best);
@@ -176,7 +189,7 @@ static void drawPlanet(void) {
     // the way from a sector to the ones it opens
     for (int i = 0; i < SECTOR_COUNT; i++)
         for (int parent = 0; parent < SECTOR_COUNT; parent++) {
-            if (!bitHas(&SECTORS[i].after, parent)) continue;
+            if (!ON_PLANET(i) || !bitHas(&SECTORS[i].after, parent)) continue;
             float px = 0, py = 0, x, y;
             bool drawn = false;
             for (int step = 0; step <= 8; step++) {
@@ -194,7 +207,7 @@ static void drawPlanet(void) {
     for (int i = 0; i < SECTOR_COUNT; i++) {
         const PlanetSector *s = &PLANET_SECTOR[i];
         float x, y;
-        if (project(s->v, &x, &y) < 0.2f) continue;
+        if (!ON_PLANET(i) || project(s->v, &x, &y) < 0.2f) continue;
         bool open = unlocked(i), taken = bitHas(&progress.captured, i);
         u32 color = taken ? C2D_Color32(255, 211, 127, 255) : !open ? C2D_Color32(110, 110, 110, 255)
                   : SECTORS[i].attack ? C2D_Color32(240, 80, 80, 255) : C2D_Color32(255, 255, 255, 255);
@@ -220,6 +233,8 @@ static void drawPlanet(void) {
         }
         C2D_DrawCircleSolid(sx, sy, 0.7f, 5, ACCENT);
     }
+    pane(242, 2, 74, 24);
+    text(250, 7, 0.45f, GRAY, SECTORS[picked].planet ? "Serpulo >" : "Erekir >");
     planetButton(2, L("Back", "Retour"), false);
     planetButton(82, L("Tree", "Arbre"), false);
     if (picked < 2 && unlocked(picked) && !(bitHas(&progress.contested, picked)))

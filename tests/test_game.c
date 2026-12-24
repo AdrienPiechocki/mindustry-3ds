@@ -57,6 +57,7 @@ static void testIndustry(void);
 static void testUnits(void);
 static void testTransfers(void);
 static void testObjectives(void);
+static void testErekir(void);
 static void loadMakers(int sector);
 static void flat(int w, int h) {                 // an empty map with the core on the left
     static uint8_t ground[64 * 64];
@@ -716,7 +717,7 @@ int main(void) {
                 static uint8_t t[MAX_SIDE * MAX_SIDE];
                 size_t n = loadTiles(f, t, sizeof t);
                 fclose(f);
-                for (size_t i = 0; i < n; i++) ore[t[i] & TILE_ITEM] = true;
+                for (size_t i = 0; i < n; i++) ore[tileOre(t[i])] = true;
             }
             bool have[ITEM_COUNT];
             for (int i = 0; i < ITEM_COUNT; i++) have[i] = ore[i];
@@ -897,6 +898,7 @@ int main(void) {
     testUnits();
     testTransfers();
     testObjectives();
+    testErekir();
     puts("all tests passed");
     return 0;
 }
@@ -1284,7 +1286,7 @@ static void testUnits(void) {
     static uint8_t sea[64 * 64];
     for (int i = 0; i < PLAN_COUNT; i++) {
         const UnitPlan *p = &PLANS[i];
-        int tool = i < AIR_PLAN ? TOOL_FACTORY : i < NAVAL_PLAN ? TOOL_AIR : i < ADDITIVE_PLAN ? TOOL_NAVAL
+        int tool = i < AIR_PLAN ? TOOL_FACTORY : i < NAVAL_PLAN ? TOOL_AIR : i < TANKFAB_PLAN ? TOOL_NAVAL : i < ADDITIVE_PLAN ? TOOL_TANKFAB
                  : i < MULTIPLICATIVE_PLAN ? TOOL_ADDITIVE : i < EXPONENTIAL_PLAN ? TOOL_MULTI
                  : i < TETRATIVE_PLAN ? TOOL_EXPONENTIAL : TOOL_TETRATIVE;
         field();
@@ -1296,7 +1298,7 @@ static void testUnits(void) {
         powerAt(20 + gameSize(tool), 30);
         Defense *d = at(20, 30);
         if (factoryChoices(g.kind[30 * 64 + 20])) {
-            int first = tool == TOOL_FACTORY ? GROUND_PLAN : tool == TOOL_AIR ? AIR_PLAN : NAVAL_PLAN;
+            int first = tool == TOOL_FACTORY ? GROUND_PLAN : tool == TOOL_AIR ? AIR_PLAN : tool == TOOL_TANKFAB ? TANKFAB_PLAN : NAVAL_PLAN;
             gameConfigure(&g, 20, 30, i - first);
         } else {
             g.allies[0] = (Unit){.type = p->from, .x = 40, .y = 40, .hp = 100};
@@ -1422,6 +1424,32 @@ static void testObjectives(void) {
     fclose(f);
     g.hideGoals = true;
     assert(!gameObjective(&g, 0, said, sizeof said, &have, &need));
+}
+
+// Erekir: wall drills, vents and the sector's own blocks.
+static void testErekir(void) {
+    static uint8_t rock[64 * 64];
+    field();
+    memcpy(rock, g.tiles, sizeof rock);
+    g.tiles = rock;
+    rock[20 * 64 + 25] = rock[19 * 64 + 25] = 0x80 | ITEM_BERYLLIUM;
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 1000;
+    assert(gameCanBuild(&g, TOOL_BORE, 20, 20));
+    assert(!gameCanBuild(&g, TOOL_BORE, 40, 40) && !gameCanBuild(&g, TOOL_CONDENSER, 40, 40));
+    build(TOOL_BORE, 20, 20, 0);
+    build(TOOL_CONTAINER, 18, 20, 0);
+    for (int dy = -2; dy <= 0; dy++) for (int dx = 0; dx < 3; dx++) rock[(26 + dy) * 64 + 20 + dx] = TILE_VENT;
+    build(TOOL_CONDENSER, 20, 26, 0);
+    build(TOOL_BEAMNODE, 20, 22, 0);
+    for (int t = 0; t < 60 * 30; t++) gameTick(&g);
+    assert(held(18, 20, ITEM_BERYLLIUM) > 5);
+
+    static Progress p;
+    memset(&p, 0, sizeof p);
+    bitSet(&p.researched, TOOL_DUO);
+    Bits there = gameSectorBlocks(&p, SECTOR_COUNT - 1), home = gameSectorBlocks(&p, 0);
+    assert(bitHas(&there, TOOL_DUCT) && !bitHas(&there, TOOL_DUO));
+    assert(bitHas(&home, TOOL_DUO) && !bitHas(&home, TOOL_DUCT));
 }
 
 static void testRules(void) {
