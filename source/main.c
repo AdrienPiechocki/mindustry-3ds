@@ -8,9 +8,15 @@
 #include <string.h>
 #include <sys/stat.h>
 #include "game.h"
+#include "audio.h"
 #include "sprites.h"
 
 #include "sector_text.h"
+#define SAVE_DIR "sdmc:/3ds/mindustry-3ds"
+#include "settings.inc"
+#include "planet_gen.h"
+static char toast[96];
+static int toastTime;
 #define TILE 16
 #define SCREEN_W 400
 #define SCREEN_H 240
@@ -289,15 +295,15 @@ static void drawPending(int camX, int camY) {
 static void drawState(bool paused) {
     if (!paused && game.state == STATE_PLAYING) return;
     C2D_DrawRectSolid(80, 92, 0.89f, 240, 56, C2D_Color32(0, 0, 0, 220));
-    text(100, 100, 0.75f, C2D_Color32(255, 211, 127, 255), game.state == STATE_WON ? "Secteur capturé !"
-         : game.state == STATE_LOST ? "Noyau détruit" : "En pause");
-    text(100, 128, 0.45f, 0xffffffff, game.state == STATE_PLAYING ? "Touche l'icône pour reprendre"
-         : "START : menu principal");
+    text(100, 100, 0.75f, C2D_Color32(255, 211, 127, 255), game.state == STATE_WON ? (game.invaded ? L("Sector defended!", "Secteur défendu !") : L("Sector captured!", "Secteur capturé !"))
+         : game.state == STATE_LOST ? (game.invaded ? L("Sector lost", "Secteur perdu") : L("Core destroyed", "Noyau détruit")) : L("Paused", "En pause"));
+    text(100, 128, 0.45f, 0xffffffff, game.state == STATE_PLAYING ? L("Tap the icon to resume", "Touche l'icône pour reprendre")
+         : L("START: main menu", "START : menu principal"));
 }
 
 // The tutorial's current step, on the top screen: over the map, or over the menu while building.
 static void drawObjective(bool building) {
-    const char *lesson = gameTutorialText(&game);
+    const char *lesson = gameTutorialText(&game, settings.french);
     if (!lesson || game.state != STATE_PLAYING) return;
     int have, need, tool = gameTutorialTool(&game);
     gameTutorialProgress(&game, &have, &need);
@@ -306,13 +312,39 @@ static void drawObjective(bool building) {
     C2D_DrawRectSolid(x, y, 0.85f, 260, h, C2D_Color32(0, 0, 0, 240));
     C2D_DrawRectSolid(x, y, 0.86f, 2, h, C2D_Color32(255, 211, 127, 255));
     char title[40];
-    if (need) snprintf(title, sizeof title, "Objectif : %d/%d", have, need);
-    else snprintf(title, sizeof title, "Objectif");
+    if (need) snprintf(title, sizeof title, L("Objective: %d/%d", "Objectif : %d/%d"), have, need);
+    else snprintf(title, sizeof title, "%s", L("Objective", "Objectif"));
     text(x + 8, y + 4, 0.45f, C2D_Color32(255, 211, 127, 255), title);
-    if (!building) text(x + 170, y + 6, 0.34f, C2D_Color32(150, 150, 150, 255), "X long : passer");
+    if (!building) text(x + 170, y + 6, 0.34f, C2D_Color32(150, 150, 150, 255), L("Hold X: skip", "X long : passer"));
     text(x + 8, y + 20, 0.42f, 0xffffffff, lesson);
-    if (research) text(x + 8, y + 56, 0.4f, C2D_Color32(240, 120, 120, 255), "À rechercher : icône en bas à droite.");
+    if (research) text(x + 8, y + 56, 0.4f, C2D_Color32(240, 120, 120, 255), L("Research it: icon at the bottom right.", "À rechercher : icône en bas à droite."));
 }
+
+// A passing message and the frame rate, on the top screen.
+static void drawNotes(void) {
+    if (toastTime > 0) {
+        toastTime--;
+        C2D_DrawRectSolid(40, 204, 0.92f, 320, 24, C2D_Color32(0, 0, 0, 235));
+        C2D_DrawRectSolid(40, 204, 0.93f, 320, 2, C2D_Color32(240, 70, 70, 255));
+        text(52, 209, 0.45f, C2D_Color32(255, 160, 160, 255), toast);
+    }
+    static int frames, rate;
+    static u64 since;
+    frames++;
+    if (osGetTime() - since >= 1000) {
+        rate = frames;
+        frames = 0;
+        since = osGetTime();
+    }
+    if (settings.fps) {
+        char line[24];
+        snprintf(line, sizeof line, "%d %s", rate, L("fps", "img/s"));
+        C2D_DrawRectSolid(344, 226, 0.92f, 56, 14, C2D_Color32(0, 0, 0, 220));
+        text(348, 227, 0.36f, C2D_Color32(130, 220, 130, 255), line);
+    }
+}
+
+#include "music.inc"
 
 static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, int camX, int camY) {
     static const int *const GHOST[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, &SPR_DUO[1], SPR_WALL, SPR_ROUTER,
@@ -397,12 +429,19 @@ static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy) {
     for (int i = 0; i < layers; i++) sprite(sheet, ART[tool][i], cx, cy, 0, 0.6f + i * 0.02f, NULL);
 }
 
-static const char *BLOCK_NAMES[TOOL_COUNT] = {"Convoyeur", "Foreuse méca.", "Duo", "Mur de cuivre", "Routeur",
+static const char *BLOCK_NAMES[2][TOOL_COUNT] = {{"Conveyor", "Mechanical Drill", "Duo", "Copper Wall", "Router",
+    "Junction", "Large Copper Wall", "Scatter", "Scorch", "Graphite Press", "Pneumatic Drill",
+    "Power Node", "Combustion Gen.", "Mender",
+    "Mechanical Pump", "Conduit", "Liquid Router", "Liquid Junction", "Steam Generator", "Kiln", "Silicon Smelter", "Hail", "Salvo", "Ground Factory",
+    "Laser Drill", "Titanium Wall", "Large Titanium Wall", "Thorium Wall", "Large Thorium Wall", "Arc", "Lancer",
+    "Ripple", "Fuse", "Air Factory", "Additive Reconstr.", "Multiplic. Reconstr."},
+    {"Convoyeur", "Foreuse méca.", "Duo", "Mur de cuivre", "Routeur",
     "Jonction", "Grand mur", "Scatter", "Scorch", "Presse graphite", "Foreuse pneu.",
     "Nœud électrique", "Générateur", "Réparateur",
     "Pompe méca.", "Tuyau", "Routeur à eau", "Jonction à eau", "Gén. à vapeur", "Four", "Fonderie", "Hail", "Salvo", "Usine terrestre",
     "Foreuse laser", "Mur de titane", "Grand mur titane", "Mur de thorium", "Grand mur thorium", "Arc", "Lancer",
-    "Ripple", "Fuse", "Usine aérienne", "Reconstr. additif", "Reconstr. multi."};
+    "Ripple", "Fuse", "Usine aérienne", "Reconstr. additif", "Reconstr. multi."}};
+
 
 // "85 [copper] 45 [lead]": each resource of a cost, red when there is not enough of it.
 static void drawCost(C2D_SpriteSheet sheet, float x, float y, const int *cost, const int *have, int perRow) {
@@ -425,16 +464,16 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     // wave panel, with pause and "next wave" buttons
     pane(2, 2, 144, 42);
     sprite(sheet, SPR_ICON[paused ? 0 : 1], 16, 23, 0, 0.6f, NULL);
-    if (SECTORS[game.sector].attack) snprintf(line, sizeof line, "Vague %d  Noyaux %d", game.wave, game.coreCount);
-    else snprintf(line, sizeof line, "Vague %d/%d", game.wave, SECTORS[game.sector].lastWave);
+    if (SECTORS[game.sector].attack && !game.invaded) snprintf(line, sizeof line, L("Wave %d  Cores %d", "Vague %d  Noyaux %d"), game.wave, game.coreCount);
+    else snprintf(line, sizeof line, L("Wave %d/%d", "Vague %d/%d"), game.wave, game.lastWave);
     text(32, 7, 0.45f, ACCENT, line);
     int seconds = game.waveTimer / 60;
-    if (gameTutorialCalm(&game)) snprintf(line, sizeof line, "tutoriel");
+    if (gameTutorialCalm(&game)) snprintf(line, sizeof line, "%s", L("tutorial", "tutoriel"));
     else if (game.allyCount)                                  // your units and their order (B)
         snprintf(line, sizeof line, "%d:%02d  %d u. %s", seconds / 60, seconds % 60, game.allyCount,
-                 game.rally ? "groupe" : SECTORS[game.sector].attack ? "attaque" : "garde");
-    else if (game.wave < SECTORS[game.sector].lastWave) snprintf(line, sizeof line, "dans %d:%02d", seconds / 60, seconds % 60);
-    else snprintf(line, sizeof line, "ennemis : %d", game.unitCount);
+                 game.rally ? L("group", "groupe") : SECTORS[game.sector].attack && !game.invaded ? L("attack", "attaque") : L("guard", "garde"));
+    else if (game.wave < game.lastWave) snprintf(line, sizeof line, L("in %d:%02d", "dans %d:%02d"), seconds / 60, seconds % 60);
+    else snprintf(line, sizeof line, L("enemies: %d", "ennemis : %d"), game.unitCount);
     text(32, 24, 0.45f, WHITE, line);
     sprite(sheet, SPR_ICON[0], 130, 23, 0, 0.6f, NULL);
 
@@ -456,13 +495,13 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     // selected block: name and cost, red when it cannot be paid
     pane(PANEL_X, 2, 170, 84);
     blockIcon(sheet, tool, PANEL_X + 22, 24);
-    text(PANEL_X + 44, 8, 0.45f, WHITE, BLOCK_NAMES[tool]);
+    text(PANEL_X + 44, 8, 0.45f, WHITE, BLOCK_NAMES[settings.french][tool]);
     if (game.unlocked >> tool & 1) drawCost(sheet, PANEL_X + 44, 20, BLOCKS[tool].cost, game.inventory, 2);
-    else text(PANEL_X + 44, 24, 0.43f, GRAY, "à rechercher");
+    else text(PANEL_X + 44, 24, 0.43f, GRAY, L("to research", "à rechercher"));
     static const float TURN[4] = {0, (float)M_PI / 2, (float)M_PI, -(float)M_PI / 2};
     frameRect(PANEL_X + 6, 46, 158, 36, BORDER);
     sprite(sheet, SPR_ICON[2], PANEL_X + 22, 64, 0, 0.6f, NULL);
-    text(PANEL_X + 38, 57, 0.45f, WHITE, "Orientation");
+    text(PANEL_X + 38, 57, 0.45f, WHITE, L("Rotation", "Orientation"));
     sprite(sheet, SPR_CONVEYOR[0], PANEL_X + 144, 64, TURN[dir], 0.6f, NULL);
 
     // block grid and the two columns of categories
@@ -475,7 +514,7 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
         blockIcon(sheet, MENU[category][i] - 1, x + CELL / 2, y + CELL / 2);
         if (MENU[category][i] == B(tool)) frameRect(x, y, CELL, CELL, ACCENT);
     }
-    if (!game.unlocked) text(PANEL_X + 8, GRID_Y + 40, 0.42f, ACCENT, "Aucun bloc :\nouvre l'arbre\nci-dessous.");
+    if (!game.unlocked) text(PANEL_X + 8, GRID_Y + 40, 0.42f, ACCENT, L("No block yet:\nopen the tech\ntree below.", "Aucun bloc :\nouvre l'arbre\nci-dessous."));
     for (int i = 0; i < 10; i++) {
         float x = CAT_X + (i % 2) * CELL, y = GRID_Y + (i / 2) * CELL + 4;
         C2D_ImageTint tint;
@@ -485,8 +524,8 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     }
     pane(PANEL_X + 4, 192, 106, 42);
     frameRect(PANEL_X + 4, 192, 106, 42, ACCENT);
-    text(PANEL_X + 12, 198, 0.45f, ACCENT, "Construire au");
-    text(PANEL_X + 12, 214, 0.45f, ACCENT, "stylet (R)");
+    text(PANEL_X + 12, 198, 0.45f, ACCENT, L("Build with", "Construire au"));
+    text(PANEL_X + 12, 214, 0.45f, ACCENT, L("stylus (R)", "stylet (R)"));
     pane(PANEL_X + 114, 192, 54, 42);                     // tech tree
     sprite(sheet, SPR_ICON[3], PANEL_X + 141, 213, 0, 0.6f, NULL);
 }
@@ -551,7 +590,7 @@ static void remember(int tool) {
 static void drawToolbar(C2D_SpriteSheet sheet, int tool, bool erasing, int dir, bool paused, bool palette, int tab) {
     static const float TURN[4] = {0, (float)M_PI / 2, (float)M_PI, -(float)M_PI / 2};
     C2D_DrawRectSolid(0, BAR_Y, 0.5f, 320, 240 - BAR_Y, C2D_Color32(14, 14, 16, 255));
-    text(4, BAR_Y + 11, 0.4f, ACCENT, "Blocs");
+    text(4, BAR_Y + 11, 0.4f, ACCENT, L("Blocks", "Blocs"));
     if (palette) frameRect(2, BAR_Y + 1, SLOT - 4, 34, ACCENT);
     for (int i = 0; i < RECENT; i++) {
         if (!(game.unlocked >> recent[i] & 1)) continue;
@@ -560,7 +599,7 @@ static void drawToolbar(C2D_SpriteSheet sheet, int tool, bool erasing, int dir, 
     }
     text(6 * SLOT + 15, BAR_Y + 9, 0.55f, C2D_Color32(240, 90, 90, 255), "X");
     if (erasing) frameRect(6 * SLOT + 3, BAR_Y + 1, SLOT - 6, 34, ACCENT);
-    text(7 * SLOT + 7, BAR_Y + 11, 0.4f, WHITE, "Retour");
+    text(7 * SLOT + 7, BAR_Y + 11, 0.4f, WHITE, L("Back", "Retour"));
     pane(2, 2, 34, 30);                                   // pause, top left
     sprite(sheet, SPR_ICON[paused ? 0 : 1], 19, 17, 0, 0.6f, NULL);
     pane(284, 2, 34, 30);                                 // conveyor direction, top right
@@ -599,12 +638,13 @@ static void touchPalette(int px, int py, int *tool, int *tab, bool *erasing, boo
 }
 
 // ---- sectors and saved games, on the SD card
-#define SAVE_DIR "sdmc:/3ds/mindustry-3ds"
 static Progress progress;
 static bool banked;                   // this game's resources already added to the reserve
 static C2D_SpriteSheet mini;
 
 static void savePath(char *path, size_t size, int sector) { snprintf(path, size, SAVE_DIR "/save%d.bin", sector); }
+
+static void basePath(char *path, size_t size, int sector) { snprintf(path, size, SAVE_DIR "/base%d.bin", sector); }
 
 static bool hasSave(int sector) {
     char path[64];
@@ -631,10 +671,26 @@ static void writeProgress(void) {
 static void storeGame(void) {
     char path[64], temp[64];
     savePath(path, sizeof path, game.sector);
+    uint32_t bit = 1u << game.sector;
     if (game.state != STATE_PLAYING) {
         remove(path);
+        if (game.state == STATE_LOST && game.invaded && (progress.captured & bit)) {   // the sector is lost
+            progress.captured &= ~bit;
+            progress.contested &= ~bit;
+            basePath(path, sizeof path, game.sector);
+            remove(path);
+            writeProgress();
+        }
         if (game.state == STATE_WON && !banked) {
-            progress.captured |= 1u << game.sector;
+            basePath(path, sizeof path, game.sector);          // kept, to be defended later
+            FILE *base = fopen(path, "wb");
+            if (base) {
+                bool written = gameSave(&game, base);
+                if (fclose(base) || !written) remove(path);
+            }
+            progress.captured |= bit;
+            progress.contested &= ~bit;
+            progress.held[game.sector] = 0;
             for (int i = 1; i < ITEM_COUNT; i++) progress.reserve[i] += game.inventory[i];
             banked = true;
             writeProgress();
@@ -656,6 +712,8 @@ static void newGame(int sector) {
     game.timed = true;
     game.unlocked = progress.researched;
     banked = false;
+    gameSetDifficulty(&game, settings.difficulty);
+    game.waveTimer *= game.waveScale;
     for (int i = 0; i < spawnCount; i++) gameAddSpawn(&game, spawns[i][0], spawns[i][1]);
     if (!(progress.captured >> sector & 1)) gameTutorialStart(&game);
     char path[64];
@@ -666,6 +724,56 @@ static void newGame(int sector) {
     for (int i = 0; i < count && fread(foe, sizeof foe, 1, f) == 1; i++)
         gameAddFoe(&game, foe[0], foe[1], foe[2], foe[3], foe[4], foe[5]);
     if (f) fclose(f);
+}
+
+// Back to a captured base under attack. Its stock comes out of the reserve, where it went at capture.
+static void defend(int sector) {
+    char path[64];
+    basePath(path, sizeof path, sector);
+    FILE *f = fopen(path, "rb");
+    bool loaded = f && gameLoad(&game, f);
+    if (f) fclose(f);
+    if (!loaded) {                                       // no base left to defend
+        newGame(sector);
+        progress.contested &= ~(1u << sector);
+        writeProgress();
+        return;
+    }
+    gameInvade(&game, 5 * (2 + rand() % 3));
+    for (int i = 1; i < ITEM_COUNT; i++) {
+        if (game.inventory[i] > progress.reserve[i]) game.inventory[i] = progress.reserve[i];
+        progress.reserve[i] -= game.inventory[i];
+    }
+    writeProgress();
+    storeGame();
+}
+
+// Another two minutes have been played: a captured sector may come under attack.
+static void campaignTurn(void) {
+    static uint32_t near[32];
+    uint32_t eligible = 0;
+    char path[64];
+    for (int i = 0; i < SECTOR_COUNT; i++) {
+        near[i] = 0;
+        for (int k = 0; k < SECTOR_COUNT; k++) {
+            const short *a = PLANET_SECTOR[i].v, *b = PLANET_SECTOR[k].v;
+            float dot = (float)a[0] * b[0] + (float)a[1] * b[1] + (float)a[2] * b[2];
+            float len = hypotf(hypotf(a[0], a[1]), a[2]) * hypotf(hypotf(b[0], b[1]), b[2]);
+            if (i != k && dot > 0.9f * len) near[i] |= 1u << k;            // within 26 degrees
+        }
+        basePath(path, sizeof path, i);
+        FILE *f = fopen(path, "rb");
+        if (f) {
+            fclose(f);
+            if (i != game.sector && !hasSave(i)) eligible |= 1u << i;
+        }
+    }
+    int hit = settings.invasions ? progressTurn(&progress, eligible, near, (uint32_t)rand() * 2654435761u + 1) : -1;
+    if (hit >= 0) {
+        snprintf(toast, sizeof toast, L("Sector %s under attack!", "Secteur %s attaqué !"), PLANET_TEXT[settings.french][hit].name);
+        toastTime = 6 * 60;
+    }
+    writeProgress();
 }
 
 static bool startSector(int sector) {
@@ -686,7 +794,7 @@ static bool startSector(int sector) {
     if ((f = fopen(path, "rb"))) {
         if (!gameLoad(&game, f)) newGame(sector);           // unreadable save: start over
         fclose(f);
-    }
+    } else if (progress.contested >> sector & 1) defend(sector);
     return true;
 }
 
@@ -695,8 +803,9 @@ static bool unlocked(int sector) { return sectorUnlocked(&progress, sector) || h
 // ---- main menu, laid out like the game's mobile one (without multiplayer and mods)
 enum { SCREEN_MAIN, SCREEN_CAMPAIGN, SCREEN_LOAD, SCREEN_ABOUT, SCREEN_TREE, SCREEN_SETTINGS };
 enum { ENTRY_CAMPAIGN, ENTRY_CUSTOM, ENTRY_LOAD, ENTRY_EDITOR, ENTRY_SETTINGS, ENTRY_ABOUT, ENTRY_QUIT, ENTRY_COUNT };
-static const char *ENTRIES[ENTRY_COUNT][2] = {{"Campagne", ""}, {"Partie", "perso."}, {"Charger", ""},
-    {"Éditeur", ""}, {"Réglages", ""}, {"À propos", ""}, {"Quitter", ""}};
+static const char *ENTRIES[2][ENTRY_COUNT][2] = {
+    {{"Campaign", ""}, {"Custom", "Game"}, {"Load", ""}, {"Editor", ""}, {"Settings", ""}, {"About", ""}, {"Quit", ""}},
+    {{"Campagne", ""}, {"Partie", "perso."}, {"Charger", ""}, {"Éditeur", ""}, {"Réglages", ""}, {"À propos", ""}, {"Quitter", ""}}};
 
 static bool available(int entry) {
     return entry == ENTRY_CAMPAIGN || entry == ENTRY_LOAD || entry == ENTRY_SETTINGS || entry == ENTRY_ABOUT || entry == ENTRY_QUIT;
@@ -729,11 +838,11 @@ static void drawBackdrop(C2D_SpriteSheet sheet, int time) {
     }
     C2D_DrawRectSolid(0, 0, 0.5f, SCREEN_W, SCREEN_H, C2D_Color32(0, 0, 0, 90));
     sprite(sheet, SPR_LOGO[0], SCREEN_W / 2, 70, 0, 0.5f, NULL);
-    text(112, 214, 0.42f, WHITE, "Portage 3DS non officiel");
+    text(112, 214, 0.42f, WHITE, L("Unofficial 3DS port", "Portage 3DS non officiel"));
 }
 
 static void drawMainMenu(C2D_SpriteSheet sheet) {
-    text(110, 16, 0.5f, ACCENT, "Menu principal");
+    text(110, 16, 0.5f, ACCENT, L("Main Menu", "Menu principal"));
     for (int i = 0; i < ENTRY_COUNT; i++) {
         float x, y;
         entryBox(i, &x, &y);
@@ -743,10 +852,10 @@ static void drawMainMenu(C2D_SpriteSheet sheet) {
         sprite(sheet, SPR_MENU[i], x + 37, y + 26, 0, 0.5f, available(i) ? NULL : &tint);
         u32 color = available(i) ? WHITE : GRAY;
         for (int line = 0; line < 2; line++) {
-            if (!*ENTRIES[i][line]) continue;
+            if (!*ENTRIES[settings.french][i][line]) continue;
             C2D_Text t;
             float w, h;
-            C2D_TextFontParse(&t, font, textBuf, ENTRIES[i][line]);
+            C2D_TextFontParse(&t, font, textBuf, ENTRIES[settings.french][i][line]);
             C2D_TextGetDimensions(&t, 0.4f, 0.4f, &w, &h);
             C2D_DrawText(&t, C2D_WithColor, x + 37 - w / 2, y + 44 + line * 12, 0.5f, 0.4f, 0.4f, color);
         }
@@ -815,32 +924,32 @@ static void drawTree(C2D_SpriteSheet sheet, int selected, const int *inventory) 
     text(272, 6, 0.36f, GRAY, "Stick");
     bool can = !(progress.researched >> selected & 1) && researchOpen(&progress, selected);
     pane(8, 206, 96, 30);
-    text(30, 213, 0.45f, WHITE, "Retour");
+    text(30, 213, 0.45f, WHITE, L("Back", "Retour"));
     pane(176, 206, 136, 30);
     if (can) frameRect(176, 206, 136, 30, ACCENT);
-    text(204, 213, 0.45f, can ? ACCENT : GRAY, "Rechercher");
+    text(204, 213, 0.45f, can ? ACCENT : GRAY, L("Research", "Rechercher"));
 }
 
 static void drawTreeInfo(C2D_SpriteSheet sheet, int selected, const int *inventory, bool fromGame) {
     char line[96];
-    text(20, 16, 0.6f, ACCENT, "Arbre technologique");
+    text(20, 16, 0.6f, ACCENT, L("Tech Tree", "Arbre technologique"));
     blockIcon(sheet, selected, 36, 70);
-    text(64, 62, 0.55f, WHITE, BLOCK_NAMES[selected]);
+    text(64, 62, 0.55f, WHITE, BLOCK_NAMES[settings.french][selected]);
     bool done = progress.researched >> selected & 1;
-    if (done) text(20, 100, 0.45f, C2D_Color32(130, 220, 130, 255), "Recherché");
+    if (done) text(20, 100, 0.45f, C2D_Color32(130, 220, 130, 255), L("Researched", "Recherché"));
     else {
-        text(20, 96, 0.4f, WHITE, "Payé :");
+        text(20, 96, 0.4f, WHITE, L("Paid:", "Payé :"));
         drawCost(sheet, 70, 96, RESEARCH[selected].cost, progress.paid[selected], 4);
         int parent = RESEARCH[selected].parent, sector = RESEARCH[selected].sector;
         if (parent >= 0 && !(progress.researched >> parent & 1)) {
-            snprintf(line, sizeof line, "D'abord : %s", BLOCK_NAMES[parent]);
+            snprintf(line, sizeof line, L("First: %s", "D'abord : %s"), BLOCK_NAMES[settings.french][parent]);
             text(20, 118, 0.45f, C2D_Color32(230, 80, 80, 255), line);
         } else if (sector >= 0 && !(progress.captured >> sector & 1)) {
-            snprintf(line, sizeof line, "D'abord : capturer %s", SECTORS[sector].name);
+            snprintf(line, sizeof line, L("First: capture %s", "D'abord : capturer %s"), PLANET_TEXT[settings.french][sector].name);
             text(20, 118, 0.45f, C2D_Color32(230, 80, 80, 255), line);
         }
     }
-    text(20, 144, 0.4f, GRAY, fromGame ? "Dans le noyau :" : "En réserve :");
+    text(20, 144, 0.4f, GRAY, fromGame ? L("In the core:", "Dans le noyau :") : L("In reserve:", "En réserve :"));
     int shown = 0;
     for (int i = 1; i < ITEM_COUNT; i++) {
         if (i != ITEM_COPPER && !inventory[i]) continue;
@@ -850,18 +959,18 @@ static void drawTreeInfo(C2D_SpriteSheet sheet, int selected, const int *invento
         text(x + 8, y - 7, 0.4f, WHITE, line);
         shown++;
     }
-    if (!fromGame) text(20, 214, 0.4f, GRAY, "La réserve se remplit en capturant des secteurs.");
+    if (!fromGame) text(20, 214, 0.4f, GRAY, L("The reserve fills when you capture sectors.", "La réserve se remplit en capturant des secteurs."));
 }
 
 static void backButton(void);
 
-static bool wipeArmed, wiped;         // erasing asks for a second tap
-
-// Every running game, the captured sectors, the research and the reserve.
+// Every running game and kept base, the captured sectors, the research and the reserve.
 static void eraseSave(void) {
     char path[64];
     for (int i = 0; i < SECTOR_COUNT; i++) {
         savePath(path, sizeof path, i);
+        remove(path);
+        basePath(path, sizeof path, i);
         remove(path);
         snprintf(path, sizeof path, SAVE_DIR "/save%d.tmp", i);
         remove(path);
@@ -870,27 +979,11 @@ static void eraseSave(void) {
     memset(&progress, 0, sizeof progress);
 }
 
-static void tapSettings(int px, int py) {
-    bool onButton = px >= 30 && px < 290 && py >= 90 && py < 134;
-    if (onButton && wipeArmed) { eraseSave(); wiped = true; }
-    wipeArmed = onButton && !wipeArmed;
-}
-
-static void drawSettings(void) {
-    u32 red = C2D_Color32(230, 80, 80, 255);
-    text(16, 16, 0.55f, ACCENT, "Réglages");
-    text(16, 50, 0.42f, GRAY, "Données du jeu");
-    pane(30, 90, 260, 44);
-    frameRect(30, 90, 260, 44, red);
-    text(46, 104, 0.45f, red, wipeArmed ? "Toucher encore pour confirmer" : "Effacer toute la sauvegarde");
-    if (wiped) text(30, 146, 0.42f, WHITE, "Sauvegarde effacée.");
-    else text(30, 146, 0.4f, GRAY, "Parties, secteurs capturés, recherche\net réserve seront perdus.");
-    backButton();
-}
+#include "options.inc"
 
 static void backButton(void) {
     pane(110, 206, 100, 30);
-    text(140, 213, 0.45f, WHITE, "Retour");
+    text(140, 213, 0.45f, WHITE, L("Back", "Retour"));
 }
 
 #define ROWS 5
@@ -907,7 +1000,7 @@ static void drawSectorList(bool loading);
 
 static void drawSectorList(bool loading) {
     (void)loading;
-    text(92, 2, 0.45f, ACCENT, "Charger une partie");
+    text(92, 2, 0.45f, ACCENT, L("Load Game", "Charger une partie"));
     char count[48];
     snprintf(count, sizeof count, "%d-%d/%d", listTop + 1, listTop + ROWS, SECTOR_COUNT);
     text(262, 3, 0.36f, GRAY, count);
@@ -917,10 +1010,10 @@ static void drawSectorList(bool loading) {
         bool usable = hasSave(i);
         pane(20, y, 280, 34);
         if (usable) frameRect(20, y, 280, 34, ACCENT);
-        text(34, y + 3, 0.45f, usable ? WHITE : GRAY, PLANET_TEXT[i].name);
+        text(34, y + 3, 0.45f, usable ? WHITE : GRAY, PLANET_TEXT[settings.french][i].name);
         char status[96];
         sectorStatus(i, status, sizeof status);
-        text(34, y + 19, 0.36f, GRAY, usable ? status : "Aucune sauvegarde");
+        text(34, y + 19, 0.36f, GRAY, usable ? status : L("No save", "Aucune sauvegarde"));
     }
     backButton();
 }
@@ -938,6 +1031,9 @@ int main(void) {
     mkdir("sdmc:/3ds", 0777);
     mkdir(SAVE_DIR, 0777);
     readProgress();
+    readSettings();
+    audioReady = audioInit();
+    srand((unsigned)osGetTime());
     bool ok = sheet != NULL;
     textBuf = C2D_TextBufNew(1024);
     font = C2D_FontLoad("romfs:/font.bcfnt");
@@ -964,6 +1060,7 @@ int main(void) {
     while (aptMainLoop()) {
         hidScanInput();
         u32 down = hidKeysDown(), held = hidKeysHeld();
+        musicFrame(!inMenu ? MUSIC_GAME : screen == SCREEN_CAMPAIGN || screen == SCREEN_TREE ? MUSIC_PLANET : MUSIC_MENU);
         if (ok && inMenu) {
             int choice = -1;                 // sector to start
             bool teach = false;
@@ -1035,7 +1132,9 @@ int main(void) {
                 C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
                 if (screen == SCREEN_TREE) drawTreeInfo(sheet, node, progress.reserve, false);
                 else if (screen == SCREEN_CAMPAIGN) drawSectorInfo();
+                else if (screen == SCREEN_SETTINGS) drawSettingsHelp();
                 else drawBackdrop(sheet, menuTime++);
+                drawNotes();
                 C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(bottom);
                 C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
@@ -1044,8 +1143,8 @@ int main(void) {
                 else if (screen == SCREEN_MAIN) drawMainMenu(sheet);
                 else if (screen == SCREEN_SETTINGS) drawSettings();
                 else if (screen == SCREEN_ABOUT) {
-                    text(16, 30, 0.45f, ACCENT, "Mindustry, par Anuken");
-                    text(16, 60, 0.42f, WHITE, "Portage non officiel pour 3DS.\nCode, cartes, images et police du jeu,\nsous licence GPL-3.0.");
+                    text(16, 30, 0.45f, ACCENT, L("Mindustry, by Anuken", "Mindustry, par Anuken"));
+                    text(16, 60, 0.42f, WHITE, L("Unofficial port for the 3DS.\nThe game's code, maps, images, music and font,\nunder the GPL-3.0 licence.", "Portage non officiel pour 3DS.\nCode, cartes, images, musique et police du jeu,\nsous licence GPL-3.0."));
                     text(16, 130, 0.42f, GRAY, "github.com/Anuken/Mindustry");
                     backButton();
                 } else drawSectorList(screen == SCREEN_LOAD);
@@ -1184,6 +1283,10 @@ int main(void) {
                 int before = game.state;
                 gameTick(&game);
                 frame++;
+                if (game.state == STATE_PLAYING && ++progress.clock >= TURN_TICKS) {
+                    progress.clock = 0;
+                    campaignTurn();
+                }
                 // save when the sector ends, and once a minute
                 if (game.state != before || ++ticks >= 3600) { storeGame(); ticks = 0; }
             }
@@ -1224,6 +1327,10 @@ int main(void) {
             C2D_ViewReset();
             if (buildMode) { drawObjective(true); drawState(paused); }   // the menu screen is the top one here
         }
+        if (ok) {                                        // notes go on the top screen, whatever it shows
+            C2D_SceneBegin(top);
+            drawNotes();
+        }
         C3D_FrameEnd(0);
     }
 
@@ -1236,6 +1343,7 @@ int main(void) {
     C2D_Fini();
     C3D_Fini();
     gfxExit();
+    audioExit();
     romfsExit();
     return 0;
 }

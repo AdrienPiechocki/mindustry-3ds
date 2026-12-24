@@ -25,6 +25,7 @@ void gameSetSpawn(Game *g, int x, int y) { g->spawnCount = 0; gameAddSpawn(g, x,
 void gameSetSector(Game *g, int sector) {
     g->sector = sector;
     g->waveTimer = SECTORS[sector].firstWaveTicks;
+    g->lastWave = SECTORS[sector].lastWave;
     g->inventory[ITEM_COPPER] = SECTORS[sector].copper;
 }
 
@@ -54,31 +55,58 @@ static bool spawnPlace(const Game *g, int p, int type, float *x, float *y) {
     return true;                                         // a ship on a dry map moves like anything else
 }
 
+void gameSetDifficulty(Game *g, int level) {
+    static const float HEALTH[5] = {0.5f, 1, 1, 1.25f, 1.5f}, SPAWN[5] = {0.5f, 0.75f, 1, 1.5f, 2},
+                       WAIT[5] = {2, 1.5f, 1, 0.8f, 0.6f};
+    level = level < 0 || level > 4 ? 2 : level;
+    g->healthScale = HEALTH[level];
+    g->spawnScale = SPAWN[level];
+    g->waveScale = WAIT[level];
+}
+
+static void hurtFoe(Game *g, int i, float damage);
+static void spawnGroup(Game *g, int type, int n, float shield) {
+    // as in the game, every spawn point receives the whole group
+    for (int p = 0; p < g->spawnCount; p++) {
+        // a destroyed enemy core sends nothing more, unless the enemy is coming back
+        if (!g->invaded && (g->coreSpawns >> p & 1) && !g->foeAt[g->spawn[p][1] * g->w + g->spawn[p][0]]) continue;
+        float x, y;
+        if (!spawnPlace(g, p, type, &x, &y)) continue;
+        for (int i = 0; i < n && g->unitCount < MAX_UNITS; i++) {
+            float spread = (g->unitCount % 5) - 2;
+            g->units[g->unitCount++] = (Unit){.type = type, .hp = (UNITS[type].hp + shield) * g->healthScale,
+                .x = x + spread * 0.6f, .y = y, .angle = 1.5708f};
+        }
+    }
+}
+
 void gameCallWave(Game *g) {
     const Sector *sector = &SECTORS[g->sector];
-    if (g->state != STATE_PLAYING || g->wave >= sector->lastWave) return;
+    if (g->state != STATE_PLAYING || g->wave >= g->lastWave) return;
+    int before = g->unitCount;
     for (int k = 0; k < sector->groups; k++) {
         const SpawnGroup *s = &sector->group[k];
         if (g->wave < s->begin || g->wave > s->end || (g->wave - s->begin) % s->spacing) continue;
         int n = s->amount + (int)(((g->wave - s->begin) / s->spacing) / s->scaling);
         if (n > s->max) n = s->max;
+        if (n > 0) n = (int)(n * g->spawnScale + 0.5f) > 1 ? (int)(n * g->spawnScale + 0.5f) : 1;
         float shield = s->shields + s->shieldScaling * (g->wave - s->begin);    // extra health
-        if (shield < 0) shield = 0;
-        // as in the game, every spawn point receives the whole group
-        for (int p = 0; p < g->spawnCount; p++)
-            if ((g->coreSpawns >> p & 1) && !g->foeAt[g->spawn[p][1] * g->w + g->spawn[p][0]]) continue;
-            else {
-                float x, y;
-                if (!spawnPlace(g, p, s->type, &x, &y)) continue;
-                for (int i = 0; i < n && g->unitCount < MAX_UNITS; i++) {
-                    float spread = (g->unitCount % 5) - 2;
-                    g->units[g->unitCount++] = (Unit){.type = s->type, .hp = UNITS[s->type].hp + shield,
-                        .x = x + spread * 0.6f, .y = y, .angle = 1.5708f};
-                }
-            }
+        spawnGroup(g, s->type, n, shield < 0 ? 0 : shield);
     }
+    // an invasion never sends an empty wave
+    if (g->invaded && g->unitCount == before) spawnGroup(g, UNIT_DAGGER, 2 + g->wave / 8, g->wave);
     g->wave++;
-    g->waveTimer = sector->waveTicks;
+    g->waveTimer = sector->waveTicks * g->waveScale;
+}
+
+void gameInvade(Game *g, int waves) {
+    while (g->foeCount) hurtFoe(g, g->foeCount - 1, 1e9f);     // what was left of the enemy base
+    g->state = STATE_PLAYING;
+    g->invaded = true;
+    g->lastWave = g->wave + waves;
+    g->waveTimer = 2 * 60 * 60 * g->waveScale;                  // time to get ready
+    g->unitCount = g->bulletCount = 0;
+    g->tutorial = 0;
 }
 
 // ---- path to the core: Dijkstra, player buildings cost more than open ground
@@ -506,7 +534,7 @@ static void tickDrone(Game *g) {
 
 static void tickCombat(Game *g) {
     tickDrone(g);
-    if (!gameTutorialCalm(g) && g->wave < SECTORS[g->sector].lastWave && --g->waveTimer <= 0) gameCallWave(g);
+    if (!gameTutorialCalm(g) && g->wave < g->lastWave && --g->waveTimer <= 0) gameCallWave(g);
     tickTutorial(g);
     tickPaths(g);
     for (int i = 0; i < g->unitCount; i++) tickUnit(g, &g->units[i]);
@@ -564,7 +592,7 @@ static void tickCombat(Game *g) {
         if (done && b->flak < 0) land(g, b);                 // dead units are removed next tick
         if (done) g->bullets[i--] = g->bullets[--g->bulletCount];
     }
-    if (g->state == STATE_PLAYING && SECTORS[g->sector].attack) {
+    if (g->state == STATE_PLAYING && SECTORS[g->sector].attack && !g->invaded) {
         if (g->hadCores && !g->coreCount) g->state = STATE_WON;
-    } else if (g->state == STATE_PLAYING && g->wave >= SECTORS[g->sector].lastWave && g->unitCount == 0) g->state = STATE_WON;
+    } else if (g->state == STATE_PLAYING && g->wave >= g->lastWave && g->unitCount == 0) g->state = STATE_WON;
 }

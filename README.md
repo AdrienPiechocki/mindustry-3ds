@@ -43,6 +43,20 @@ Il suit celui du jeu, sans l'étape des batteries (pas encore portées).
 SELECT : vague suivante. START : menu principal. Hors mode build, maintenir la mini-carte : regarder ailleurs.
 Réglages : « Effacer toute la sauvegarde » (deux touches) repart de zéro.
 
+## Musique, langue et réglages
+Le jeu est en anglais par défaut ; le français se choisit dans « Settings ». On y règle aussi le volume de la
+musique, la difficulté (les cinq du jeu), les secteurs contestés et l'affichage des images par seconde.
+
+La musique demande le firmware DSP de la console, à extraire une fois : L + Bas + Select (menu Rosalina),
+« Miscellaneous options », « Dump DSP firmware ».
+
+## Secteurs contestés
+La base d'un secteur capturé est conservée. Pendant que tu joues ailleurs, un secteur voisin d'un territoire
+ennemi peut être attaqué : il clignote en rouge sur la planète. « Défendre » y ramène avec ta base, dont le
+stock est repris dans la réserve ; il faut tenir 10 à 20 vagues de plus. Noyau détruit : secteur perdu.
+Les secteurs capturés avant cette version n'ont pas de base conservée et ne sont donc pas attaqués.
+Écart avec le jeu : après 10 minutes de calme, 5 % de chances par tour de 2 minutes (1 % dans le jeu).
+
 ## Compiler
     docker run --rm -v "$PWD":/w -w /w devkitpro/devkitarm make
 
@@ -58,6 +72,7 @@ Inutile pour compiler. Avec une copie du code de Mindustry (Python 3 et Pillow) 
     python3 tools/gen_blocks.py .
     python3 tools/gen_sectors.py <dossier Mindustry> .
     python3 tools/gen_planet.py <dossier Mindustry> .
+    tools/convert_music.sh <dossier Mindustry>        # avec ffmpeg
     python3 tools/convert.py <dossier Mindustry> . $(cat tools/sectors.txt)
 
 `data/content-160.9.zip` contient les données extraites avec `tools/ExtractContent.java` et

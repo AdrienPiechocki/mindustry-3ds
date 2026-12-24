@@ -88,6 +88,9 @@ typedef struct {
     uint64_t researched;               // one bit per block
     int reserve[ITEM_COUNT];           // brought back from captured sectors
     int paid[TOOL_COUNT][ITEM_COUNT];  // partial research, as in the game
+    uint32_t contested;                // captured sectors under attack, one bit each
+    uint16_t held[32];                 // turns since each sector was taken or defended
+    int clock;                         // ticks played towards the next turn
 } Progress;
 
 typedef struct {
@@ -114,6 +117,9 @@ typedef struct {
     uint32_t dist[MAX_SIDE * MAX_SIDE];// walking cost to the core
     int spawn[MAX_SPAWNS][2], spawnCount, sector;
     int wave, waveTimer, state, pathAge;
+    int lastWave;                      // the wave to survive
+    bool invaded;                      // defending a captured sector
+    float healthScale, spawnScale, waveScale;          // difficulty
     float coreHealth;
     bool pathDirty;
     bool timed;                        // construction takes time, done by the drone
@@ -181,9 +187,15 @@ bool gameLoad(Game *g, FILE *f);
 void gameCallWave(Game *g);
 void gameTutorialStart(Game *g);        // the first two sectors only
 bool gameTutorialCalm(const Game *g);   // no waves during this step
-const char *gameTutorialText(const Game *g);           // NULL when there is nothing to teach
+const char *gameTutorialText(const Game *g, bool french);   // NULL when there is nothing to teach
 int gameTutorialTool(const Game *g);                   // the block the step is about, or -1
 void gameTutorialProgress(const Game *g, int *have, int *need);   // need 0: nothing to count
+#define TURN_TICKS (2 * 60 * 60)       // a campaign turn lasts two minutes of play, as in the game
+void gameSetDifficulty(Game *g, int level);            // 0 casual .. 4 eradication
+void gameInvade(Game *g, int waves);                   // enemies come back to a captured sector
+// One turn: a sector may come under attack. eligible: sectors whose base is kept;
+// near[i]: the sectors around sector i, the uncaptured ones being enemy ground. Returns it, or -1.
+int progressTurn(Progress *p, uint32_t eligible, const uint32_t *near, uint32_t roll);
 void gameCommand(Game *g);             // your units: gather where the drone is, or attack again
 int gameConveyorShape(const Game *g, const Conveyor *c, bool *flip);
 int gameConduitShape(const Game *g, const Defense *d, bool *flip);

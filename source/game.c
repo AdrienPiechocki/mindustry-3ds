@@ -34,6 +34,8 @@ void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles)
     g->drone.mineCell = -1;
     g->drone = (Drone){.x = coreX + 2.5f, .y = coreY + 0.5f, .angle = -1.5708f, .hp = DRONE_HEALTH, .mineCell = -1};
     g->waveTimer = SECTORS[0].firstWaveTicks;
+    g->lastWave = SECTORS[0].lastWave;
+    g->healthScale = g->spawnScale = g->waveScale = 1;
     g->pathDirty = true;
 }
 
@@ -336,6 +338,23 @@ bool researchSpend(Progress *p, int tool, int *inventory) {
 bool sectorUnlocked(const Progress *p, int sector) {
     const Sector *s = &SECTORS[sector];
     return (p->captured & s->after) == s->after && (p->researched & s->blocks) == s->blocks;
+}
+
+int progressTurn(Progress *p, uint32_t eligible, const uint32_t *near, uint32_t roll) {
+    int found = -1;
+    for (int i = 0; i < SECTOR_COUNT; i++) {
+        uint32_t bit = 1u << i;
+        if (!(p->captured & bit) || (p->contested & bit)) continue;
+        if (p->held[i] < 0xffff) p->held[i]++;
+        if (found >= 0 || !(eligible & bit) || p->held[i] < 5) continue;       // ten quiet minutes first
+        int enemies = 0;
+        for (int k = 0; k < SECTOR_COUNT; k++) enemies += (near[i] & ~p->captured) >> k & 1;
+        roll ^= roll << 13; roll ^= roll >> 17; roll ^= roll << 5;
+        // the game's odds are 1% a turn: raised, since there are far fewer sectors here
+        if (enemies && roll % 1000 < (uint32_t)(50 * (8 + 3 * (enemies - 1)) / 10)) found = i;
+    }
+    if (found >= 0) p->contested |= 1u << found;
+    return found;
 }
 
 static void coreAdd(Game *g, int item) {

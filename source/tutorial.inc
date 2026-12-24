@@ -1,30 +1,49 @@
 // The first two sectors teach the game, as the original objectives do. Included by game.c. GPL-3.0.
 // Texts follow the game's, rewritten for the 3DS controls.
 enum { GOAL_MINE, GOAL_BUILT, GOAL_DELIVER, GOAL_AMMO, GOAL_POWER, GOAL_DEFEND, GOAL_CAPTURE };
-typedef struct { int goal, what, need; bool calm; const char *text; } Lesson;   // calm: no waves meanwhile
+typedef struct { int goal, what, need; bool calm; const char *en, *fr; } Lesson;   // calm: no waves meanwhile
 
 static const Lesson GROUND_ZERO[] = {
-    {GOAL_MINE, ITEM_COPPER, 15, true, "Va près du cuivre (stick) et\nmaintiens A pour le miner."},
-    {GOAL_BUILT, TOOL_DRILL, 1, true, "R : mode construction. Pose une\nforeuse mécanique sur le cuivre."},
-    {GOAL_DELIVER, ITEM_COPPER, 5, true, "Trace des convoyeurs au stylet\nde la foreuse jusqu'au noyau."},
-    {GOAL_DELIVER, ITEM_COPPER, 40, true, "Pose d'autres foreuses et\namène leur cuivre au noyau."},
-    {GOAL_DELIVER, ITEM_LEAD, 15, true, "Le plomb aussi est utile.\nAmène du plomb au noyau."},
-    {GOAL_BUILT, TOOL_DUO, 2, true, "Pose 2 Duos pour défendre\nton noyau."},
-    {GOAL_AMMO, TOOL_DUO, 2, true, "Les Duos tirent avec du cuivre.\nAmène-le-leur par convoyeur."},
-    {GOAL_BUILT, TOOL_WALL, 6, true, "Entoure tes tourelles de murs\nde cuivre."},
-    {GOAL_DEFEND, 0, 1, false, "Des ennemis arrivent !\nDéfends-toi (SELECT : vague)."},
-    {GOAL_BUILT, TOOL_SCATTER, 1, false, "Contre les unités volantes,\npose un Disperseur."},
-    {GOAL_AMMO, TOOL_SCATTER, 1, false, "Alimente le Disperseur en plomb\navec des convoyeurs."},
-    {GOAL_CAPTURE, 0, 0, false, "Renforce ta base et tiens jusqu'à\nla dernière vague : capture !"},
+    {GOAL_MINE, ITEM_COPPER, 15, true, "Move near copper (stick) and\nhold A to mine it.",
+        "Va près du cuivre (stick) et\nmaintiens A pour le miner."},
+    {GOAL_BUILT, TOOL_DRILL, 1, true, "R: build mode. Place a\nmechanical drill on the copper.",
+        "R : mode construction. Pose une\nforeuse mécanique sur le cuivre."},
+    {GOAL_DELIVER, ITEM_COPPER, 5, true, "Draw conveyors with the stylus\nfrom the drill to your core.",
+        "Trace des convoyeurs au stylet\nde la foreuse jusqu'au noyau."},
+    {GOAL_DELIVER, ITEM_COPPER, 40, true, "Place more drills and bring\ntheir copper to the core.",
+        "Pose d'autres foreuses et\namène leur cuivre au noyau."},
+    {GOAL_DELIVER, ITEM_LEAD, 15, true, "Lead is useful too.\nBring some lead to the core.",
+        "Le plomb aussi est utile.\nAmène du plomb au noyau."},
+    {GOAL_BUILT, TOOL_DUO, 2, true, "Place 2 Duo turrets to\ndefend your core.",
+        "Pose 2 Duos pour défendre\nton noyau."},
+    {GOAL_AMMO, TOOL_DUO, 2, true, "Duos shoot copper.\nSupply them with conveyors.",
+        "Les Duos tirent avec du cuivre.\nAmène-le-leur par convoyeur."},
+    {GOAL_BUILT, TOOL_WALL, 6, true, "Surround your turrets with\ncopper walls.",
+        "Entoure tes tourelles de murs\nde cuivre."},
+    {GOAL_DEFEND, 0, 1, false, "Enemies are coming!\nDefend (SELECT: call wave).",
+        "Des ennemis arrivent !\nDéfends-toi (SELECT : vague)."},
+    {GOAL_BUILT, TOOL_SCATTER, 1, false, "Against flying units,\nplace a Scatter turret.",
+        "Contre les unités volantes,\npose un Disperseur."},
+    {GOAL_AMMO, TOOL_SCATTER, 1, false, "Supply the Scatter with lead\nusing conveyors.",
+        "Alimente le Disperseur en plomb\navec des convoyeurs."},
+    {GOAL_CAPTURE, 0, 0, false, "Reinforce and survive to the\nlast wave to capture!",
+        "Renforce ta base et tiens jusqu'à\nla dernière vague : capture !"},
 };
 static const Lesson FROZEN_FOREST[] = {
-    {GOAL_DELIVER, ITEM_COAL, 5, false, "Mine du charbon avec des foreuses\net amène-le au noyau."},
-    {GOAL_BUILT, TOOL_PRESS, 1, false, "Pose une presse à graphite."},
-    {GOAL_DELIVER, ITEM_GRAPHITE, 5, false, "Amène du charbon à la presse, puis\nson graphite au noyau."},
-    {GOAL_BUILT, TOOL_GENERATOR, 1, false, "Le charbon fait aussi de l'énergie :\npose un générateur à combustion."},
-    {GOAL_POWER, 0, 1, false, "Amène du charbon au générateur."},
-    {GOAL_BUILT, TOOL_NODE, 1, false, "Un transmetteur porte l'énergie.\nPoses-en un près du générateur."},
-    {GOAL_BUILT, TOOL_ARC, 1, false, "La tourelle Arc utilise l'énergie.\nPoses-en une près du transmetteur."},
+    {GOAL_DELIVER, ITEM_COAL, 5, false, "Mine coal with drills and\nbring it to the core.",
+        "Mine du charbon avec des foreuses\net amène-le au noyau."},
+    {GOAL_BUILT, TOOL_PRESS, 1, false, "Place a graphite press.",
+        "Pose une presse à graphite."},
+    {GOAL_DELIVER, ITEM_GRAPHITE, 5, false, "Feed the press with coal, then\nbring its graphite to the core.",
+        "Amène du charbon à la presse, puis\nson graphite au noyau."},
+    {GOAL_BUILT, TOOL_GENERATOR, 1, false, "Coal also makes power:\nplace a combustion generator.",
+        "Le charbon fait aussi de l'énergie :\npose un générateur à combustion."},
+    {GOAL_POWER, 0, 1, false, "Bring coal to the generator.",
+        "Amène du charbon au générateur."},
+    {GOAL_BUILT, TOOL_NODE, 1, false, "Power nodes carry power.\nPlace one near the generator.",
+        "Un transmetteur porte l'énergie.\nPose-en un près du générateur."},
+    {GOAL_BUILT, TOOL_ARC, 1, false, "The Arc turret uses power.\nPlace one near the node.",
+        "La tourelle Arc utilise l'énergie.\nPose-en une près du transmetteur."},
 };
 
 static const Lesson *lessons(const Game *g, int *count) {
@@ -106,9 +125,9 @@ bool gameTutorialCalm(const Game *g) {
     return l && l->calm;
 }
 
-const char *gameTutorialText(const Game *g) {
+const char *gameTutorialText(const Game *g, bool french) {
     const Lesson *l = lesson(g);
-    return l ? l->text : NULL;
+    return !l ? NULL : french ? l->fr : l->en;
 }
 
 int gameTutorialTool(const Game *g) {

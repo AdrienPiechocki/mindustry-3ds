@@ -1,5 +1,4 @@
 // The campaign map: Serpulo, turned with the stylus. Included by main.c. GPL-3.0.
-#include "planet_gen.h"
 #define PLANET_CX 160
 #define PLANET_CY 104
 #define UNIT (1.0f / 16000)
@@ -13,17 +12,18 @@ static bool tutorialArmed;                   // replaying over a saved game asks
 static float axisX[3], axisY[3], axisZ[3];   // screen right, up, and towards the player
 
 static void sectorStatus(int i, char *status, size_t size) {
-    const char *kind = SECTORS[i].attack ? "Attaque" : "Survie";
+    const char *kind = SECTORS[i].attack ? L("Attack", "Attaque") : L("Survival", "Survie");
+    if (progress.contested >> i & 1) { snprintf(status, size, "%s", L("Under attack!", "Attaqué !")); return; }
     if (!unlocked(i)) {                                  // name the first thing still missing
         uint32_t after = SECTORS[i].after & ~progress.captured;
         uint64_t blocks = SECTORS[i].blocks & ~progress.researched;
         int n = 0;
         while (after && !(after >> n & 1)) n++;
         while (!after && blocks && !(blocks >> n & 1)) n++;
-        snprintf(status, size, "%s · %s : %s", kind, after ? "capturer" : "rechercher",
-                 after ? PLANET_TEXT[n].name : BLOCK_NAMES[n]);
-    } else snprintf(status, size, "%s · %s", kind, hasSave(i) ? "partie en cours"
-                    : progress.captured & (1u << i) ? "capturé" : "disponible");
+        snprintf(status, size, "%s · %s : %s", kind, after ? L("capture", "capturer") : L("research", "rechercher"),
+                 after ? PLANET_TEXT[settings.french][n].name : BLOCK_NAMES[settings.french][n]);
+    } else snprintf(status, size, "%s · %s", kind, hasSave(i) ? L("game in progress", "partie en cours")
+                    : progress.captured & (1u << i) ? L("captured", "capturé") : L("available", "disponible"));
 }
 
 static void sectorAngles(int i, float *lon, float *lat) {
@@ -45,6 +45,7 @@ static void openPlanet(void) {
         int i = SECTOR_ORDER[k];
         if (unlocked(i) && !(progress.captured & (1u << i))) target = i;
     }
+    for (int i = 0; i < SECTOR_COUNT; i++) if (progress.contested >> i & 1) target = i;
     pickSector(target);
     gliding = false;
     sectorAngles(target, &viewLon, &viewLat);
@@ -90,7 +91,7 @@ static int planetInput(u32 down, u32 held) {
     if ((down & KEY_TOUCH) && t.py >= 208) {
         if (t.px < 78) action = PLANET_BACK;
         else if (t.px < 156) action = PLANET_TREE;
-        else if (t.px < 234) { if (picked < 2 && unlocked(picked)) action = PLANET_TUTORIAL; }
+        else if (t.px < 234) { if (picked < 2 && unlocked(picked) && !(progress.contested >> picked & 1)) action = PLANET_TUTORIAL; }
         else action = PLANET_PLAY;
     } else if (down & KEY_TOUCH) {
         dragging = true;
@@ -193,7 +194,9 @@ static void drawPlanet(void) {
         bool open = unlocked(i), taken = progress.captured >> i & 1;
         u32 color = taken ? C2D_Color32(255, 211, 127, 255) : !open ? C2D_Color32(110, 110, 110, 255)
                   : SECTORS[i].attack ? C2D_Color32(240, 80, 80, 255) : C2D_Color32(255, 255, 255, 255);
-        float thick = i == picked ? 3 : 1, px, py, qx, qy;
+        static int blink;
+        if (progress.contested >> i & 1) color = (blink++ / 20) & 1 ? C2D_Color32(255, 40, 40, 255) : C2D_Color32(255, 160, 60, 255);
+        float thick = i == picked || progress.contested >> i & 1 ? 3 : 1, px, py, qx, qy;
         for (int k = 0; k < s->n; k++) {
             project(s->corner[k], &px, &py);
             project(s->corner[(k + 1) % s->n], &qx, &qy);
@@ -213,10 +216,11 @@ static void drawPlanet(void) {
         }
         C2D_DrawCircleSolid(sx, sy, 0.7f, 5, ACCENT);
     }
-    planetButton(2, "Retour", false);
-    planetButton(82, "Arbre", false);
-    if (picked < 2 && unlocked(picked)) planetButton(162, tutorialArmed ? "Écraser ?" : "Tutoriel", tutorialArmed);
-    planetButton(242, "Jouer", unlocked(picked));
+    planetButton(2, L("Back", "Retour"), false);
+    planetButton(82, L("Tree", "Arbre"), false);
+    if (picked < 2 && unlocked(picked) && !(progress.contested >> picked & 1))
+        planetButton(162, tutorialArmed ? L("Sure?", "Écraser ?") : L("Tutorial", "Tutoriel"), tutorialArmed);
+    planetButton(242, progress.contested >> picked & 1 ? L("Defend", "Défendre") : L("Play", "Jouer"), unlocked(picked));
 }
 
 // The top screen tells about the chosen sector.
@@ -230,7 +234,7 @@ static void drawSectorInfo(void) {
         preview = C2D_SpriteSheetLoad(path);
         shown = picked;
     }
-    text(12, 8, 0.7f, ACCENT, PLANET_TEXT[picked].name);
+    text(12, 8, 0.7f, ACCENT, PLANET_TEXT[settings.french][picked].name);
     char status[96];
     sectorStatus(picked, status, sizeof status);
     char *missing = strchr(status, ':');                 // the second half gets its own line
@@ -242,15 +246,15 @@ static void drawSectorInfo(void) {
     } else text(12, 36, 0.45f, WHITE, status);
     char waves[48];
     if (!SECTORS[picked].attack) {
-        snprintf(waves, sizeof waves, "Tenir %d vagues", SECTORS[picked].lastWave);
+        snprintf(waves, sizeof waves, L("Survive %d waves", "Tenir %d vagues"), SECTORS[picked].lastWave);
         text(12, 70, 0.42f, GRAY, waves);
-    } else text(12, 70, 0.42f, GRAY, "Détruire les noyaux ennemis");
+    } else text(12, 70, 0.42f, GRAY, L("Destroy the enemy cores", "Détruire les noyaux ennemis"));
     pane(288, 8, 104, 104);
     if (preview) {
         C2D_Image image = C2D_SpriteSheetGetImage(preview, 0);
         float w = image.subtex->width, h = image.subtex->height, scale = 100 / (w > h ? w : h);
         C2D_DrawImageAt(image, 340 - w * scale / 2, 60 - h * scale / 2, 0.6f, NULL, scale, scale);
     }
-    text(12, 118, 0.42f, WHITE, PLANET_TEXT[picked].text);
-    text(12, 224, 0.36f, GRAY, "Glisser : tourner · croix : secteur · L/R : zoom · A : jouer");
+    text(12, 118, 0.42f, WHITE, PLANET_TEXT[settings.french][picked].text);
+    text(12, 224, 0.36f, GRAY, L("Drag: turn · D-pad: sector · L/R: zoom · A: play", "Glisser : tourner · croix : secteur · L/R : zoom · A : jouer"));
 }

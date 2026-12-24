@@ -744,7 +744,7 @@ int main(void) {
     gameInit(&g, 64, 64, 32, 32, ground);
     gameSetSector(&g, 0);
     gameTutorialStart(&g);
-    assert(g.tutorial == 1 && gameTutorialText(&g) && gameTutorialCalm(&g));
+    assert(g.tutorial == 1 && gameTutorialText(&g, false) && gameTutorialCalm(&g));
     int calm = g.waveTimer;
     run(60);
     assert(g.waveTimer == calm);
@@ -767,7 +767,64 @@ int main(void) {
     gameInit(&g, 64, 64, 32, 32, ground);
     gameSetSector(&g, 5);
     gameTutorialStart(&g);
-    assert(!g.tutorial && !gameTutorialText(&g));
+    assert(!g.tutorial && !gameTutorialText(&g, false));
+    // difficulty changes how many enemies come and how strong they are
+    gameInit(&g, 64, 64, 32, 32, ground);
+    gameAddSpawn(&g, 2, 2);
+    gameCallWave(&g);
+    int normal = g.unitCount;
+    float tough = g.units[0].hp;
+    gameInit(&g, 64, 64, 32, 32, ground);
+    gameAddSpawn(&g, 2, 2);
+    gameSetDifficulty(&g, 4);
+    gameCallWave(&g);
+    assert(g.unitCount >= normal && g.units[0].hp > tough * 1.4f);
+    // a captured sector comes under attack after some quiet turns, and only next to enemy ground
+    static Progress camp;
+    memset(&camp, 0, sizeof camp);
+    camp.captured = 1;
+    uint32_t near[32] = {2};
+    int hit = -1, turns = 0;
+    for (; hit < 0 && turns < 2000; turns++) hit = progressTurn(&camp, 1, near, 12345u + turns * 2654435761u);
+    assert(hit == 0 && camp.contested == 1 && turns >= 5);
+    camp.contested = 0; camp.captured = 3;
+    for (turns = 0; turns < 2000; turns++) assert(progressTurn(&camp, 1, near, turns * 2654435761u + 1) < 0);
+    // progress keeps the contested sectors
+    camp.contested = 2; camp.held[1] = 9; camp.clock = 100;
+    FILE *kept = tmpfile();
+    assert(progressWrite(&camp, kept));
+    rewind(kept);
+    static Progress again;
+    assert(progressRead(&again, kept) && again.contested == 2 && again.held[1] == 9 && again.clock == 100 && again.captured == 3);
+    fclose(kept);
+    // defending: every sector sends enemies again, and surviving the waves wins
+    for (int sector = 0; sector < SECTOR_COUNT; sector++) {
+        static uint8_t land_[MAX_SIDE * MAX_SIDE];
+        char path[64];
+        uint16_t head[69];
+        snprintf(path, sizeof path, "romfs/map%d.bin", sector);
+        FILE *f = fopen(path, "rb");
+        assert(f && fread(head, 2, 69, f) == 69);
+        fclose(f);
+        snprintf(path, sizeof path, "romfs/tiles%d.bin", sector);
+        f = fopen(path, "rb");
+        assert(f && fread(land_, 1, head[0] * head[1], f) == (size_t)head[0] * head[1]);
+        fclose(f);
+        gameInit(&g, head[0], head[1], head[2], head[3], land_);
+        gameSetSector(&g, sector);
+        for (int i = 0; i < head[4]; i++) gameAddSpawn(&g, head[5 + 2 * i], head[6 + 2 * i]);
+        g.wave = SECTORS[sector].lastWave < 200 ? SECTORS[sector].lastWave : 20;
+        gameInvade(&g, 10);
+        g.coreHealth = 1e9f;
+        int start = g.wave;
+        gameCallWave(&g);
+        if (!g.unitCount) printf("%s: invasion without enemies (%d spawns)\n", SECTORS[sector].name, g.spawnCount);
+        assert(g.unitCount && g.wave == start + 1 && g.state == STATE_PLAYING);
+        while (g.wave < g.lastWave) gameCallWave(&g);
+        g.unitCount = 0;
+        gameTick(&g);
+        assert(g.state == STATE_WON);
+    }
     puts("all tests passed");
     return 0;
 }
