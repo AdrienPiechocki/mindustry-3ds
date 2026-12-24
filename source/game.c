@@ -344,9 +344,11 @@ static void coreAdd(Game *g, int item) {
 
 static float lowest(const Conveyor *c) { return c->count ? c->pos[c->count - 1] : 1.0f; }
 
+#include "tutorial.inc"
+
 // Hand an item moving in direction `dir` to the tile (x, y).
 static bool offer(Game *g, int x, int y, int dir, int item) {
-    if (isCore(g, x, y)) { coreAdd(g, item); return true; }
+    if (isCore(g, x, y)) { coreAdd(g, item); note(g, GOAL_DELIVER, item); return true; }
     if (!inside(g, x, y)) return false;
     if (g->kind[y * g->w + x] != CELL_EMPTY && !gameReady(g, y * g->w + x)) return false;
     int kind = g->kind[y * g->w + x];

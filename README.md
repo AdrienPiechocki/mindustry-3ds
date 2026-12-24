@@ -33,7 +33,13 @@ Stick : piloter le drone. A (maintenir, hors mode build) : miner. R : mode build
 En mode build : glisser le stylet trace une ligne droite, construite quand on le lève (finir sur la barre annule).
 « Blocs » ouvre la grille, L change de bloc, Y tourne.
 Hors mode build, B commande tes unités : elles se regroupent là où est le drone, puis B les renvoie à l'attaque.
-La liste des secteurs indique survie ou attaque, et ce qu'il manque pour ouvrir un secteur.
+
+La campagne se choisit sur la planète Serpulo : glisser le stylet ou pousser le stick la fait tourner, la croix
+passe d'un secteur à l'autre, L et R zooment, toucher deux fois un secteur (ou A) le lance.
+
+Les deux premiers secteurs ont un tutoriel. Il se lance avec une nouvelle partie, ou à tout moment avec le bouton
+« Tutoriel » de la planète (qui remplace la partie en cours sur ce secteur). Maintenir X le passe.
+Il suit celui du jeu, sans l'étape des batteries (pas encore portées).
 SELECT : vague suivante. START : menu principal. Hors mode build, maintenir la mini-carte : regarder ailleurs.
 Réglages : « Effacer toute la sauvegarde » (deux touches) repart de zéro.
 
@@ -51,6 +57,7 @@ Inutile pour compiler. Avec une copie du code de Mindustry (Python 3 et Pillow) 
 
     python3 tools/gen_blocks.py .
     python3 tools/gen_sectors.py <dossier Mindustry> .
+    python3 tools/gen_planet.py <dossier Mindustry> .
     python3 tools/convert.py <dossier Mindustry> . groundZero frozenForest crateredBattleground biomassFacility $(cat tools/sectors.txt)
 
 `data/content-160.9.zip` contient les données extraites avec `tools/ExtractContent.java` et

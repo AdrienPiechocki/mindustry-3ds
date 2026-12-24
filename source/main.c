@@ -10,6 +10,7 @@
 #include "game.h"
 #include "sprites.h"
 
+#include "sector_text.h"
 #define TILE 16
 #define SCREEN_W 400
 #define SCREEN_H 240
@@ -294,6 +295,25 @@ static void drawState(bool paused) {
          : "START : menu principal");
 }
 
+// The tutorial's current step, on the top screen: over the map, or over the menu while building.
+static void drawObjective(bool building) {
+    const char *lesson = gameTutorialText(&game);
+    if (!lesson || game.state != STATE_PLAYING) return;
+    int have, need, tool = gameTutorialTool(&game);
+    gameTutorialProgress(&game, &have, &need);
+    bool research = tool >= 0 && !(game.unlocked >> tool & 1);
+    float x = building ? 70 : 4, y = building ? 160 : 4, h = research ? 74 : 60;
+    C2D_DrawRectSolid(x, y, 0.85f, 260, h, C2D_Color32(0, 0, 0, 240));
+    C2D_DrawRectSolid(x, y, 0.86f, 2, h, C2D_Color32(255, 211, 127, 255));
+    char title[40];
+    if (need) snprintf(title, sizeof title, "Objectif : %d/%d", have, need);
+    else snprintf(title, sizeof title, "Objectif");
+    text(x + 8, y + 4, 0.45f, C2D_Color32(255, 211, 127, 255), title);
+    if (!building) text(x + 170, y + 6, 0.34f, C2D_Color32(150, 150, 150, 255), "X long : passer");
+    text(x + 8, y + 20, 0.42f, 0xffffffff, lesson);
+    if (research) text(x + 8, y + 56, 0.4f, C2D_Color32(240, 120, 120, 255), "À rechercher : icône en bas à droite.");
+}
+
 static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, int camX, int camY) {
     static const int *const GHOST[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, &SPR_DUO[1], SPR_WALL, SPR_ROUTER,
         SPR_JUNCTION, SPR_BIGWALL, &SPR_SCATTER[1], &SPR_SCORCH[1], SPR_PRESS, SPR_PDRILL, SPR_NODE, SPR_GENERATOR, SPR_MENDER,
@@ -409,7 +429,8 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     else snprintf(line, sizeof line, "Vague %d/%d", game.wave, SECTORS[game.sector].lastWave);
     text(32, 7, 0.45f, ACCENT, line);
     int seconds = game.waveTimer / 60;
-    if (game.allyCount)                                  // your units and their order (B)
+    if (gameTutorialCalm(&game)) snprintf(line, sizeof line, "tutoriel");
+    else if (game.allyCount)                                  // your units and their order (B)
         snprintf(line, sizeof line, "%d:%02d  %d u. %s", seconds / 60, seconds % 60, game.allyCount,
                  game.rally ? "groupe" : SECTORS[game.sector].attack ? "attaque" : "garde");
     else if (game.wave < SECTORS[game.sector].lastWave) snprintf(line, sizeof line, "dans %d:%02d", seconds / 60, seconds % 60);
@@ -636,6 +657,7 @@ static void newGame(int sector) {
     game.unlocked = progress.researched;
     banked = false;
     for (int i = 0; i < spawnCount; i++) gameAddSpawn(&game, spawns[i][0], spawns[i][1]);
+    if (!(progress.captured >> sector & 1)) gameTutorialStart(&game);
     char path[64];
     snprintf(path, sizeof path, "romfs:/foe%d.bin", sector);     // the enemy base
     FILE *f = fopen(path, "rb");
@@ -880,46 +902,34 @@ static void scrollList(int by) {
     if (listTop < 0) listTop = 0;
 }
 
+static void drawSectorList(bool loading);
+#include "planet.inc"
+
 static void drawSectorList(bool loading) {
-    text(loading ? 92 : 100, 2, 0.45f, ACCENT, loading ? "Charger une partie" : "Campagne : Serpulo");
+    (void)loading;
+    text(92, 2, 0.45f, ACCENT, "Charger une partie");
     char count[48];
-    snprintf(count, sizeof count, "%d-%d/%d ↕", listTop + 1, listTop + ROWS, SECTOR_COUNT);
+    snprintf(count, sizeof count, "%d-%d/%d", listTop + 1, listTop + ROWS, SECTOR_COUNT);
     text(262, 3, 0.36f, GRAY, count);
     for (int row = 0; row < ROWS; row++) {
         int i = SECTOR_ORDER[listTop + row];
         float y = 16 + row * 37;
-        bool usable = unlocked(i) && (!loading || hasSave(i));
+        bool usable = hasSave(i);
         pane(20, y, 280, 34);
         if (usable) frameRect(20, y, 280, 34, ACCENT);
-        text(34, y + 3, 0.45f, usable ? WHITE : GRAY, SECTORS[i].name);
+        text(34, y + 3, 0.45f, usable ? WHITE : GRAY, PLANET_TEXT[i].name);
         char status[96];
-        const char *kind = SECTORS[i].attack ? "Attaque" : "Survie";
-        if (loading && !hasSave(i)) snprintf(status, sizeof status, "%s · aucune sauvegarde", kind);
-        else if (!unlocked(i)) {                         // name the first thing still missing
-            uint32_t after = SECTORS[i].after & ~progress.captured;
-            uint64_t blocks = SECTORS[i].blocks & ~progress.researched;
-            int n = 0;
-            while (after && !(after >> n & 1)) n++;
-            while (!after && blocks && !(blocks >> n & 1)) n++;
-            snprintf(status, sizeof status, "%s · %s : %s", kind, after ? "capturer" : "rechercher",
-                     after ? SECTORS[n].name : BLOCK_NAMES[n]);
-        } else snprintf(status, sizeof status, "%s · %s", kind, hasSave(i) ? "partie en cours"
-                        : progress.captured & (1u << i) ? "capturé" : "toucher pour commencer");
-        text(34, y + 19, 0.36f, GRAY, status);
+        sectorStatus(i, status, sizeof status);
+        text(34, y + 19, 0.36f, GRAY, usable ? status : "Aucune sauvegarde");
     }
     backButton();
-    if (!loading) {
-        pane(216, 206, 96, 30);
-        frameRect(216, 206, 96, 30, ACCENT);
-        text(234, 213, 0.45f, ACCENT, "Arbre");
-    }
 }
 
 int main(void) {
     romfsInit();
     gfxInitDefault();
     C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
-    C2D_Init(8192);
+    C2D_Init(12288);
     C2D_Prepare();
     C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
     C3D_RenderTarget *bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
@@ -955,15 +965,37 @@ int main(void) {
         hidScanInput();
         u32 down = hidKeysDown(), held = hidKeysHeld();
         if (ok && inMenu) {
+            int choice = -1;                 // sector to start
+            bool teach = false;
+            circlePosition scroll;
+            hidCircleRead(&scroll);
+            if (screen == SCREEN_LOAD) {
+                static int held_for;                 // one step, then repeat while held
+                int way = (held & KEY_DDOWN) || scroll.dy < -60 ? 1 : (held & KEY_DUP) || scroll.dy > 60 ? -1 : 0;
+                if (!way) held_for = 0;
+                else if (held_for++ % 10 == 0) scrollList(way);
+            }
+            if (screen == SCREEN_TREE) {
+                if (abs(scroll.dy) > 25) scrollTree(-scroll.dy / 30);
+                if (held & KEY_DUP) scrollTree(-4);
+                if (held & KEY_DDOWN) scrollTree(4);
+            }
             if ((down & (KEY_B | KEY_START)) && screen != SCREEN_MAIN)
                 screen = screen == SCREEN_TREE ? SCREEN_CAMPAIGN : SCREEN_MAIN;
             else if (down & KEY_START) break;
+            if (screen == SCREEN_CAMPAIGN) {
+                int action = planetInput(down, held);
+                if (action == PLANET_BACK) screen = SCREEN_MAIN;
+                else if (action == PLANET_TREE) screen = SCREEN_TREE;
+                else if (action == PLANET_PLAY) choice = picked;
+                else if (action == PLANET_TUTORIAL) { choice = picked; teach = true; }
+            } else
             if (down & KEY_TOUCH) {
                 touchPosition t;
                 hidTouchRead(&t);
                 if (screen == SCREEN_MAIN) {
                     int entry = entryAt(t.px, t.py);
-                    if (entry == ENTRY_CAMPAIGN) screen = SCREEN_CAMPAIGN;
+                    if (entry == ENTRY_CAMPAIGN) { screen = SCREEN_CAMPAIGN; openPlanet(); }
                     if (entry == ENTRY_LOAD) screen = SCREEN_LOAD;
                     if (entry == ENTRY_ABOUT) screen = SCREEN_ABOUT;
                     if (entry == ENTRY_SETTINGS) { screen = SCREEN_SETTINGS; wipeArmed = wiped = false; }
@@ -974,20 +1006,26 @@ int main(void) {
                     if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, progress.reserve))
                         writeProgress();
                 } else if (t.py >= 206 && t.px >= 110 && t.px < 210) screen = SCREEN_MAIN;
-                else if (screen == SCREEN_CAMPAIGN && t.py >= 206 && t.px >= 216) screen = SCREEN_TREE;
                 else if (screen == SCREEN_SETTINGS) tapSettings(t.px, t.py);
                 else if (screen != SCREEN_ABOUT) {
                     int row = (t.py - 16) / 37, i = row >= 0 && row < ROWS ? SECTOR_ORDER[listTop + row] : -1;
-                    if (t.px >= 20 && t.px < 300 && t.py >= 16 && i >= 0 && (t.py - 16) % 37 < 34
-                            && unlocked(i) && (screen == SCREEN_CAMPAIGN || hasSave(i))) {
-                        ok = startSector(i);
-                        inMenu = false;
-                        buildMode = erasing = drawing = palette = paused = false;
-                        viewW = SCREEN_W;
-                        tool = TOOL_CONVEYOR; dir = DIR_EAST; ticks = 0;
-                        if (ok) { scale = (float)MAP_SIZE / mapH; curX = (int)game.drone.x; curY = (int)game.drone.y; }
-                    }
+                    if (t.px >= 20 && t.px < 300 && t.py >= 16 && i >= 0 && (t.py - 16) % 37 < 34 && hasSave(i))
+                        choice = i;
                 }
+            }
+            if (choice >= 0) {
+                if (teach) {                         // the tutorial starts the sector anew
+                    char path[64];
+                    savePath(path, sizeof path, choice);
+                    remove(path);
+                }
+                ok = startSector(choice);
+                if (ok && teach) gameTutorialStart(&game);
+                inMenu = false;
+                buildMode = erasing = drawing = palette = paused = false;
+                viewW = SCREEN_W;
+                tool = TOOL_CONVEYOR; dir = DIR_EAST; ticks = 0;
+                if (ok) { scale = (float)MAP_SIZE / mapH; curX = (int)game.drone.x; curY = (int)game.drone.y; }
             }
             if (inMenu) {
                 C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
@@ -996,11 +1034,13 @@ int main(void) {
                 C2D_SceneBegin(top);
                 C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
                 if (screen == SCREEN_TREE) drawTreeInfo(sheet, node, progress.reserve, false);
+                else if (screen == SCREEN_CAMPAIGN) drawSectorInfo();
                 else drawBackdrop(sheet, menuTime++);
                 C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(bottom);
                 C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
                 if (screen == SCREEN_TREE) drawTree(sheet, node, progress.reserve);
+                else if (screen == SCREEN_CAMPAIGN) drawPlanet();
                 else if (screen == SCREEN_MAIN) drawMainMenu(sheet);
                 else if (screen == SCREEN_SETTINGS) drawSettings();
                 else if (screen == SCREEN_ABOUT) {
@@ -1013,16 +1053,8 @@ int main(void) {
             }
             continue;
         }
-        if (inMenu && (screen == SCREEN_CAMPAIGN || screen == SCREEN_LOAD)) {
-            static int held_for;                 // one step, then repeat while held
-            circlePosition pad;
-            hidCircleRead(&pad);
-            int way = (held & KEY_DDOWN) || pad.dy < -60 ? 1 : (held & KEY_DUP) || pad.dy > 60 ? -1 : 0;
-            if (!way) held_for = 0;
-            else if (held_for++ % 10 == 0) scrollList(way);
-        }
         // scroll the tech tree with the stick or the D-pad
-        if (ok && (treeInGame || (inMenu && screen == SCREEN_TREE))) {
+        if (ok && treeInGame) {
             circlePosition pad;
             hidCircleRead(&pad);
             if (abs(pad.dy) > 25) scrollTree(-pad.dy / 30);
@@ -1071,8 +1103,11 @@ int main(void) {
                 erasing = false; remember(tool); }
             if (buildMode && (down & KEY_Y)) dir = (dir + 1) % 4;
             if (!buildMode && (down & KEY_B) && game.allyCount) gameCommand(&game);
+            static int skipping;             // holding X ends the tutorial
+            skipping = !buildMode && (held & KEY_X) && game.tutorial ? skipping + 1 : 0;
+            if (skipping > 60) game.tutorial = 0;
             if (down & KEY_SELECT) {
-                if (game.state == STATE_PLAYING) { if (!paused) gameCallWave(&game); }
+                if (game.state == STATE_PLAYING) { if (!paused && !gameTutorialCalm(&game)) gameCallWave(&game); }
                 else {
                     newGame(game.sector);
                     curX = (int)game.drone.x; curY = (int)game.drone.y;
@@ -1176,7 +1211,7 @@ int main(void) {
                 else drawCursor(sheet, tool, curX, curY, dir, (int)camX, (int)camY);
                 drawToolbar(sheet, tool, erasing, dir, paused, palette, tab);
             }
-            if (!buildMode) drawState(paused);
+            if (!buildMode) { drawObjective(false); drawState(paused); }
         }
         C2D_TargetClear(menuScreen, C2D_Color32(0, 0, 0, 255));
         C2D_SceneBegin(menuScreen);
@@ -1187,7 +1222,7 @@ int main(void) {
             drawMinimap(mini, scale, camX, camY, buildMode ? BAR_Y : SCREEN_H);
             C2D_Flush();
             C2D_ViewReset();
-            if (buildMode) drawState(paused);      // the menu screen is the top one here
+            if (buildMode) { drawObjective(true); drawState(paused); }   // the menu screen is the top one here
         }
         C3D_FrameEnd(0);
     }

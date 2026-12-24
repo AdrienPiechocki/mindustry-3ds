@@ -130,6 +130,7 @@ typedef struct {
     // the path searches run a little every tick, so that large maps do not freeze
     int search;                              // 0 none, 1 enemy paths, 2 your units' paths
     bool pathKnown, allyKnown, waterKnown;
+    int tutorial, tutorialCount;             // step shown (0: none) and what it has counted
     bool rally;                              // your units gather at a point instead of attacking
     float rallyX, rallyY;
     uint32_t coreSpawns;                     // spawn points that are an enemy core, one bit each
@@ -178,6 +179,11 @@ bool progressRead(Progress *p, FILE *f);            // also reads the older layo
 bool progressWrite(const Progress *p, FILE *f);
 bool gameLoad(Game *g, FILE *f);
 void gameCallWave(Game *g);
+void gameTutorialStart(Game *g);        // the first two sectors only
+bool gameTutorialCalm(const Game *g);   // no waves during this step
+const char *gameTutorialText(const Game *g);           // NULL when there is nothing to teach
+int gameTutorialTool(const Game *g);                   // the block the step is about, or -1
+void gameTutorialProgress(const Game *g, int *have, int *need);   // need 0: nothing to count
 void gameCommand(Game *g);             // your units: gather where the drone is, or attack again
 int gameConveyorShape(const Game *g, const Conveyor *c, bool *flip);
 int gameConduitShape(const Game *g, const Defense *d, bool *flip);

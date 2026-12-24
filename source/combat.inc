@@ -498,6 +498,7 @@ static void tickDrone(Game *g) {
     d->mineTimer += DRONE_MINE_SPEED * 2;             // in halves, to keep it an integer
     if (d->mineTimer >= 2 * (50 + 15 * HARDNESS[item])) {
         d->mineTimer = 0;
+        note(g, GOAL_MINE, item);
         if (near) coreAdd(g, item);
         else { d->carried++; d->carriedItem = item; }
     }
@@ -505,7 +506,8 @@ static void tickDrone(Game *g) {
 
 static void tickCombat(Game *g) {
     tickDrone(g);
-    if (g->wave < SECTORS[g->sector].lastWave && --g->waveTimer <= 0) gameCallWave(g);
+    if (!gameTutorialCalm(g) && g->wave < SECTORS[g->sector].lastWave && --g->waveTimer <= 0) gameCallWave(g);
+    tickTutorial(g);
     tickPaths(g);
     for (int i = 0; i < g->unitCount; i++) tickUnit(g, &g->units[i]);
     for (int i = 0; i < g->unitCount; i++) {     // remove the dead, crawlers explode

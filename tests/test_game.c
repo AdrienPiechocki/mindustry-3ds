@@ -740,6 +740,34 @@ int main(void) {
         if (stuck) printf("%s: %d of %d stuck\n", SECTORS[sector].name, stuck, count);
         assert(!stuck);
     }
+    // the tutorial follows what you do, and holds the waves back until you are ready
+    gameInit(&g, 64, 64, 32, 32, ground);
+    gameSetSector(&g, 0);
+    gameTutorialStart(&g);
+    assert(g.tutorial == 1 && gameTutorialText(&g) && gameTutorialCalm(&g));
+    int calm = g.waveTimer;
+    run(60);
+    assert(g.waveTimer == calm);
+    g.tutorialCount = 15;
+    run(1);
+    assert(g.tutorial == 2 && gameTutorialTool(&g) == TOOL_DRILL);
+    // once the walls are up, the first wave is not long to wait
+    g.tutorial = 8;
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 500;
+    for (int x = 10; x < 16; x++) assert(gameBuild(&g, TOOL_WALL, x, 10, 0));
+    run(1);
+    assert(g.tutorial == 9 && g.waveTimer <= 45 * 60 && !gameTutorialCalm(&g));
+    g.tutorial = 2;
+    FILE *keep = tmpfile();
+    assert(gameSave(&g, keep));
+    rewind(keep);
+    g.tutorial = 0;
+    assert(gameLoad(&g, keep) && g.tutorial == 2);
+    fclose(keep);
+    gameInit(&g, 64, 64, 32, 32, ground);
+    gameSetSector(&g, 5);
+    gameTutorialStart(&g);
+    assert(!g.tutorial && !gameTutorialText(&g));
     puts("all tests passed");
     return 0;
 }

@@ -1,5 +1,6 @@
 // Saved games. Included by game.c. GPL-3.0.
-#define SAVE_MAGIC 0x3953444du     // "MDS9"
+#define SAVE_MAGIC 0x4153444du     // "MDSA"
+#define SAVE_V9 0x3953444du        // no tutorial
 #define SAVE_V8 0x3853444du        // 10 items
 #define SAVE_V7 0x3753444du        // the same layout, older enemy type numbers
 #define SAVE_V6 0x3653444du        // no enemy base
@@ -39,14 +40,15 @@ bool gameSave(const Game *g, FILE *f) {
     PUT(g->foeCount); PUT(g->allyCount);
     for (int i = 0; i < g->foeCount; i++) PUT(g->foes[i]);
     for (int i = 0; i < g->allyCount; i++) PUT(g->allies[i]);
+    PUT(g->tutorial); PUT(g->tutorialCount);
     return true;
 }
 
 bool gameLoad(Game *g, FILE *f) {
     uint32_t head[6], want[6] = {SAVE_MAGIC, sizeof(Conveyor), sizeof(Drill), sizeof(Defense), sizeof(Unit), sizeof(Drone)};
     GET(head);
-    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6, v7 = head[0] == SAVE_V7, v8 = head[0] == SAVE_V8;
-    if (v4 || v5 || v6 || v7 || v8) want[0] = head[0];
+    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6, v7 = head[0] == SAVE_V7, v8 = head[0] == SAVE_V8, v9 = head[0] == SAVE_V9;
+    if (v4 || v5 || v6 || v7 || v8 || v9) want[0] = head[0];
     if (memcmp(head, want, sizeof head)) return false;
     size_t items = (v4 ? 7 : v5 || v6 || v7 ? (v5 ? 9 : 10) : v8 ? 10 : ITEM_COUNT) * sizeof(int);
     int w, h, sector;
@@ -126,13 +128,15 @@ bool gameLoad(Game *g, FILE *f) {
         g->allyCount = allies;
         for (int i = 0; i < allies; i++) GET(g->allies[i]);
     }
+    g->tutorial = g->tutorialCount = 0;
+    if (head[0] == SAVE_MAGIC) { GET(g->tutorial); GET(g->tutorialCount); }
     g->bulletCount = 0;
     g->pathDirty = g->allyDirty = true;
     return true;
 }
 bool gameSaveUsable(FILE *f) {
     uint32_t magic;
-    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_V8 || magic == SAVE_V7 || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
+    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_V9 || magic == SAVE_V8 || magic == SAVE_V7 || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
 }
 
 bool progressWrite(const Progress *p, FILE *f) {
