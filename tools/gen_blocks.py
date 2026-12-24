@@ -13,8 +13,9 @@ units = {u["name"]: u for u in json.load(z.open("unit.json"))}
 # order = tool numbers used by the game
 NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "junction",
          "copper-wall-large", "scatter", "scorch", "graphite-press", "pneumatic-drill",
-         "power-node", "combustion-generator", "mender"]
-ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite"]     # ids 1..6
+         "power-node", "combustion-generator", "mender",
+         "mechanical-pump", "conduit", "liquid-router", "liquid-junction", "steam-generator", "kiln", "silicon-smelter"]
+ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon"]     # ids 1..8
 SECTORS = ["groundZero", "frozenForest", "crateredBattleground", "biomassFacility"]
 def amounts(stacks):
     got = {s["item"]: s["amount"] for s in stacks}
@@ -79,6 +80,27 @@ out.append(f"#define MENDER_POWER ((float){mender['consumers'][0]['usage']:g})")
 out.append(f"#define MENDER_RELOAD {int(mender['reload'])}")
 out.append(f"#define MENDER_RANGE ((float){mender['range'] / 8:g})")
 out.append(f"#define MENDER_HEAL ((float){mender['healPercent'] / 100:g})")
+pump, steam, kiln, smelter = (blocks[n] for n in ("mechanical-pump", "steam-generator", "kiln", "silicon-smelter"))
+def water_use(b): return next(c["amount"] for c in b["consumers"] if c["class"] in ("ConsumeLiquid", "ConsumeCoolant"))
+def power_use(b): return next(c["usage"] for c in b["consumers"] if c["class"] == "ConsumePower")
+out.append(f"#define PUMP_RATE ((float){pump['pumpAmount']:.7f})")
+for key, name in (("PUMP", "mechanical-pump"), ("CONDUIT", "conduit"), ("LROUTER", "liquid-router"), ("STEAM", "steam-generator"),
+                  ("DRILL", "mechanical-drill"), ("PDRILL", "pneumatic-drill"), ("TURRET", "duo")):
+    out.append(f"#define {key}_LIQUID ((float){blocks[name]['liquidCapacity']:g})")
+for key, name in (("DRILL", "mechanical-drill"), ("PDRILL", "pneumatic-drill"), ("STEAM", "steam-generator")):
+    out.append(f"#define {key}_WATER ((float){water_use(blocks[name]):.7f})")
+for key, name in (("DUO", "duo"), ("SCATTER", "scatter"), ("SCORCH", "scorch")):
+    use, boost = water_use(blocks[name]), blocks[name]["coolantMultiplier"]
+    out.append(f"#define {key}_COOLANT ((float){use:.7f})")
+    out.append(f"#define {key}_COOLING ((float){use * boost * 0.4:.6f})     // extra reload per tick, water")
+out.append(f"#define DRILL_BOOST ((float){blocks['mechanical-drill']['liquidBoostIntensity'] ** 2:.4f})")
+out.append(f"#define STEAM_POWER ((float){steam['powerProduction']:g})")
+out.append(f"#define STEAM_BURN {int(steam['itemDuration'])}")
+for key, b in (("KILN", kiln), ("SMELTER", smelter)):
+    out.append(f"#define {key}_TIME {int(b['craftTime'])}")
+    out.append(f"#define {key}_POWER ((float){power_use(b):g})")
+    for stack in b["consumers"][0]["items"]:
+        out.append(f"#define {key}_{stack['item'].upper()} {stack['amount']}")
 # research cost and parent of each block, from the game's tech tree
 tree = {}
 def walk(node, parent):

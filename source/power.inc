@@ -1,37 +1,42 @@
 // Power networks, combustion generators and menders. Included by game.c. GPL-3.0.
-static bool usesPower(int kind) { return kind == CELL_NODE || kind == CELL_GENERATOR || kind == CELL_MENDER; }
+static bool usesPower(int kind) { return kind == CELL_NODE || kind == CELL_GENERATOR || kind == CELL_MENDER
+    || kind == CELL_STEAM || kind == CELL_KILN || kind == CELL_SMELTER; }
+static int gap(int a0, int a1, int b0, int b1) { return a0 > b1 ? a0 - b1 : b0 > a1 ? b0 - a1 : 0; }
 
 // As in the game: touching blocks share power, and a node reaches any power block around it.
 bool powerLinked(const Game *g, const Defense *a, const Defense *b) {
     int ka = g->kind[a->y * g->w + a->x], kb = g->kind[b->y * g->w + b->x];
     if (!usesPower(ka) || !usesPower(kb)) return false;
-    int dx = a->x - b->x, dy = a->y - b->y;
-    if (abs(dx) + abs(dy) == 1) return true;
+    // distance between the two footprints
+    int sa = sizeOf(ka), sb = sizeOf(kb);
+    int dx = gap(a->x, a->x + sa - 1, b->x, b->x + sb - 1), dy = gap(a->y - sa + 1, a->y, b->y - sb + 1, b->y);
+    if (dx + dy == 1) return true;
     return (ka == CELL_NODE || kb == CELL_NODE) && dx * dx + dy * dy <= NODE_RANGE * NODE_RANGE;
 }
 
-// Number the networks, keeping the number in next.
+static int netOf[MAX_DEFENSES];
+// Number the networks.
 static void findNetworks(Game *g) {
     static int list[MAX_DEFENSES], stack[MAX_DEFENSES];
     int n = 0;
     for (int i = 0; i < g->defenseCount; i++) {
         int cell = g->defenses[i].y * g->w + g->defenses[i].x;
         if (usesPower(g->kind[cell])) {
-            g->defenses[i].next = -1;
+            netOf[i] = -1;
             if (!g->todo[cell]) list[n++] = i;
         }
     }
     int nets = 0;
     for (int i = 0; i < n; i++) {
-        if (g->defenses[list[i]].next >= 0) continue;
+        if (netOf[list[i]] >= 0) continue;
         int top = 0;
         stack[top++] = list[i];
-        g->defenses[list[i]].next = nets;
+        netOf[list[i]] = nets;
         while (top) {
             const Defense *a = &g->defenses[stack[--top]];
             for (int k = 0; k < n; k++) {
                 Defense *b = &g->defenses[list[k]];
-                if (b->next < 0 && powerLinked(g, a, b)) { b->next = nets; stack[top++] = list[k]; }
+                if (netOf[list[k]] < 0 && powerLinked(g, a, b)) { netOf[list[k]] = nets; stack[top++] = list[k]; }
             }
         }
         nets++;
@@ -57,19 +62,31 @@ static void tickPower(Game *g) {
     for (int i = 0; i < g->defenseCount; i++) supply[i] = demand[i] = 0;
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
-        int kind = g->kind[d->y * g->w + d->x];
-        if (!usesPower(kind) || d->next < 0) continue;
+        int cell = d->y * g->w + d->x, kind = g->kind[cell];
+        if (!usesPower(kind) || netOf[i] < 0) continue;
         if (kind == CELL_GENERATOR) {
             if (d->progress <= 0 && d->ammo) { d->ammo--; d->progress = BURN_TIME; }
-            if (d->progress > 0) { d->progress -= 1; supply[d->next] += GENERATOR_POWER; }
-        } else if (kind == CELL_MENDER) demand[d->next] += MENDER_POWER;
+            if (d->progress > 0) { d->progress -= 1; supply[netOf[i]] += GENERATOR_POWER; }
+        } else if (kind == CELL_STEAM) {                     // coal and water
+            if (d->progress <= 0 && d->ammo) { d->ammo--; d->progress = STEAM_BURN; }
+            if (d->progress > 0 && g->liquid[cell] >= STEAM_WATER) {
+                d->progress -= 1;
+                g->liquid[cell] -= STEAM_WATER;
+                supply[netOf[i]] += STEAM_POWER;
+            }
+        } else if (kind == CELL_MENDER) demand[netOf[i]] += MENDER_POWER;
+        else if (kind == CELL_KILN) demand[netOf[i]] += KILN_POWER;
+        else if (kind == CELL_SMELTER) demand[netOf[i]] += SMELTER_POWER;
     }
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
-        if (g->kind[d->y * g->w + d->x] != CELL_MENDER || d->next < 0) continue;
-        float share = demand[d->next] > 0 ? supply[d->next] / demand[d->next] : 0;
-        d->item = share > 0;                               // powered
-        d->progress += share > 1 ? 1 : share;
+        int kind = g->kind[d->y * g->w + d->x];
+        if (kind != CELL_MENDER && kind != CELL_KILN && kind != CELL_SMELTER) continue;
+        float share = netOf[i] >= 0 && demand[netOf[i]] > 0 ? supply[netOf[i]] / demand[netOf[i]] : 0;
+        if (share > 1) share = 1;
+        if (kind != CELL_MENDER) { d->angle = share; continue; }
+        d->item = share > 0;                                 // powered
+        d->progress += share;
         if (d->progress >= MENDER_RELOAD) { d->progress = 0; mend(g, d); }
     }
 }

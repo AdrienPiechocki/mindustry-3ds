@@ -209,6 +209,13 @@ static void burst(Game *g, const Bullet *b) {
 
 static void tickTurret(Game *g, Defense *t, int kind) {
     if (t->reload > 0) t->reload--;
+    int at = t->y * g->w + t->x;                         // water makes turrets reload faster
+    float use = kind == CELL_DUO ? DUO_COOLANT : kind == CELL_SCATTER ? SCATTER_COOLANT : SCORCH_COOLANT;
+    if (t->reload > 0 && g->liquid[at] >= use) {
+        g->liquid[at] -= use;
+        t->from += (int)(1000 * (kind == CELL_DUO ? DUO_COOLING : kind == CELL_SCATTER ? SCATTER_COOLING : SCORCH_COOLING));
+        for (; t->from >= 1000; t->from -= 1000) if (t->reload > 0) t->reload--;
+    }
     if (t->progress > 0) t->progress--;                  // flame still visible
     // scatter only shoots what flies, scorch only what walks
     float cx = t->x + gameSize(kind - 1) * 0.5f, cy = t->y + 1 - gameSize(kind - 1) * 0.5f;
@@ -257,7 +264,7 @@ static void tickTurret(Game *g, Defense *t, int kind) {
 
 #define MINE_RANGE 8.75f
 static bool droneCanMine(const Game *g, int cell) {
-    int item = g->tiles[cell] & 0x7f;                 // tier 1: no coal
+    int item = g->tiles[cell] & 0x3f;                 // tier 1: no coal
     return item && item != ITEM_COAL && !(g->tiles[cell] & 0x80) && g->kind[cell] == CELL_EMPTY;
 }
 
@@ -318,7 +325,7 @@ static void tickDrone(Game *g) {
     }
     d->mineCell = target;
     if (target < 0) { d->mineTimer = 0; return; }
-    int item = g->tiles[target] & 0x7f;
+    int item = g->tiles[target] & 0x3f;
     if (d->carried && d->carriedItem != item) d->carried = 0;
     if (!near && d->carried >= DRONE_CAPACITY) { d->mineCell = -1; d->mineTimer = 0; return; }
     d->mineTimer += DRONE_MINE_SPEED * 2;             // in halves, to keep it an integer

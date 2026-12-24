@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM_GRAPHITE, ITEM_COUNT };
+enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM_GRAPHITE, ITEM_METAGLASS, ITEM_SILICON, ITEM_COUNT };
 #include "blocks_gen.h"
 #include "sectors_gen.h"
 
@@ -16,11 +16,13 @@ enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM
 
 enum { TOOL_CONVEYOR, TOOL_DRILL, TOOL_DUO, TOOL_WALL, TOOL_ROUTER, TOOL_JUNCTION,
        TOOL_BIGWALL, TOOL_SCATTER, TOOL_SCORCH, TOOL_PRESS, TOOL_PDRILL,
-       TOOL_NODE, TOOL_GENERATOR, TOOL_MENDER, TOOL_COUNT };
+       TOOL_NODE, TOOL_GENERATOR, TOOL_MENDER,
+       TOOL_PUMP, TOOL_CONDUIT, TOOL_LROUTER, TOOL_LJUNCTION, TOOL_STEAM, TOOL_KILN, TOOL_SMELTER, TOOL_COUNT };
 enum { DIR_EAST, DIR_SOUTH, DIR_WEST, DIR_NORTH };   // screen directions
 enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, CELL_JUNCTION,
        CELL_BIGWALL, CELL_SCATTER, CELL_SCORCH, CELL_PRESS, CELL_PDRILL,
-       CELL_NODE, CELL_GENERATOR, CELL_MENDER };   // always tool + 1
+       CELL_NODE, CELL_GENERATOR, CELL_MENDER,
+       CELL_PUMP, CELL_CONDUIT, CELL_LROUTER, CELL_LJUNCTION, CELL_STEAM, CELL_KILN, CELL_SMELTER };   // always tool + 1
 enum { UNIT_DAGGER, UNIT_MACE, UNIT_FLARE, UNIT_CRAWLER,
        UNIT_ZENITH, UNIT_NOVA, UNIT_ATRAX, UNIT_SPIROCT, UNIT_TYPES };
 enum { STATE_PLAYING, STATE_WON, STATE_LOST };
@@ -35,7 +37,9 @@ enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 #define NO_PATH 0xffffffffu
 
 // Any block that is neither a conveyor nor a drill. Large ones keep their bottom-left tile.
-// Power blocks: the generator holds coal in ammo, progress is the fuel left, next is the network.
+// Power blocks: the generator holds coal in ammo, progress is the fuel left.
+// A conduit keeps its direction in from. Kilns and smelters hold their two inputs in ammo and from,
+// their output in item, and how well they are powered in angle. Turrets count cooling in from.
 // The graphite press holds coal in ammo and graphite in item; scatter keeps its ammo type in item.
 typedef struct {
     int x, y, ammo, reload;
@@ -91,6 +95,7 @@ typedef struct {
     float inputX, inputY;              // stick, -1..1
     bool mineOff;                      // the drone does not mine (build mode)
     float damage[MAX_SIDE * MAX_SIDE]; // taken by the building anchored on this tile
+    float liquid[MAX_SIDE * MAX_SIDE]; // water held by the building anchored on this tile
     uint32_t dist[MAX_SIDE * MAX_SIDE];// walking cost to the core
     int spawn[MAX_SPAWNS][2], spawnCount, sector;
     int wave, waveTimer, state, pathAge;
@@ -133,3 +138,4 @@ bool progressWrite(const Progress *p, FILE *f);
 bool gameLoad(Game *g, FILE *f);
 void gameCallWave(Game *g);
 int gameConveyorShape(const Game *g, const Conveyor *c, bool *flip);
+int gameConduitShape(const Game *g, const Defense *d, bool *flip);

@@ -1,6 +1,8 @@
 // Saved games. Included by game.c. GPL-3.0.
-#define SAVE_MAGIC 0x3453444du     // "MDS4"
-#define PROGRESS_MAGIC 0x3350444du // "MDP3"
+#define SAVE_MAGIC 0x3553444du     // "MDS5"
+#define SAVE_V4 0x3453444du        // 7 items and no water
+#define PROGRESS_MAGIC 0x3450444du // "MDP4"
+#define PROGRESS_V3 0x3350444du    // 7 items
 #define PROGRESS_V2 0x3250444du    // the same without the block count, with 11 blocks
 
 #define PUT(v) do { if (fwrite(&(v), sizeof(v), 1, f) != 1) return false; } while (0)
@@ -27,18 +29,27 @@ bool gameSave(const Game *g, FILE *f) {
     for (int i = 0; i < g->unitCount; i++) PUT(g->units[i]);
     PUT(g->pendingCount);
     for (int i = 0; i < g->pendingCount; i++) { PUT(g->pending[i]); PUT(g->todo[g->pending[i]]); PUT(g->removing[g->pending[i]]); }
+    for (int i = 0; i < g->defenseCount; i++) PUT(g->liquid[g->defenses[i].y * g->w + g->defenses[i].x]);
+    for (int i = 0; i < g->drillCount; i++) PUT(g->liquid[g->drills[i].y * g->w + g->drills[i].x]);
     return true;
 }
 
 bool gameLoad(Game *g, FILE *f) {
     uint32_t head[6], want[6] = {SAVE_MAGIC, sizeof(Conveyor), sizeof(Drill), sizeof(Defense), sizeof(Unit), sizeof(Drone)};
     GET(head);
+    bool v4 = head[0] == SAVE_V4;
+    if (v4) want[0] = SAVE_V4;
     if (memcmp(head, want, sizeof head)) return false;
+    size_t items = (v4 ? 7 : ITEM_COUNT) * sizeof(int);
     int w, h, sector;
     GET(w); GET(h); GET(sector);
     if (w != g->w || h != g->h || sector != g->sector) return false;
     GET(g->wave); GET(g->waveTimer); GET(g->state);
-    GET(g->coreHealth); GET(g->refund); GET(g->seed); GET(g->inventory); GET(g->drone);
+    GET(g->coreHealth);
+    if (fread(g->refund, items, 1, f) != 1) return false;
+    GET(g->seed);
+    if (fread(g->inventory, items, 1, f) != 1) return false;
+    GET(g->drone);
     GET(g->conveyorCount); GET(g->drillCount); GET(g->defenseCount); GET(g->unitCount);
     if ((unsigned)g->conveyorCount > MAX_CONVEYORS || (unsigned)g->drillCount > MAX_DRILLS
         || (unsigned)g->defenseCount > MAX_DEFENSES || (unsigned)g->unitCount > MAX_UNITS) return false;
@@ -77,18 +88,22 @@ bool gameLoad(Game *g, FILE *f) {
         GET(g->todo[g->pending[i]]);
         GET(g->removing[g->pending[i]]);
     }
+    if (!v4) {
+        for (int i = 0; i < g->defenseCount; i++) GET(g->liquid[g->defenses[i].y * g->w + g->defenses[i].x]);
+        for (int i = 0; i < g->drillCount; i++) GET(g->liquid[g->drills[i].y * g->w + g->drills[i].x]);
+    }
     g->bulletCount = 0;
     g->pathDirty = true;
     return true;
 }
 bool gameSaveUsable(FILE *f) {
     uint32_t magic;
-    return fread(&magic, sizeof magic, 1, f) == 1 && magic == SAVE_MAGIC;
+    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_V4);
 }
 
 bool progressWrite(const Progress *p, FILE *f) {
-    uint32_t magic = PROGRESS_MAGIC, tools = TOOL_COUNT;
-    PUT(magic); PUT(tools); PUT(p->captured); PUT(p->researched); PUT(p->reserve); PUT(p->paid);
+    uint32_t magic = PROGRESS_MAGIC, tools = TOOL_COUNT, items = ITEM_COUNT;
+    PUT(magic); PUT(tools); PUT(items); PUT(p->captured); PUT(p->researched); PUT(p->reserve); PUT(p->paid);
     return true;
 }
 
@@ -96,14 +111,15 @@ bool progressRead(Progress *p, FILE *f) {
     static uint32_t data[2048];
     size_t got = fread(data, 1, sizeof data, f);
     memset(p, 0, sizeof *p);
-    if (got >= 8 && (data[0] == PROGRESS_MAGIC || data[0] == PROGRESS_V2)) {
-        bool v3 = data[0] == PROGRESS_MAGIC;
-        size_t tools = v3 ? data[1] : 11, at = v3 ? 2 : 1;
-        if (tools > TOOL_COUNT || got != (at + 2 + ITEM_COUNT * (tools + 1)) * 4) return false;
+    if (got >= 12 && (data[0] == PROGRESS_MAGIC || data[0] == PROGRESS_V3 || data[0] == PROGRESS_V2)) {
+        size_t tools = data[0] == PROGRESS_V2 ? 11 : data[1], items = data[0] == PROGRESS_MAGIC ? data[2] : 7;
+        size_t at = data[0] == PROGRESS_MAGIC ? 3 : data[0] == PROGRESS_V3 ? 2 : 1;
+        if (tools > TOOL_COUNT || items > ITEM_COUNT || got != (at + 2 + items * (tools + 1)) * 4) return false;
         p->captured = data[at];
         p->researched = data[at + 1];
-        memcpy(p->reserve, data + at + 2, sizeof p->reserve);
-        memcpy(p->paid, data + at + 2 + ITEM_COUNT, tools * sizeof p->paid[0]);
+        const uint32_t *values = data + at + 2;
+        memcpy(p->reserve, values, items * 4);
+        for (size_t t = 0; t < tools; t++) memcpy(p->paid[t], values + items * (t + 1), items * 4);
     } else if (got == 56) {                              // copper-only layout
         const int *old = (const int *)data;
         p->captured = data[0];

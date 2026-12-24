@@ -9,11 +9,13 @@ restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). 
 - Secteurs Ground Zero, Frozen Forest, Cratered Battleground et Biomass Facility, avec leurs vagues.
 - Drone, minage, construction et démolition progressives, mode build au stylet.
 - Blocs : convoyeur, jonction, routeur, foreuses mécanique et pneumatique, presse à graphite, Duo,
-  Scatter, Scorch, murs de cuivre petit et grand, nœud électrique, générateur à charbon, réparateur.
+  Scatter, Scorch, murs de cuivre petit et grand, nœud électrique, générateur à charbon, réparateur,
+  pompe mécanique, tuyau, routeur et jonction à eau, générateur à vapeur, four, fonderie de silicium.
+- L'eau accélère les foreuses et refroidit les tourelles. L'arbre de recherche défile avec le stick.
 - Arbre de recherche (coûts du jeu) et sauvegarde sur la carte SD (`/3ds/mindustry-3ds/`).
 
-Pas encore : liquides, secteurs d'attaque (bases ennemies) et navals.
-Écarts avec le jeu : un seul noyau par carte, Biomass Facility n'exige pas le générateur à vapeur,
+Pas encore : autres liquides que l'eau, secteurs d'attaque (bases ennemies) et navals.
+Écarts avec le jeu : un seul noyau par carte,
 les Nova ne soignent pas et les Atrax et Spiroct ne franchissent pas les murs.
 
 ## Commandes

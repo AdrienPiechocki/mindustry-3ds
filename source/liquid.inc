@@ -1,0 +1,57 @@
+// Water: pumps, conduits, routers and junctions. Included by game.c. GPL-3.0.
+static float liquidRoom(int kind) {
+    switch (kind) {
+    case CELL_PUMP: return PUMP_LIQUID;
+    case CELL_CONDUIT: return CONDUIT_LIQUID;
+    case CELL_LROUTER: return LROUTER_LIQUID;
+    case CELL_STEAM: return STEAM_LIQUID;
+    case CELL_DRILL: return DRILL_LIQUID;
+    case CELL_PDRILL: return PDRILL_LIQUID;
+    case CELL_DUO: case CELL_SCATTER: case CELL_SCORCH: return TURRET_LIQUID;
+    default: return 0;
+    }
+}
+
+// Move water from the block anchored on `from` into the tile (x, y), going in direction dir.
+// level: only let it run towards a block that is emptier, so that routers do not trade it back and forth.
+static void pour(Game *g, int from, int x, int y, int dir, bool level) {
+    for (int hops = 0; hops < 8; hops++) {
+        if (!inside(g, x, y) || g->kind[y * g->w + x] != CELL_LJUNCTION || !gameReady(g, y * g->w + x)) break;
+        x += DX[dir]; y += DY[dir];                          // a junction carries it straight on
+    }
+    if (!inside(g, x, y)) return;
+    int cell = y * g->w + x, kind = g->kind[cell];
+    if (kind == CELL_EMPTY || kind == CELL_PUMP || !gameReady(g, cell)) return;
+    if (kind == CELL_CONDUIT && g->defenses[g->index[cell]].from == (dir + 2) % 4) return;   // head on
+    int to = anchor(g, cell);
+    float room = liquidRoom(kind);
+    if (to == from || room <= 0) return;
+    float amount = g->liquid[from], space = room - g->liquid[to];
+    if (level) {
+        float above = g->liquid[from] / liquidRoom(g->kind[from]) - g->liquid[to] / room;
+        if (above <= 0) return;
+        float share = above * (room < liquidRoom(g->kind[from]) ? room : liquidRoom(g->kind[from])) / 2;
+        if (share < amount) amount = share;
+    }
+    if (amount > space) amount = space;
+    if (amount <= 0) return;
+    g->liquid[from] -= amount;
+    g->liquid[to] += amount;
+}
+
+static void tickLiquids(Game *g) {
+    for (int i = 0; i < g->defenseCount; i++) {
+        Defense *d = &g->defenses[i];
+        int cell = d->y * g->w + d->x, kind = g->kind[cell];
+        if (kind != CELL_PUMP && kind != CELL_CONDUIT && kind != CELL_LROUTER) continue;
+        if (g->todo[cell]) continue;
+        if (kind == CELL_PUMP) {
+            g->liquid[cell] += PUMP_RATE;
+            if (g->liquid[cell] > PUMP_LIQUID) g->liquid[cell] = PUMP_LIQUID;
+        }
+        if (g->liquid[cell] <= 0) continue;
+        if (kind == CELL_CONDUIT) pour(g, cell, d->x + DX[d->from], d->y + DY[d->from], d->from, false);
+        else for (int dir = 0; dir < 4; dir++)
+            pour(g, cell, d->x + DX[dir], d->y + DY[dir], dir, kind == CELL_LROUTER);
+    }
+}

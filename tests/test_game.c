@@ -315,7 +315,7 @@ int main(void) {
 
     // research needs every resource, and the sector when the game asks for it
     Progress r = {0};
-    int stock[ITEM_COUNT] = {0, 5000, 5000, 0, 0, 0, 5000};
+    int stock[ITEM_COUNT] = {0, 5000, 5000, 0, 0, 0, 5000, 5000, 5000};
     assert(researchSpend(&r, TOOL_DUO, stock) && researchSpend(&r, TOOL_SCATTER, stock));
     assert((r.researched >> TOOL_SCATTER & 1) && stock[ITEM_LEAD] == 4930);
     assert(researchSpend(&r, TOOL_DRILL, stock) && researchSpend(&r, TOOL_PRESS, stock));
@@ -360,7 +360,7 @@ int main(void) {
     u.researched = 1u << TOOL_MENDER | 1u << TOOL_GENERATOR;
     assert(sectorUnlocked(&u, 2) && !sectorUnlocked(&u, 3));
     u.captured = 7;
-    u.researched |= 1u << TOOL_NODE | 1u << TOOL_SCATTER | 1u << TOOL_PRESS;
+    u.researched |= 1u << TOOL_NODE | 1u << TOOL_SCATTER | 1u << TOOL_PRESS | 1u << TOOL_STEAM;
     assert(sectorUnlocked(&u, 3));
 
     // the previous progress file (11 blocks) is still read
@@ -398,6 +398,59 @@ int main(void) {
             assert(g.dist[cell] != NO_PATH);
         }
     }
+    // a pump on water fills conduits, which feed a junction, a router, a drill and a turret
+    static uint8_t pond[64 * 64];
+    memset(pond, 0, sizeof pond);
+    pond[10 * 64 + 10] = 0x40 | 0x80;                     // deep water: only a pump goes there
+    for (int y = 11; y <= 12; y++) for (int x = 16; x <= 17; x++) pond[y * 64 + x] = ITEM_COPPER;
+    gameInit(&g, 64, 64, 50, 50, pond);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 500;
+    g.drone.x = g.drone.y = 62;
+    assert(!gameCanBuild(&g, TOOL_PUMP, 9, 10) && !gameCanBuild(&g, TOOL_WALL, 10, 10));
+    assert(gameBuild(&g, TOOL_PUMP, 10, 10, 0));
+    gameBuild(&g, TOOL_CONDUIT, 11, 10, DIR_EAST);
+    gameBuild(&g, TOOL_LJUNCTION, 12, 10, 0);
+    gameBuild(&g, TOOL_CONDUIT, 13, 10, DIR_EAST);
+    gameBuild(&g, TOOL_LROUTER, 14, 10, 0);
+    gameBuild(&g, TOOL_DUO, 14, 9, 0);
+    gameBuild(&g, TOOL_CONDUIT, 15, 10, DIR_EAST);
+    gameBuild(&g, TOOL_CONDUIT, 16, 10, DIR_SOUTH);
+    assert(gameBuild(&g, TOOL_DRILL, 16, 12, 0));
+    run(60 * 60);
+    printf("water after 60 s: router %.0f, duo %.0f, drill %.1f\n", g.liquid[10 * 64 + 14], g.liquid[9 * 64 + 14],
+           g.liquid[12 * 64 + 16]);
+    assert(g.liquid[9 * 64 + 14] > 1 && g.drills[0].stored == 10);
+
+    // sand and lead become metaglass, coal and sand silicon, only with power
+    gameInit(&g, 64, 64, 50, 50, ground);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 500;
+    g.drone.x = g.drone.y = 62;
+    gameBuild(&g, TOOL_KILN, 10, 11, 0);
+    gameBuild(&g, TOOL_SMELTER, 14, 11, 0);
+    g.defenses[0].ammo = 5; g.defenses[0].from = 5;
+    g.defenses[1].ammo = 5; g.defenses[1].from = 10;
+    run(600);
+    assert(g.defenses[0].ammo == 5 && g.defenses[1].ammo == 5);
+    gameBuild(&g, TOOL_NODE, 12, 13, 0);
+    gameBuild(&g, TOOL_GENERATOR, 12, 14, 0);
+    g.defenses[3].ammo = 10;
+    run(900);
+    printf("crafted: metaglass left %d, silicon left %d\n", g.defenses[0].item, g.defenses[1].item);
+    assert(g.defenses[0].ammo < 5 && g.defenses[1].ammo < 5 && g.defenses[0].item && g.defenses[1].item);
+
+    // water survives a save, and a save of the previous format still loads
+    gameInit(&g, 64, 64, 50, 50, ground);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 100 + i;
+    gameBuild(&g, TOOL_LROUTER, 10, 10, 0);
+    g.liquid[10 * 64 + 10] = 33;
+    FILE *ws = tmpfile();
+    assert(gameSave(&g, ws));
+    rewind(ws);
+    gameInit(&copy, 64, 64, 50, 50, ground);
+    assert(gameSaveUsable(ws));
+    rewind(ws);
+    assert(gameLoad(&copy, ws) && copy.liquid[10 * 64 + 10] == 33 && copy.inventory[ITEM_SILICON] == 108);
+    fclose(ws);
     puts("all tests passed");
     return 0;
 }

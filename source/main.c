@@ -160,12 +160,26 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
             sprite(sheet, art[1], cx, cy, d->angle + (float)M_PI / 2, 0.65f, NULL);
             int wanted = kind == CELL_DUO ? ITEM_COPPER : kind == CELL_SCATTER ? ITEM_LEAD : ITEM_COAL;
             if (!d->ammo) sprite(sheet, SPR_ITEM[wanted - 1], cx + size * 5, cy - size * 5, 0, 0.7f, NULL);
+        } else if (kind == CELL_CONDUIT) {
+            bool flip;
+            int shape = gameConduitShape(&game, d, &flip);
+            if (flip) shape += 4;                           // mirrored 1 and 2 follow shape 4
+            float turn = d->from * (float)M_PI / 2;
+            sprite(sheet, SPR_PIPE_BOTTOM[shape], cx, cy, turn, 0.55f, NULL);
+            float full = game.liquid[cell] / CONDUIT_LIQUID;
+            if (full > 0.01f)
+                C2D_DrawRectSolid(cx - 4, cy - 4, 0.56f, 8, 8, C2D_Color32(89, 122, 232, (u8)(90 + 165 * (full > 1 ? 1 : full))));
+            sprite(sheet, SPR_PIPE[shape], cx, cy, turn, 0.6f, NULL);
         } else {
             blockIcon(sheet, kind - 1, cx, cy);
             if (kind == CELL_PRESS && d->ammo < PRESS_COAL)
                 sprite(sheet, SPR_ITEM[ITEM_COAL - 1], cx + 10, cy - 10, 0, 0.7f, NULL);
             if (kind == CELL_GENERATOR && !d->ammo && d->progress <= 0)
                 sprite(sheet, SPR_ITEM[ITEM_COAL - 1], cx + 5, cy - 5, 0, 0.7f, NULL);
+            if ((kind == CELL_KILN || kind == CELL_SMELTER) && d->angle <= 0)
+                C2D_DrawCircleSolid(cx + 10, cy - 10, 0.7f, 2, C2D_Color32(240, 70, 70, 255));
+            if (kind == CELL_STEAM && game.liquid[cell] < STEAM_WATER)
+                C2D_DrawCircleSolid(cx + 10, cy - 10, 0.7f, 3, C2D_Color32(80, 130, 240, 255));
             if (kind == CELL_MENDER && !d->item)           // red dot: no power
                 C2D_DrawCircleSolid(cx + 5, cy - 5, 0.7f, 2, C2D_Color32(240, 70, 70, 255));
         }
@@ -231,16 +245,17 @@ static void drawState(bool paused) {
 
 static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, int camX, int camY) {
     static const int *const GHOST[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, &SPR_DUO[1], SPR_WALL, SPR_ROUTER,
-        SPR_JUNCTION, SPR_BIGWALL, &SPR_SCATTER[1], &SPR_SCORCH[1], SPR_PRESS, SPR_PDRILL, SPR_NODE, SPR_GENERATOR, SPR_MENDER};
+        SPR_JUNCTION, SPR_BIGWALL, &SPR_SCATTER[1], &SPR_SCORCH[1], SPR_PRESS, SPR_PDRILL, SPR_NODE, SPR_GENERATOR, SPR_MENDER,
+        SPR_PUMP, &SPR_CONDUIT[1], &SPR_LROUTER[1], SPR_LJUNCTION, SPR_STEAM, SPR_KILN, SPR_SMELTER};
     int size = gameSize(tool), ghost = *GHOST[tool];
     float px = x * TILE - camX, py = (y - size + 1) * TILE - camY, side = size * TILE;
-    bool turn = tool == TOOL_CONVEYOR && game.kind[y * game.w + x] == CELL_CONVEYOR;
+    bool turn = (tool == TOOL_CONVEYOR || tool == TOOL_CONDUIT) && game.kind[y * game.w + x] == tool + 1;
     bool ok = turn || gameCanBuild(&game, tool, x, y) || gameCanReplace(&game, tool, x, y);
     C2D_ImageTint tint;
     C2D_PlainImageTint(&tint, ok ? C2D_Color32(255, 255, 255, 150) : C2D_Color32(230, 60, 60, 150), ok ? 0.0f : 0.8f);
     if (game.kind[y * game.w + x] == CELL_EMPTY)
         sprite(sheet, ghost, px + side / 2, py + side / 2,
-               tool == TOOL_CONVEYOR ? dir * (float)M_PI / 2 : 0, 0.8f, &tint);
+               tool == TOOL_CONVEYOR || tool == TOOL_CONDUIT ? dir * (float)M_PI / 2 : 0, 0.8f, &tint);
     u32 c = ok ? C2D_Color32(255, 211, 127, 255) : C2D_Color32(230, 60, 60, 255);
     C2D_DrawRectSolid(px - 1, py - 1, 0.85f, side + 2, 1, c);
     C2D_DrawRectSolid(px - 1, py + side, 0.85f, side + 2, 1, c);
@@ -272,8 +287,9 @@ static void pane(float x, float y, float w, float h) {
 #define B(tool) ((tool) + 1)
 static const int MENU[10][PALETTE_COLS * PALETTE_ROWS] = {
     [0] = {B(TOOL_DUO), B(TOOL_SCATTER), B(TOOL_SCORCH)}, [1] = {B(TOOL_DRILL), B(TOOL_PDRILL)},
-    [2] = {B(TOOL_CONVEYOR), B(TOOL_JUNCTION), B(TOOL_ROUTER)}, [5] = {B(TOOL_WALL), B(TOOL_BIGWALL)}, [6] = {B(TOOL_PRESS)},
-    [4] = {B(TOOL_NODE), B(TOOL_GENERATOR)}, [8] = {B(TOOL_MENDER)}};
+    [2] = {B(TOOL_CONVEYOR), B(TOOL_JUNCTION), B(TOOL_ROUTER)}, [5] = {B(TOOL_WALL), B(TOOL_BIGWALL)}, [6] = {B(TOOL_PRESS), B(TOOL_SMELTER), B(TOOL_KILN)},
+    [3] = {B(TOOL_PUMP), B(TOOL_CONDUIT), B(TOOL_LJUNCTION), B(TOOL_LROUTER)},
+    [4] = {B(TOOL_NODE), B(TOOL_GENERATOR), B(TOOL_STEAM)}, [8] = {B(TOOL_MENDER)}};
 
 static int categoryOf(int tool) {
     for (int c = 0; c < 10; c++)
@@ -283,18 +299,23 @@ static int categoryOf(int tool) {
 
 static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy) {
     static const int *const ART[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, SPR_DUO, SPR_WALL, SPR_ROUTER,
-        SPR_JUNCTION, SPR_BIGWALL, SPR_SCATTER, SPR_SCORCH, SPR_PRESS, SPR_PDRILL, SPR_NODE, SPR_GENERATOR, SPR_MENDER};
+        SPR_JUNCTION, SPR_BIGWALL, SPR_SCATTER, SPR_SCORCH, SPR_PRESS, SPR_PDRILL, SPR_NODE, SPR_GENERATOR, SPR_MENDER,
+        SPR_PUMP, SPR_CONDUIT, SPR_LROUTER, SPR_LJUNCTION, SPR_STEAM, SPR_KILN, SPR_SMELTER};
     int layers = tool == TOOL_DRILL || tool == TOOL_PDRILL ? 3
-               : tool == TOOL_DUO || tool == TOOL_SCATTER || tool == TOOL_SCORCH ? 2 : 1;
+               : tool == TOOL_DUO || tool == TOOL_SCATTER || tool == TOOL_SCORCH
+               || tool == TOOL_CONDUIT || tool == TOOL_LROUTER ? 2 : 1;
     for (int i = 0; i < layers; i++) sprite(sheet, ART[tool][i], cx, cy, 0, 0.6f + i * 0.02f, NULL);
 }
 
 static const char *BLOCK_NAMES[TOOL_COUNT] = {"Convoyeur", "Foreuse méca.", "Duo", "Mur de cuivre", "Routeur",
     "Jonction", "Grand mur", "Scatter", "Scorch", "Presse graphite", "Foreuse pneu.",
-    "Nœud électrique", "Générateur", "Réparateur"};
+    "Nœud électrique", "Générateur", "Réparateur",
+    "Pompe méca.", "Tuyau", "Routeur à eau", "Jonction à eau", "Gén. à vapeur", "Four", "Fonderie"};
 
 // "85 [copper] 45 [lead]": each resource of a cost, red when there is not enough of it.
-static void drawCost(C2D_SpriteSheet sheet, float x, float y, const int *cost, const int *have) {
+static void drawCost(C2D_SpriteSheet sheet, float x, float y, const int *cost, const int *have, int perRow) {
+    int shown = 0;
+    float left = x;
     for (int i = 1; i < ITEM_COUNT; i++) {
         if (!cost[i]) continue;
         char line[24];
@@ -302,6 +323,7 @@ static void drawCost(C2D_SpriteSheet sheet, float x, float y, const int *cost, c
         sprite(sheet, SPR_ITEM[i - 1], x + 5, y + 8, 0, 0.7f, NULL);
         text(x + 12, y, 0.4f, have[i] >= cost[i] ? C2D_Color32(150, 150, 150, 255) : C2D_Color32(230, 80, 80, 255), line);
         x += 62;
+        if (++shown % perRow == 0) { x = left; y += 11; }
     }
 }
 
@@ -324,10 +346,10 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     int shown = 0;
     for (int i = 1; i < ITEM_COUNT; i++) {
         if (i != ITEM_COPPER && !game.inventory[i]) continue;
-        float x = 12 + (shown % 3) * 46, y = 56 + (shown / 3) * 13;
+        float x = 9 + (shown % 4) * 35, y = 56 + (shown / 4) * 13;
         sprite(sheet, SPR_ITEM[i - 1], x, y, 0, 0.6f, NULL);
         snprintf(line, sizeof line, "%d", game.inventory[i]);
-        text(x + 6, y - 7, 0.43f, WHITE, line);
+        text(x + 5, y - 6, 0.36f, WHITE, line);
         shown++;
     }
     C2D_DrawRectSolid(8, 82, 0.6f, 132 * game.coreHealth / CORE_HEALTH, 4, C2D_Color32(255, 165, 80, 255));
@@ -338,7 +360,7 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     pane(PANEL_X, 2, 170, 84);
     blockIcon(sheet, tool, PANEL_X + 22, 24);
     text(PANEL_X + 44, 8, 0.45f, WHITE, BLOCK_NAMES[tool]);
-    if (game.unlocked >> tool & 1) drawCost(sheet, PANEL_X + 44, 24, BLOCKS[tool].cost, game.inventory);
+    if (game.unlocked >> tool & 1) drawCost(sheet, PANEL_X + 44, 20, BLOCKS[tool].cost, game.inventory, 2);
     else text(PANEL_X + 44, 24, 0.43f, GRAY, "à rechercher");
     static const float TURN[4] = {0, (float)M_PI / 2, (float)M_PI, -(float)M_PI / 2};
     frameRect(PANEL_X + 6, 46, 158, 36, BORDER);
@@ -622,18 +644,40 @@ static void drawMainMenu(C2D_SpriteSheet sheet) {
     }
 }
 
-// node positions on the bottom screen; the core is the root
-#define NODE_SIZE 36
-static const int NODE[TOOL_COUNT][2] = {
-    [TOOL_CONVEYOR] = {70, 4}, [TOOL_JUNCTION] = {134, 4}, [TOOL_ROUTER] = {198, 4},
-    [TOOL_DRILL] = {70, 44}, [TOOL_PRESS] = {134, 44}, [TOOL_PDRILL] = {198, 44},
-    [TOOL_DUO] = {70, 84}, [TOOL_WALL] = {134, 84}, [TOOL_BIGWALL] = {198, 84},
-    [TOOL_GENERATOR] = {134, 124}, [TOOL_NODE] = {198, 124}, [TOOL_MENDER] = {262, 124},
-    [TOOL_SCATTER] = {134, 164}, [TOOL_SCORCH] = {198, 164}};
+// Laid out from the research data: one column per depth, one row per branch. It scrolls.
+#define NODE_SIZE 32
+#define TREE_HEIGHT 202                  // the buttons are below
+static int NODE[TOOL_COUNT][2], treeRows, treeScroll;
+
+static void placeNode(int tool, int depth) {
+    NODE[tool][0] = 48 + depth * 44;
+    NODE[tool][1] = 4 + treeRows * 36;
+    bool child = false;
+    for (int i = 0; i < TOOL_COUNT; i++) {
+        if (RESEARCH[i].parent != tool) continue;
+        if (child) treeRows++;          // the first child stays on its parent's row
+        child = true;
+        placeNode(i, depth + 1);
+    }
+}
+
+static void layoutTree(void) {
+    treeRows = 0;
+    for (int i = 0; i < TOOL_COUNT; i++)
+        if (RESEARCH[i].parent < 0) { placeNode(i, 0); treeRows++; }
+}
+
+static void scrollTree(int by) {
+    int most = treeRows * 36 + 6 - TREE_HEIGHT;
+    treeScroll += by;
+    if (treeScroll > most) treeScroll = most;
+    if (treeScroll < 0) treeScroll = 0;
+}
 
 static int nodeAt(int px, int py) {
     for (int i = 0; i < TOOL_COUNT; i++)
-        if (px >= NODE[i][0] && px < NODE[i][0] + NODE_SIZE && py >= NODE[i][1] && py < NODE[i][1] + NODE_SIZE) return i;
+        if (py < TREE_HEIGHT && px >= NODE[i][0] && px < NODE[i][0] + NODE_SIZE
+            && py + treeScroll >= NODE[i][1] && py + treeScroll < NODE[i][1] + NODE_SIZE) return i;
     return -1;
 }
 
@@ -641,14 +685,15 @@ static void drawTree(C2D_SpriteSheet sheet, int selected, const int *inventory) 
     u32 line = C2D_Color32(120, 120, 120, 255);
     for (int i = 0; i < TOOL_COUNT; i++) {
         int p = RESEARCH[i].parent;
-        float x = NODE[i][0], y = NODE[i][1] + NODE_SIZE / 2;
-        float px = p < 0 ? 48 : NODE[p][0] + NODE_SIZE, py = p < 0 ? 102 : NODE[p][1] + NODE_SIZE / 2;
+        float x = NODE[i][0], y = NODE[i][1] + NODE_SIZE / 2 - treeScroll;
+        float px = p < 0 ? 30 : NODE[p][0] + NODE_SIZE, py = p < 0 ? 100 : NODE[p][1] + NODE_SIZE / 2 - treeScroll;
         C2D_DrawLine(px, py, line, x, y, line, 2, 0.3f);
     }
-    pane(8, 82, 40, 40);
-    sprite(sheet, SPR_CORE[0], 28, 102, 0, 0.5f, NULL);
+    pane(2, 84, 32, 32);
+    sprite(sheet, SPR_CORE[0], 18, 100, 0, 0.5f, NULL);
     for (int i = 0; i < TOOL_COUNT; i++) {
-        float x = NODE[i][0], y = NODE[i][1];
+        float x = NODE[i][0], y = NODE[i][1] - treeScroll;
+        if (y < -NODE_SIZE || y > TREE_HEIGHT) continue;
         bool done = progress.researched >> i & 1;
         pane(x, y, NODE_SIZE, NODE_SIZE);
         blockIcon(sheet, i, x + NODE_SIZE / 2, y + NODE_SIZE / 2);
@@ -657,6 +702,8 @@ static void drawTree(C2D_SpriteSheet sheet, int selected, const int *inventory) 
         if (done) frameRect(x, y, NODE_SIZE, NODE_SIZE, C2D_Color32(130, 220, 130, 255));
         if (i == selected) frameRect(x - 2, y - 2, NODE_SIZE + 4, NODE_SIZE + 4, ACCENT);
     }
+    C2D_DrawRectSolid(0, TREE_HEIGHT, 0.8f, 320, 240 - TREE_HEIGHT, C2D_Color32(0, 0, 0, 255));
+    text(272, 6, 0.36f, GRAY, "Stick");
     bool can = !(progress.researched >> selected & 1) && researchOpen(&progress, selected);
     pane(8, 206, 96, 30);
     text(30, 213, 0.45f, WHITE, "Retour");
@@ -674,7 +721,7 @@ static void drawTreeInfo(C2D_SpriteSheet sheet, int selected, const int *invento
     if (done) text(20, 100, 0.45f, C2D_Color32(130, 220, 130, 255), "Recherché");
     else {
         text(20, 96, 0.4f, WHITE, "Payé :");
-        drawCost(sheet, 70, 96, RESEARCH[selected].cost, progress.paid[selected]);
+        drawCost(sheet, 70, 96, RESEARCH[selected].cost, progress.paid[selected], 4);
         int parent = RESEARCH[selected].parent, sector = RESEARCH[selected].sector;
         if (parent >= 0 && !(progress.researched >> parent & 1)) {
             snprintf(line, sizeof line, "D'abord : %s", BLOCK_NAMES[parent]);
@@ -787,6 +834,7 @@ int main(void) {
     bool buildMode = false, erasing = false, drawing = false, palette = false;
     int tab = 2;
     bool inMenu = true, treeInGame = false;
+    layoutTree();
     int node = TOOL_CONVEYOR;
     int ticks = 0, screen = SCREEN_MAIN, menuTime = 0;
     ok = ok && loadMap("romfs:/map0.bin");
@@ -852,6 +900,14 @@ int main(void) {
                 C3D_FrameEnd(0);
             }
             continue;
+        }
+        // scroll the tech tree with the stick or the D-pad
+        if (ok && (treeInGame || (inMenu && screen == SCREEN_TREE))) {
+            circlePosition pad;
+            hidCircleRead(&pad);
+            if (abs(pad.dy) > 25) scrollTree(-pad.dy / 30);
+            if (held & KEY_DUP) scrollTree(-4);
+            if (held & KEY_DDOWN) scrollTree(4);
         }
         if (ok && treeInGame) {             // the game waits while the tree is open
             if (down & (KEY_B | KEY_START)) treeInGame = false;

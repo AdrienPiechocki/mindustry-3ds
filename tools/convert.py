@@ -9,7 +9,7 @@ import msav
 
 repo, out, names = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
 TILE = 16
-ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite"]      # ids 1..6
+ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon"]      # ids 1..8
 
 files = {p.stem: p for p in (repo / "core/assets-raw/sprites").rglob("*.png")}
 
@@ -78,6 +78,16 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_NODE": [sprite("power-node")],
        "SPR_GENERATOR": [sprite("combustion-generator")],
        "SPR_MENDER": [sprite("mender")],
+       "SPR_PUMP": [sprite("mechanical-pump")],
+       # conduit: shapes 0..4 like the conveyor, then 1 and 2 mirrored
+       "SPR_PIPE": [sprite(f"conduit-top-{t}") for t in range(5)] + [flipped(f"conduit-top-{t}") for t in (1, 2)],
+       "SPR_PIPE_BOTTOM": [sprite(f"conduit-bottom-{t}") for t in range(5)] + [flipped(f"conduit-bottom-{t}") for t in (1, 2)],
+       "SPR_CONDUIT": [sprite("conduit-bottom-0"), sprite("conduit-top-0")],
+       "SPR_LROUTER": [sprite("liquid-router-bottom"), sprite("liquid-router")],
+       "SPR_LJUNCTION": [sprite("liquid-junction")],
+       "SPR_STEAM": [sprite("steam-generator")],
+       "SPR_KILN": [sprite("kiln")],
+       "SPR_SMELTER": [sprite("silicon-smelter")],
        "SPR_JUNCTION": [sprite("junction")],
        "SPR_UNIT": [sprite(k) for k in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct")],
        "SPR_LEGS": [sprite(k if k in files else k.replace("-base", "")) for k in
@@ -110,8 +120,10 @@ def convert(number, name):
             code = ITEMS.index(item) + 1 if item in ITEMS else 0
             b = block[src]
             solid = b != "air" and not ("boulder" in b or "bush" in b)
-            solid = solid or any(k in floor[src] for k in ("water", "tar", "slag"))
-            tiles[dst] = code | (0x80 if solid else 0)
+            # shallow water can be walked and built on; bit 6 lets a pump stand there
+            water = "water" in floor[src]
+            solid = solid or "tar" == floor[src] or "slag" in floor[src] or (water and "deep" in floor[src])
+            tiles[dst] = code | (0x40 if water else 0) | (0x80 if solid else 0)
     # multiblocks are stored on their centre only: mark the whole core
     for i, b in enumerate(block):
         if b.startswith("core"):
