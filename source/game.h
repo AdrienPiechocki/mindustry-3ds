@@ -37,7 +37,8 @@ enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 #define MAX_DEFENSES 2048
 #define MAX_FOES 16384
 #define MAX_CORES 32
-#define MAX_ALLIES 32
+#define MAX_ALLIES 48
+#define UNIT_CAP 8                  // of each kind, with the first core
 #define MAX_UNITS 384
 #define MAX_SPAWNS 32
 #define MAX_PENDING 4096
@@ -58,8 +59,10 @@ typedef struct {
     float progress;
     uint8_t queue[4][JUNCTION_CAPACITY], queued[4], wait[4][JUNCTION_CAPACITY];   // junction
 } Defense;
-typedef struct { int type, reload; float x, y, hp, angle, vx, vy; } Unit;   // position and speed in tiles
-typedef struct { float x, y, vx, vy, damage; int ttl, target; bool enemy, flame; int flak; } Bullet;  // flak: 1 + FLAK index, -1 - HAIL_AMMO index
+// The wave effects of the game, numbered as in gen_sectors.py.
+enum { STATUS_NONE, STATUS_BOSS, STATUS_FAST, STATUS_SLOW, STATUS_OVERDRIVE, STATUS_OVERCLOCK };
+typedef struct { int type, reload; float x, y, hp, angle, vx, vy; int effect; } Unit;   // position and speed in tiles
+typedef struct { float x, y, vx, vy, damage; int ttl, target; bool enemy, flame; int flak; float homing; } Bullet;  // flak: 1 + FLAK index, -1 - HAIL_AMMO index
 
 // An enemy building, with its bottom-left tile.
 enum { FOE_OTHER, FOE_WALL, FOE_CORE, FOE_TURRET = 16 };      // turrets: FOE_TURRET + FOE_TURRETS number
@@ -134,7 +137,7 @@ typedef struct {
     int foeCount, allyCount, allyAge;
     bool hadCores, allyDirty;
     // the path searches run a little every tick, so that large maps do not freeze
-    int search;                              // 0 none, 1 enemy paths, 2 your units' paths
+    int search;                              // 0 none, 1 enemy paths, 2 your units' paths, 3 legs
     bool pathKnown, allyKnown, waterKnown;
     int tutorial, tutorialCount;             // step shown (0: none) and what it has counted
     bool rally;                              // your units gather at a point instead of attacking
@@ -144,6 +147,9 @@ typedef struct {
     float cores[MAX_CORES][2];
     uint32_t waterDist[MAX_SIDE * MAX_SIDE]; // the way to the core for ships
     uint32_t allyDist[MAX_SIDE * MAX_SIDE];  // walking cost to the enemy core
+    uint32_t legDist[MAX_SIDE * MAX_SIDE];   // the way to the core for units on legs
+    bool legKnown, legDirty;
+    int legAge;
 } Game;
 
 void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles);
@@ -168,6 +174,7 @@ bool researchOpen(const Progress *p, int tool);                  // its parent i
 bool researchSpend(Progress *p, int tool, int *inventory);       // true if anything was paid
 bool sectorUnlocked(const Progress *p, int sector);
 bool unitFlies(int type);
+float unitHealth(int type, int effect);      // full health, before difficulty
 bool isTurret(int kind);
 bool isDrill(int kind);
 bool isFactory(int kind);

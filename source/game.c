@@ -10,7 +10,6 @@
 #define ROUTER_SPEED (BLOCKS[TOOL_ROUTER].speed)
 #define DRILL_STORAGE 10
 #define DUMP_TICKS 5
-#define DUO_DAMAGE 9.0f
 #define DUO_BULLET_SPEED 0.3125f
 #define DRONE_HEALTH 150.0f
 #define DRONE_SPEED 0.375f
@@ -346,16 +345,18 @@ int progressTurn(Progress *p, uint32_t eligible, const uint32_t *near, uint32_t 
         uint32_t bit = 1u << i;
         if (!(p->captured & bit) || (p->contested & bit)) continue;
         if (p->held[i] < 0xffff) p->held[i]++;
-        if (found >= 0 || !(eligible & bit) || p->held[i] < 5) continue;       // ten quiet minutes first
+        if (found >= 0 || !(eligible & bit) || p->held[i] <= 10) continue;     // twenty quiet minutes first
         int enemies = 0;
         for (int k = 0; k < SECTOR_COUNT; k++) enemies += (near[i] & ~p->captured) >> k & 1;
         roll ^= roll << 13; roll ^= roll >> 17; roll ^= roll << 5;
-        // the game's odds are 1% a turn: raised, since there are far fewer sectors here
-        if (enemies && roll % 1000 < (uint32_t)(50 * (8 + 3 * (enemies - 1)) / 10)) found = i;
+        // the game's odds: 1% a turn, more with several enemy sectors around
+        if (enemies && roll % 1000 < (uint32_t)(8 + 3 * (enemies - 1))) found = i;
     }
     if (found >= 0) p->contested |= 1u << found;
     return found;
 }
+
+static const AmmoDef *ammoList(int kind, int *count, int *max);
 
 static void coreAdd(Game *g, int item) {
     if (g->inventory[item] < CORE_CAPACITY) g->inventory[item]++;
@@ -371,12 +372,13 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     if (!inside(g, x, y)) return false;
     if (g->kind[y * g->w + x] != CELL_EMPTY && !gameReady(g, y * g->w + x)) return false;
     int kind = g->kind[y * g->w + x];
-    if (kind == CELL_HAIL || kind == CELL_SALVO) {          // one kind of shell at a time
+    if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO) {   // one kind of shell at a time
         Defense *t = &g->defenses[g->index[y * g->w + x]];
-        const AmmoDef *list = kind == CELL_HAIL ? HAIL_AMMO : SALVO_AMMO;
-        int count = kind == CELL_HAIL ? HAIL_AMMOS : SALVO_AMMOS, max = kind == CELL_HAIL ? HAIL_MAX_AMMO : SALVO_MAX_AMMO;
+        int count, max;
+        const AmmoDef *list = ammoList(kind, &count, &max);
+        int loaded = t->item ? t->item : list[0].item;
         for (int i = 0; i < count; i++) {
-            if (list[i].item != item || (t->ammo && t->item != item) || t->ammo + list[i].multiplier > max) continue;
+            if (list[i].item != item || (t->ammo && loaded != item) || t->ammo + list[i].multiplier > max) continue;
             t->ammo += list[i].multiplier;
             t->item = item;
             return true;
@@ -417,14 +419,13 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
         s->ammo++;
         return true;
     }
-    if (kind == CELL_DUO || kind == CELL_SCATTER || kind == CELL_SCORCH || kind == CELL_PRESS || kind == CELL_GENERATOR) {
+    if (kind == CELL_SCATTER || kind == CELL_SCORCH || kind == CELL_PRESS || kind == CELL_GENERATOR) {
         Defense *t = &g->defenses[g->index[y * g->w + x]];
         int units = 0, max = 0;
-        if (kind == CELL_DUO && item == ITEM_COPPER) { units = 2; max = DUO_MAX_AMMO; }
         if (kind == CELL_SCORCH && item == ITEM_COAL) { units = SCORCH_MULTIPLIER; max = SCORCH_MAX_AMMO; }
         if ((kind == CELL_PRESS || kind == CELL_GENERATOR) && item == ITEM_COAL) { units = 1; max = 10; }
         if (kind == CELL_SCATTER)
-            for (int i = 0; i < 2; i++)                 // one kind of shell at a time
+            for (int i = 0; i < 3; i++)                 // one kind of shell at a time
                 if (FLAK[i].item == item && (!t->ammo || t->item == item)) { units = FLAK[i].multiplier; max = SCATTER_MAX_AMMO; }
         if (!units || t->ammo + units > max) return false;
         t->ammo += units;

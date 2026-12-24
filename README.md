@@ -5,7 +5,7 @@ Licence GPL-3.0 (voir `LICENSE`) : le code, les cartes, les images, la police et
 restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). Sans multijoueur ni mods.
 
 ## Ce qui est jouable
-- Menu principal ; Partie perso. et Éditeur ne sont pas encore faits.
+- Menu principal. Les parties personnalisées et l'éditeur de cartes ne seront pas portés.
 - Secteurs Ground Zero, Frozen Forest, Cratered Battleground et Biomass Facility, avec leurs vagues.
 - Drone, minage, construction et démolition progressives, mode build au stylet.
 - Blocs : convoyeur, jonction, routeur, foreuses mécanique et pneumatique, presse à graphite, Duo,
@@ -25,8 +25,18 @@ restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). 
 Pas encore : la planète Erekir, les autres liquides que l'eau, les unités navales alliées, plastanium, phase et surge.
 La foreuse laser marche sans courant, et les reconstructeurs transforment une unité à distance.
 Dans les attaques, les tourelles ennemies ne manquent jamais de munitions. Sur Naval Fortress, les noyaux ennemis ne s'atteignent que par les airs.
-Écarts avec le jeu : un seul noyau par carte,
-les Nova ne soignent pas et les Atrax et Spiroct ne franchissent pas les murs.
+Écarts avec le jeu : un seul noyau par carte, les Nova ne soignent pas, les ennemis ne se noient pas en eau profonde,
+et les usines, réparateurs et boucliers des bases ennemies ne fonctionnent pas.
+
+## Règles reprises du jeu
+- Vagues : Gardiens (entourés en rouge, avec leur barre de vie) et ennemis renforcés, sortis des points prévus par la carte.
+- 8 unités de chaque type au maximum.
+- Duo : cuivre, graphite (plus loin) ou silicium (suit sa cible). Scatter : plomb, ferraille ou verre métallisé.
+  Salvo : cuivre, graphite, silicium ou thorium. La pyratite n'existe pas encore.
+- Les tourelles pivotent avant de tirer et dispersent leurs tirs.
+- Les ennemis visent d'abord les unités, puis les blocs les plus importants ; un mur sur la route du tir l'arrête.
+  Les convoyeurs ne les bloquent pas, les Atrax et Spiroct enjambent les murs, et les Flare et Horizon
+  cherchent les générateurs et les usines.
 
 ## Commandes
 Stick : piloter le drone. A (maintenir, hors mode build) : miner. R : mode build au stylet.
@@ -55,7 +65,8 @@ La base d'un secteur capturé est conservée. Pendant que tu joues ailleurs, un 
 ennemi peut être attaqué : il clignote en rouge sur la planète. « Défendre » y ramène avec ta base, dont le
 stock est repris dans la réserve ; il faut tenir 10 à 20 vagues de plus. Noyau détruit : secteur perdu.
 Les secteurs capturés avant cette version n'ont pas de base conservée et ne sont donc pas attaqués.
-Écart avec le jeu : après 10 minutes de calme, 5 % de chances par tour de 2 minutes (1 % dans le jeu).
+Comme dans le jeu : après 20 minutes de calme, 1 % de chances environ par tour de 2 minutes. C'est donc rare.
+Écart avec le jeu : les secteurs ennemis « voisins » sont ici les secteurs nommés proches, faute de secteurs numérotés.
 
 ## Compiler
     docker run --rm -v "$PWD":/w -w /w devkitpro/devkitarm make

@@ -1,5 +1,6 @@
 // Saved games. Included by game.c. GPL-3.0.
-#define SAVE_MAGIC 0x4253444du     // "MDSB"
+#define SAVE_MAGIC 0x4353444du     // "MDSC"
+#define SAVE_VB 0x4253444du        // units without wave effects
 #define SAVE_VA 0x4153444du        // no invasions
 #define SAVE_V9 0x3953444du        // no tutorial
 #define SAVE_V8 0x3853444du        // 10 items
@@ -15,6 +16,13 @@
 
 #define PUT(v) do { if (fwrite(&(v), sizeof(v), 1, f) != 1) return false; } while (0)
 #define GET(v) do { if (fread(&(v), sizeof(v), 1, f) != 1) return false; } while (0)
+
+// Before MDSC a unit had no effect, its last field.
+static bool readUnit(Unit *u, size_t size, FILE *f) {
+    *u = (Unit){0};
+    return fread(u, size, 1, f) == 1 && u->type >= 0 && u->type < UNIT_TYPES
+        && u->effect >= 0 && u->effect <= STATUS_OVERCLOCK;
+}
 
 bool gameSave(const Game *g, FILE *f) {
     uint32_t head[6] = {SAVE_MAGIC, sizeof(Conveyor), sizeof(Drill), sizeof(Defense), sizeof(Unit), sizeof(Drone)};
@@ -50,8 +58,10 @@ bool gameSave(const Game *g, FILE *f) {
 bool gameLoad(Game *g, FILE *f) {
     uint32_t head[6], want[6] = {SAVE_MAGIC, sizeof(Conveyor), sizeof(Drill), sizeof(Defense), sizeof(Unit), sizeof(Drone)};
     GET(head);
-    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6, v7 = head[0] == SAVE_V7, v8 = head[0] == SAVE_V8, v9 = head[0] == SAVE_V9, va = head[0] == SAVE_VA;
-    if (v4 || v5 || v6 || v7 || v8 || v9 || va) want[0] = head[0];
+    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6, v7 = head[0] == SAVE_V7, v8 = head[0] == SAVE_V8, v9 = head[0] == SAVE_V9, va = head[0] == SAVE_VA, vb = head[0] == SAVE_VB;
+    bool old = v4 || v5 || v6 || v7 || v8 || v9 || va || vb;
+    size_t unit = old ? sizeof(Unit) - sizeof(int) : sizeof(Unit);
+    if (old) { want[0] = head[0]; want[4] = unit; }
     if (memcmp(head, want, sizeof head)) return false;
     size_t items = (v4 ? 7 : v5 || v6 || v7 ? (v5 ? 9 : 10) : v8 ? 10 : ITEM_COUNT) * sizeof(int);
     int w, h, sector;
@@ -93,7 +103,7 @@ bool gameLoad(Game *g, FILE *f) {
         occupy(g, d->x, d->y, kind, i);
         GET(g->damage[d->y * g->w + d->x]);
     }
-    for (int i = 0; i < g->unitCount; i++) GET(g->units[i]);
+    for (int i = 0; i < g->unitCount; i++) if (!readUnit(&g->units[i], unit, f)) return false;
     GET(g->pendingCount);
     if ((unsigned)g->pendingCount > MAX_PENDING) return false;
     for (int i = 0; i < g->pendingCount; i++) {
@@ -129,20 +139,22 @@ bool gameLoad(Game *g, FILE *f) {
             else hurtFoe(g, i, 1e9f);
         }
         g->allyCount = allies;
-        for (int i = 0; i < allies; i++) GET(g->allies[i]);
+        for (int i = 0; i < allies; i++) if (!readUnit(&g->allies[i], unit, f)) return false;
     }
     g->tutorial = g->tutorialCount = 0;
-    if (head[0] == SAVE_MAGIC || va) { GET(g->tutorial); GET(g->tutorialCount); }
+    if (head[0] == SAVE_MAGIC || va || vb) { GET(g->tutorial); GET(g->tutorialCount); }
     g->lastWave = SECTORS[sector].lastWave;
     g->invaded = false;
-    if (head[0] == SAVE_MAGIC) { GET(g->lastWave); GET(g->invaded); }
+    if (head[0] == SAVE_MAGIC || vb) { GET(g->lastWave); GET(g->invaded); }
     g->bulletCount = 0;
+    g->search = 0;
+    g->pathKnown = g->allyKnown = g->legKnown = false;
     g->pathDirty = g->allyDirty = true;
     return true;
 }
 bool gameSaveUsable(FILE *f) {
     uint32_t magic;
-    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_VA || magic == SAVE_V9 || magic == SAVE_V8 || magic == SAVE_V7 || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
+    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_VB || magic == SAVE_VA || magic == SAVE_V9 || magic == SAVE_V8 || magic == SAVE_V7 || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
 }
 
 bool progressWrite(const Progress *p, FILE *f) {

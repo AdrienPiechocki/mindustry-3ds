@@ -37,7 +37,7 @@ static void startSearch(Game *g, int kind) {
     g->search = kind;
     openSize = 0;
     memset(found, 0xff, sizeof found[0] * g->w * g->h);
-    if (kind == 1) {
+    if (kind == 1 || kind == 3) {
         for (int y = g->coreY - 1; y <= g->coreY + 1; y++)
             for (int x = g->coreX - 1; x <= g->coreX + 1; x++) addSource(y * g->w + x);
     } else if (g->rally) {
@@ -52,7 +52,19 @@ static void startSearch(Game *g, int kind) {
     }
 }
 
-// Buildings in the way cost more: they have to be shot down.
+// Cliffs, and water too deep to build on.
+static bool isDeep(int tile) { return (tile & 0xc0) == 0xc0; }
+static bool isWall(int tile) { return (tile & 0xc0) == 0x80; }
+// Legs climb over the edge of a cliff, not into the thick of it.
+static bool legsBlocked(const Game *g, int x, int y) {
+    if (!isWall(g->tiles[y * g->w + x])) return false;
+    for (int d = 0; d < 4; d++)
+        if (inside(g, x + DX[d], y + DY[d]) && !isWall(g->tiles[(y + DY[d]) * g->w + x + DX[d]])) return false;
+    return true;
+}
+
+// Buildings in the way cost more: they have to be shot down. As in the game, walkers
+// wade through deep water only when there is hardly another way.
 static void runSearch(Game *g, int budget) {
     int kind = g->search;
     while (openSize && budget-- > 0) {
@@ -62,17 +74,21 @@ static void runSearch(Game *g, int budget) {
         if (cost > found[cell]) continue;
         for (int d = 0; d < 4; d++) {
             int x = cell % g->w + DX[d], y = cell / g->w + DY[d];
-            if (!inside(g, x, y) || (g->tiles[y * g->w + x] & 0x80)) continue;
-            int n = y * g->w + x;
+            if (!inside(g, x, y)) continue;
+            int n = y * g->w + x, tile = g->tiles[n];
+            if (kind == 2 ? (tile & 0x80) != 0 : kind == 3 ? legsBlocked(g, x, y) : isWall(tile)) continue;
             uint32_t extra;
-            if (kind == 1) extra = g->kind[n] == CELL_WALL || g->kind[n] == CELL_BIGWALL ? 24 : g->kind[n] ? 8 : 0;
+            if (kind == 1) extra = (isDeep(tile) ? 6000 : 0) + (!solidKind(g->kind[n]) ? 0 :
+                                   BLOCKS[toolOf(g->kind[n])].priority == -3 ? 24 : 8);
+            else if (kind == 3) extra = (isDeep(tile) ? 6000 : 0) + (isWall(tile) || solidKind(g->kind[n]) ? 5 : 0);
             else extra = !g->foeAt[n] ? 0 : g->foes[g->foeAt[n] - 1].type == FOE_WALL ? 24 : 8;
             if (cost + 1 + extra < found[n]) { found[n] = cost + 1 + extra; openPush(found[n], n); }
         }
     }
     if (openSize) return;
-    memcpy(kind == 1 ? g->dist : g->allyDist, found, sizeof found[0] * g->w * g->h);
+    memcpy(kind == 1 ? g->dist : kind == 3 ? g->legDist : g->allyDist, found, sizeof found[0] * g->w * g->h);
     if (kind == 1) g->pathKnown = true;
+    else if (kind == 3) g->legKnown = true;
     else g->allyKnown = true;
     g->search = 0;
 }
@@ -80,7 +96,11 @@ static void runSearch(Game *g, int budget) {
 static void tickPaths(Game *g) {
     g->pathAge++;
     g->allyAge++;
-    bool enemy = g->unitCount && g->pathDirty, ours = g->allyCount && g->allyDirty;
+    g->legAge++;
+    if (g->pathDirty) g->legDirty = true;
+    bool enemy = g->unitCount && g->pathDirty, ours = g->allyCount && g->allyDirty, legs = false;
+    for (int i = 0; i < g->unitCount && !legs; i++) legs = unitLegs(g->units[i].type);
+    legs = legs && g->legDirty;
     // the very first paths are needed at once
     if (enemy && !g->pathKnown) {
         startSearch(g, 1);
@@ -93,6 +113,17 @@ static void tickPaths(Game *g) {
         runSearch(g, 1 << 30);
         g->allyDirty = ours = false;
         g->allyAge = 0;
+    }
+    if (legs && !g->legKnown && !g->search) {
+        startSearch(g, 3);
+        runSearch(g, 1 << 30);
+        g->legDirty = legs = false;
+        g->legAge = 0;
+    }
+    if (!g->search && legs && g->legAge >= 90) {
+        startSearch(g, 3);
+        g->legDirty = false;
+        g->legAge = 0;
     }
     if (!g->search) {                        // the one that has waited longer goes first
         if (enemy && g->pathAge >= 30 && (!ours || g->pathAge >= g->allyAge)) {

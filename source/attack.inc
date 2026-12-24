@@ -91,37 +91,34 @@ static void hitAlly(Game *g, float x, float y, float damage) {
 }
 
 // Enemy turrets. The port keeps them supplied: there are no enemy belts to cut.
+// Each one remembers what it is turning towards, and looks again a few times a second.
+typedef struct { int cell, age, target; float x, y; } TurretAim;
+static TurretAim aims[MAX_FOES];
+
 static void tickFoes(Game *g) {
     for (int i = 0; i < g->foeCount; i++) {
         Foe *f = &g->foes[i];
         if (f->type < FOE_TURRET) continue;
-        if (f->reload > 0) { f->reload--; continue; }
+        if (f->reload > 0) f->reload--;
         const FoeTurret *t = &FOE_TURRETS[f->type - FOE_TURRET];
         float cx = f->x + f->size * 0.5f, cy = f->y + 1 - f->size * 0.5f;
-        float range = t->range;
-        bool air = t->air, ground = t->ground;
-        float best = range, ax = 0, ay = 0;
-        int target = -1;
-        if (air && !g->drone.respawn) {
-            float d = hypotf(g->drone.x - cx, g->drone.y - cy);
-            if (d < best) { best = d; target = -2; ax = g->drone.x; ay = g->drone.y; }
+        TurretAim *m = &aims[i];
+        int cell = f->y * g->w + f->x + 1;
+        if (m->cell != cell) *m = (TurretAim){.cell = cell, .target = -1, .age = i % 20};   // spread the searches
+        if (m->age > 0) m->age--;
+        else {
+            m->target = pickTarget(g, cx, cy, t->range, t->air, t->ground, &m->x, &m->y);
+            m->age = m->target == -1 ? 20 : 10;
         }
-        for (int a = 0; a < g->allyCount; a++) {
-            if (unitFlies(g->allies[a].type) ? !air : !ground) continue;
-            float d = hypotf(g->allies[a].x - cx, g->allies[a].y - cy);
-            if (d < best) { best = d; target = -3; ax = g->allies[a].x; ay = g->allies[a].y; }
+        if (m->target == -1) continue;
+        if (!aim(&f->angle, atan2f(m->y - cy, m->x - cx), t) || f->reload) continue;
+        float ax = m->x, ay = m->y;
+        int target = m->target <= -3 ? -3 : m->target;
+        if (t->ground) intercept(g, cx, cy, &ax, &ay, &target);
+        if (t->spread > 0 && target < 0) {
+            float away = hypotf(ax - cx, ay - cy), angle = atan2f(ay - cy, ax - cx) + scatterBy(g, t->spread);
+            ax = cx + cosf(angle) * away; ay = cy + sinf(angle) * away;
         }
-        #define CONSIDER(bx, by) do { float d = hypotf((bx) + 0.5f - cx, (by) + 0.5f - cy); \
-            if (d < best) { best = d; target = (by) * g->w + (bx); ax = (bx) + 0.5f; ay = (by) + 0.5f; } } while (0)
-        if (ground) {
-            CONSIDER(g->coreX, g->coreY);
-            for (int k = 0; k < g->defenseCount; k++) CONSIDER(g->defenses[k].x, g->defenses[k].y);
-            for (int k = 0; k < g->drillCount; k++) CONSIDER(g->drills[k].x, g->drills[k].y);
-            for (int k = 0; k < g->conveyorCount; k++) CONSIDER(g->conveyors[k].x, g->conveyors[k].y);
-        }
-        #undef CONSIDER
-        if (target == -1) { f->reload = 20; continue; }
-        f->angle = atan2f(ay - cy, ax - cx);
         shoot(g, cx, cy, ax, ay, t->speed, t->damage, target, true, f->type == FOE_TURRET + 2);     // 2: scorch
         f->reload = t->reload;
     }
@@ -146,6 +143,9 @@ static void tickFactories(Game *g) {
         int cell = d->y * g->w + d->x, kind = g->kind[cell];
         if (!isFactory(kind) || g->todo[cell]) continue;
         const UnitPlan *p = &PLANS[factoryPlan(g, d)];
+        int alike = 0;
+        for (int k = 0; k < g->allyCount; k++) alike += g->allies[k].type == p->to;
+        if (alike >= UNIT_CAP) continue;
         if (d->ammo < p->amount[0] || d->from < p->amount[1] || d->next < p->amount[2]) continue;
         int old = -1;
         if (p->from >= 0) {

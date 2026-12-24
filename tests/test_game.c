@@ -10,6 +10,15 @@ static Game g;
 static uint8_t tiles[32 * 32];
 static void run(int ticks) { while (ticks--) gameTick(&g); }
 
+static void testRules(void);
+static void flat(int w, int h) {                 // an empty map with the core on the left
+    static uint8_t ground[64 * 64];
+    memset(ground, 0, sizeof ground);
+    gameInit(&g, w, h, 4, h / 2, ground);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 100000;
+    g.waveTimer = 1 << 30;
+}
+
 int main(void) {
     for (int y = 9; y <= 10; y++) for (int x = 2; x <= 3; x++) tiles[y * 32 + x] = ITEM_COPPER;
     gameInit(&g, 32, 32, 12, 10, tiles);
@@ -825,6 +834,83 @@ int main(void) {
         gameTick(&g);
         assert(g.state == STATE_WON);
     }
+    testRules();
     puts("all tests passed");
     return 0;
+}
+
+static void testRules(void) {
+    // Guardians: the effect of the wave makes them tougher, and every filtered group finds its spawn
+    int guardians = 0, filtered = 0;
+    for (int sector = 0; sector < SECTOR_COUNT; sector++)
+        for (int k = 0; k < SECTORS[sector].groups; k++) {
+            guardians += SECTORS[sector].group[k].effect == STATUS_BOSS;
+            filtered += SECTORS[sector].group[k].sx >= 0;
+        }
+    printf("guardian groups: %d, groups tied to one spawn: %d\n", guardians, filtered);
+    assert(guardians == 42 && filtered == 397);
+    assert(unitHealth(UNIT_FORTRESS, STATUS_BOSS) == unitHealth(UNIT_FORTRESS, STATUS_NONE) * 1.5f);
+
+    // the duo takes graphite and silicon, and reaches further with graphite
+    flat(64, 32);
+    assert(gameBuild(&g, TOOL_DUO, 30, 16, 0) && gameBuild(&g, TOOL_CONVEYOR, 29, 16, DIR_EAST));
+    g.conveyors[0].count = 1; g.conveyors[0].pos[0] = 1; g.conveyors[0].item[0] = ITEM_GRAPHITE;
+    gameTick(&g);
+    assert(g.defenses[0].ammo == 4 && g.defenses[0].item == ITEM_GRAPHITE);
+    g.units[g.unitCount++] = (Unit){.type = UNIT_DAGGER, .hp = 1000, .x = 30.5f + 21, .y = 16.5f, .reload = 100000};
+    float was = g.defenses[0].angle;
+    gameTick(&g);
+    assert(g.defenses[0].angle != was && fabsf(g.defenses[0].angle - was) < 0.18f);   // it turns, 10 degrees a tick
+    assert(g.defenses[0].ammo == 4);                                                 // not aimed yet
+    run(30);
+    assert(g.defenses[0].ammo < 4);                                                  // 21 tiles: graphite range
+
+    // a unit shoots what matters most, but a wall in the way takes the hit
+    flat(64, 32);
+    assert(gameBuild(&g, TOOL_DUO, 40, 16, 0) && gameBuild(&g, TOOL_CONVEYOR, 46, 16, DIR_EAST));
+    g.defenses[0].ammo = 0;
+    g.units[g.unitCount++] = (Unit){.type = UNIT_DAGGER, .hp = 1000, .x = 50.5f, .y = 16.5f};
+    run(60);
+    assert(g.damage[16 * 64 + 40] > 0 && g.damage[16 * 64 + 46] == 0);               // past the belt, on the turret
+    assert(gameBuild(&g, TOOL_WALL, 43, 16, 0));
+    run(1);
+    g.bulletCount = 0;                                                               // shots already on their way
+    g.units[0].x = 50.5f; g.units[0].y = 16.5f; g.units[0].reload = 0;
+    float duo = g.damage[16 * 64 + 40];
+    run(60);
+    assert(g.damage[16 * 64 + 43] > 0 && g.damage[16 * 64 + 40] == duo);
+
+    // walkers cross a belt; legs step over a wall
+    flat(64, 32);
+    for (int y = 0; y < 32; y++) assert(gameBuild(&g, TOOL_WALL, 30, y, 0));
+    g.units[g.unitCount++] = (Unit){.type = UNIT_ATRAX, .hp = 1000, .x = 40.5f, .y = 16.5f, .reload = 100000};
+    g.units[g.unitCount++] = (Unit){.type = UNIT_DAGGER, .hp = 1000, .x = 40.5f, .y = 18.5f, .reload = 100000};
+    run(60 * 20);
+    printf("behind a wall: atrax at %.1f, dagger at %.1f\n", g.units[0].x, g.units[1].x);
+    assert(g.units[0].x < 29 && g.units[1].x > 30.9f);
+
+    // deep water is only crossed when there is no other way
+    static uint8_t lake[64 * 32];
+    for (int y = 0; y < 32; y++) lake[y * 64 + 30] = y == 2 ? 0 : 0xc0;
+    gameInit(&g, 64, 32, 4, 16, lake);
+    g.waveTimer = 1 << 30;
+    g.units[g.unitCount++] = (Unit){.type = UNIT_DAGGER, .hp = 1000, .x = 40.5f, .y = 16.5f, .reload = 100000};
+    run(2);
+    assert(g.dist[16 * 64 + 40] < 1000);                        // round by the ford
+    lake[2 * 64 + 30] = 0xc0;
+    gameInit(&g, 64, 32, 4, 16, lake);
+    g.waveTimer = 1 << 30;
+    g.units[g.unitCount++] = (Unit){.type = UNIT_DAGGER, .hp = 1000, .x = 40.5f, .y = 16.5f, .reload = 100000};
+    run(2);
+    assert(g.dist[16 * 64 + 40] > 6000 && g.dist[16 * 64 + 40] != NO_PATH);
+
+    // eight units of a kind, no more
+    flat(64, 32);
+    assert(gameBuild(&g, TOOL_FACTORY, 30, 16, 0) && gameBuild(&g, TOOL_GENERATOR, 29, 16, 0));
+    for (int i = 0; i < 4000; i++) {
+        g.defenses[0].ammo = 20; g.defenses[0].from = 20; g.defenses[1].ammo = 10;
+        g.defenses[0].progress = 1e9f;
+        gameTick(&g);
+    }
+    assert(g.allyCount == UNIT_CAP);
 }

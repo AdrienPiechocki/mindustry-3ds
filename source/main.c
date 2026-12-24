@@ -250,6 +250,7 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
         const Unit *u = &game.units[i];
         float cx = u->x * TILE - camX, cy = u->y * TILE - camY, a = u->angle + (float)M_PI / 2;
         if (cx < -24 || cy < -24 || cx > viewW + 24 || cy > SCREEN_H + 24) continue;
+        if (u->effect == STATUS_BOSS) C2D_DrawCircleSolid(cx, cy, 0.755f, 11, C2D_Color32(242, 85, 85, 120));
         if (!unitFlies(u->type)) sprite(sheet, SPR_LEGS[u->type], cx, cy, a, 0.76f, NULL);
         sprite(sheet, SPR_UNIT[u->type], cx, cy, a, 0.78f, NULL);
     }
@@ -318,6 +319,26 @@ static void drawObjective(bool building) {
     if (!building) text(x + 170, y + 6, 0.34f, C2D_Color32(150, 150, 150, 255), L("Hold X: skip", "X long : passer"));
     text(x + 8, y + 20, 0.42f, 0xffffffff, lesson);
     if (research) text(x + 8, y + 56, 0.4f, C2D_Color32(240, 120, 120, 255), L("Research it: icon at the bottom right.", "À rechercher : icône en bas à droite."));
+}
+
+// The health of the Guardians on the field, as the game shows it.
+static void drawGuardian(void) {
+    float health = 0, full = 0;
+    int count = 0;
+    for (int i = 0; i < game.unitCount; i++) {
+        const Unit *u = &game.units[i];
+        if (u->effect != STATUS_BOSS) continue;
+        count++;
+        health += u->hp;
+        full += unitHealth(u->type, u->effect) * game.healthScale;
+    }
+    if (!count || game.state != STATE_PLAYING) return;
+    C2D_DrawRectSolid(270, 4, 0.85f, 126, 26, C2D_Color32(0, 0, 0, 235));
+    char line[32];
+    if (count > 1) snprintf(line, sizeof line, "%s x%d", L("Guardian", "Gardien"), count);
+    else snprintf(line, sizeof line, "%s", L("Guardian", "Gardien"));
+    text(276, 6, 0.42f, C2D_Color32(242, 85, 85, 255), line);
+    C2D_DrawRectSolid(276, 21, 0.87f, 114 * (health < full ? health / full : 1), 5, C2D_Color32(242, 85, 85, 255));
 }
 
 // A passing message and the frame rate, on the top screen.
@@ -1314,7 +1335,7 @@ int main(void) {
                 else drawCursor(sheet, tool, curX, curY, dir, (int)camX, (int)camY);
                 drawToolbar(sheet, tool, erasing, dir, paused, palette, tab);
             }
-            if (!buildMode) { drawObjective(false); drawState(paused); }
+            if (!buildMode) { drawObjective(false); drawGuardian(); drawState(paused); }
         }
         C2D_TargetClear(menuScreen, C2D_Color32(0, 0, 0, 255));
         C2D_SceneBegin(menuScreen);
