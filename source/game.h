@@ -119,6 +119,11 @@ bool gameReplace(Game *g, int tool, int x, int y, int dir);
 // Drag from one tile to another, one step at a time: lays blocks (or removes them when erase is set).
 // A dragged conveyor turns to follow the path, and *dir is updated.
 void gameStroke(Game *g, int tool, bool erase, int *dir, int x, int y, int toX, int toY);
+// A dragged line is straight: (x, y) is moved onto the row or column of the start, whichever is closer.
+void gameLineEnd(int x0, int y0, int *x, int *y);
+int gameLineDir(int x0, int y0, int x1, int y1, int dir);      // direction of the line, or dir if it is a point
+// Build (or remove) the straight line. A single point may replace the block under it.
+void gameLine(Game *g, int tool, bool erase, int *dir, int x0, int y0, int x1, int y1);
 bool gameAffordable(const int *inventory, int tool);
 int gameSize(int tool);                             // width and height in tiles
 bool researchOpen(const Progress *p, int tool);                  // its parent is researched

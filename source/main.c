@@ -263,6 +263,19 @@ static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, i
     C2D_DrawRectSolid(px + side, py, 0.85f, 1, side, c);
 }
 
+// The blocks the stylus line will build, or the tiles it will clear.
+static void drawLine(C2D_SpriteSheet sheet, int tool, bool erasing, int x0, int y0, int x1, int y1, int dir,
+                     int camX, int camY) {
+    int step = erasing ? 1 : gameSize(tool), along = gameLineDir(x0, y0, x1, y1, dir);
+    int length = abs(x1 - x0) + abs(y1 - y0), sx = x1 > x0 ? 1 : x1 < x0 ? -1 : 0, sy = y1 > y0 ? 1 : y1 < y0 ? -1 : 0;
+    for (int i = 0; i <= length; i += step) {
+        int x = x0 + sx * i, y = y0 + sy * i;
+        if (!onScreen(x, y, camX, camY)) continue;
+        if (erasing) C2D_DrawRectSolid(x * TILE - camX, y * TILE - camY, 0.85f, TILE, TILE, C2D_Color32(230, 60, 60, 110));
+        else drawCursor(sheet, tool, x, y, along, camX, camY);
+    }
+}
+
 static const u32 WHITE = 0xffffffff;
 #define ACCENT C2D_Color32(255, 211, 127, 255)
 #define GRAY C2D_Color32(150, 150, 150, 255)
@@ -832,6 +845,7 @@ int main(void) {
     int curX = 0, curY = 0, tool = TOOL_CONVEYOR, dir = DIR_EAST, frame = 0;
     bool paused = false;
     bool buildMode = false, erasing = false, drawing = false, palette = false;
+    int startX = 0, startY = 0;          // where the stylus line began
     int tab = 2;
     bool inMenu = true, treeInGame = false;
     layoutTree();
@@ -957,7 +971,10 @@ int main(void) {
                     curX = (int)game.drone.x; curY = (int)game.drone.y;
                 }
             }
-            if (!(held & KEY_TOUCH)) drawing = false;
+            if (drawing && !(held & KEY_TOUCH)) {          // stylus lifted: build the line
+                if (buildMode) gameLine(&game, tool, erasing, &dir, startX, startY, curX, curY);
+                drawing = false;
+            }
             if (buildMode && (held & KEY_TOUCH)) {
                 touchPosition t;
                 hidTouchRead(&t);
@@ -976,6 +993,7 @@ int main(void) {
                 } else if (fresh && palette) touchPalette(t.px, t.py, &tool, &tab, &erasing, &palette);
                 else if (fresh && t.py < 34 && t.px < 40) paused = !paused;
                 else if (fresh && t.py < 34 && t.px >= 280) dir = (dir + 1) % 4;
+                else if (drawing && t.py >= BAR_Y) drawing = false;       // slide onto the bar to cancel
                 else if ((fresh || drawing) && t.py < BAR_Y) {
                     float wx = t.px + (int)camX, wy = t.py + (int)camY;
                     // the 2x2 drill is centred under the stylus
@@ -983,11 +1001,8 @@ int main(void) {
                     int tx = (int)((wx - (big ? 8 : 0)) / TILE), ty = (int)((wy + (big ? 8 : 0)) / TILE);
                     tx = tx < 0 ? 0 : tx > mapW - 2 ? mapW - 2 : tx;
                     ty = ty < 1 ? 1 : ty > mapH - 1 ? mapH - 1 : ty;
-                    if (fresh) {
-                        if (erasing) gameRemove(&game, tx, ty);
-                        else gameReplace(&game, tool, tx, ty, dir);
-                        drawing = true;
-                    } else gameStroke(&game, tool, erasing, &dir, curX, curY, tx, ty);
+                    if (fresh) { startX = tx; startY = ty; drawing = true; }
+                    else gameLineEnd(startX, startY, &tx, &ty);
                     curX = tx; curY = ty;
                 }
             } else if (!buildMode && (held & KEY_TOUCH)) {
@@ -1050,7 +1065,8 @@ int main(void) {
             drawCombat(sheet, (int)camX, (int)camY);
             drawPending((int)camX, (int)camY);
             if (buildMode) {
-                drawCursor(sheet, tool, curX, curY, dir, (int)camX, (int)camY);
+                if (drawing) drawLine(sheet, tool, erasing, startX, startY, curX, curY, dir, (int)camX, (int)camY);
+                else drawCursor(sheet, tool, curX, curY, dir, (int)camX, (int)camY);
                 drawToolbar(sheet, tool, erasing, dir, paused, palette, tab);
             }
             if (!buildMode) drawState(paused);

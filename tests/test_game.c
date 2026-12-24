@@ -451,6 +451,21 @@ int main(void) {
     rewind(ws);
     assert(gameLoad(&copy, ws) && copy.liquid[10 * 64 + 10] == 33 && copy.inventory[ITEM_SILICON] == 108);
     fclose(ws);
+    // the stylus builds straight lines, snapped to the longer axis
+    gameInit(&g, 64, 64, 50, 50, ground);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 500;
+    int way = DIR_EAST;
+    gameLine(&g, TOOL_CONVEYOR, false, &way, 10, 10, 15, 13);
+    assert(g.conveyorCount == 6 && way == DIR_EAST);
+    for (int x = 10; x <= 15; x++) assert(g.conveyors[g.index[10 * 64 + x]].dir == DIR_EAST);
+    gameLine(&g, TOOL_CONVEYOR, false, &way, 20, 20, 21, 15);
+    assert(way == DIR_NORTH && g.conveyorCount == 12 && g.kind[15 * 64 + 20] == CELL_CONVEYOR);
+    gameLine(&g, TOOL_BIGWALL, false, &way, 30, 30, 24, 31);       // large blocks, going left
+    assert(g.defenseCount == 4 && g.kind[30 * 64 + 24] == CELL_BIGWALL);
+    gameLine(&g, TOOL_CONVEYOR, true, &way, 15, 10, 10, 12);
+    assert(g.conveyorCount == 6);
+    gameLine(&g, TOOL_WALL, false, &way, 40, 40, 40, 40);          // a tap builds one block
+    assert(g.defenseCount == 5);
     puts("all tests passed");
     return 0;
 }

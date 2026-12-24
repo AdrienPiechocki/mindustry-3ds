@@ -252,6 +252,25 @@ void gameStroke(Game *g, int tool, bool erase, int *dir, int x, int y, int toX, 
     }
 }
 
+void gameLineEnd(int x0, int y0, int *x, int *y) {
+    if (abs(*x - x0) >= abs(*y - y0)) *y = y0;
+    else *x = x0;
+}
+
+int gameLineDir(int x0, int y0, int x1, int y1, int dir) {
+    if (x1 != x0) return x1 > x0 ? DIR_EAST : DIR_WEST;
+    if (y1 != y0) return y1 > y0 ? DIR_SOUTH : DIR_NORTH;
+    return dir;
+}
+
+void gameLine(Game *g, int tool, bool erase, int *dir, int x0, int y0, int x1, int y1) {
+    gameLineEnd(x0, y0, &x1, &y1);
+    *dir = gameLineDir(x0, y0, x1, y1, *dir);
+    if (erase) gameRemove(g, x0, y0);
+    else gameReplace(g, tool, x0, y0, *dir);
+    gameStroke(g, tool, erase, dir, x0, y0, x1, y1);
+}
+
 // The cells a tool covers when placed at (x, y).
 static int footprint(const Game *g, int tool, int x, int y, int *cells) {
     int size = gameSize(tool), n = 0;

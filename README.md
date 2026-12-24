@@ -20,7 +20,8 @@ les Nova ne soignent pas et les Atrax et Spiroct ne franchissent pas les murs.
 
 ## Commandes
 Stick : piloter le drone. A (maintenir, hors mode build) : miner. R : mode build au stylet.
-En mode build : « Blocs » ouvre la grille, L change de bloc, Y tourne.
+En mode build : glisser le stylet trace une ligne droite, construite quand on le lève (finir sur la barre annule).
+« Blocs » ouvre la grille, L change de bloc, Y tourne.
 SELECT : vague suivante. START : menu principal. Hors mode build, maintenir la mini-carte : regarder ailleurs.
 Réglages : « Effacer toute la sauvegarde » (deux touches) repart de zéro.
 
