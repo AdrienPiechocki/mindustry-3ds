@@ -185,6 +185,9 @@ typedef struct {
     // the path searches run a little every tick, so that large maps do not freeze
     int search;                              // 0 none, 1 enemy paths, 2 your units' paths, 3 legs
     bool pathKnown, allyKnown, waterKnown;
+    unsigned goalsDone;                      // the sector's objectives, one bit each
+    int goalTicks[32], clockTicks;
+    bool hideGoals;
     int tutorial, tutorialCount;             // step shown (0: none) and what it has counted
     bool rally;                              // your units gather at a point instead of attacking
     float rallyX, rallyY;
@@ -253,7 +256,8 @@ bool progressRead(Progress *p, FILE *f);            // also reads the older layo
 bool progressWrite(const Progress *p, FILE *f);
 bool gameLoad(Game *g, FILE *f);
 void gameCallWave(Game *g);
-void gameTutorialStart(Game *g);        // the first two sectors only
+void gameTutorialStart(Game *g);
+bool gameObjective(const Game *g, int lang, char *out, int size, int *have, int *need);        // the first two sectors only
 bool gameTutorialCalm(const Game *g);   // no waves during this step
 const char *gameTutorialText(const Game *g, bool french);   // NULL when there is nothing to teach
 int gameTutorialTool(const Game *g);                   // the block the step is about, or -1

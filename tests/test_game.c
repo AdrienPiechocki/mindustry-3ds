@@ -6,6 +6,7 @@
 #include <string.h>
 #include "../source/game.h"
 #include "../source/unpack.h"
+#include "../source/objectives_gen.h"
 static size_t loadTiles(FILE *f, uint8_t *out, size_t max) {       // unpacked size, or 0
     static uint8_t in[MAX_SIDE * MAX_SIDE];
     size_t n = fread(in, 1, sizeof in, f);
@@ -55,6 +56,7 @@ static void testWorks(void);
 static void testIndustry(void);
 static void testUnits(void);
 static void testTransfers(void);
+static void testObjectives(void);
 static void loadMakers(int sector);
 static void flat(int w, int h) {                 // an empty map with the core on the left
     static uint8_t ground[64 * 64];
@@ -894,6 +896,7 @@ int main(void) {
     testIndustry();
     testUnits();
     testTransfers();
+    testObjectives();
     puts("all tests passed");
     return 0;
 }
@@ -1399,6 +1402,26 @@ static void testTransfers(void) {
     static Progress back;
     assert(progressRead(&back, f) && back.produce[3][ITEM_COPPER] == 100 && back.reserve[ITEM_COPPER] == 200);
     fclose(f);
+}
+
+// The first objective of a numbered or named sector shows, counts, and leads to the next.
+static void testObjectives(void) {
+    field();
+    g.sector = OBJECTIVES[0].sector;                 // fungal pass: a factory, then units
+    char said[256];
+    int have, need;
+    assert(gameObjective(&g, 0, said, sizeof said, &have, &need) && have == 0 && need == 1);
+    build(TOOL_FACTORY, 20, 30, 0);
+    for (int t = 0; t < 61; t++) gameTick(&g);
+    assert((g.goalsDone & 1) && gameObjective(&g, 1, said, sizeof said, &have, &need) && need == 3);
+    FILE *f = tmpfile();
+    assert(gameSave(&g, f));
+    rewind(f);
+    g.goalsDone = 0;
+    assert(gameLoad(&g, f) && (g.goalsDone & 1));
+    fclose(f);
+    g.hideGoals = true;
+    assert(!gameObjective(&g, 0, said, sizeof said, &have, &need));
 }
 
 static void testRules(void) {

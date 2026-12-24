@@ -120,6 +120,13 @@ python3 -I tools/numbered.py <Mindustry> <server-release.jar> . <dossier de trav
 Écarts : la réserve est commune à toute la campagne ; le noyau amélioré garde son emprise de 3×3 ;
 le convoyeur au plastanium est un convoyeur rapide, sans paquets.
 
+## Objectifs des secteurs
+`tools/gen_objectives.py` reprend les objectifs inscrits dans les cartes (textes du jeu, GPL-3.0), affichés en haut
+de l'écran ; X maintenu les masque. Les deux premiers secteurs gardent le tutoriel du port.
+
+Écarts : les comptes à rebours d'événements ennemis que le port ne joue pas ne sont pas affichés ; les objectifs
+impossibles ici (mode commandement, par exemple) sont considérés comme faits.
+
 ## Fiches des blocs
 Toucher le nom du bloc choisi (le « ? » en haut à droite du menu) affiche sa fiche sur l'écran du haut, le jeu
 en pause : description du jeu, vie, taille, coût, portée, munitions, recettes, courant. Dans l'arbre

@@ -757,13 +757,16 @@ static void tickCrafter(Game *g, Defense *k, int kind) {
 #include "liquid.inc"
 #include "power.inc"
 #include "combat.inc"
+#include "objectives.inc"
 #include "save.inc"
 
+static void tickObjectives(Game *g);
 void gameTick(Game *g) {
     if (++g->rateClock >= 3600) {                        // what reaches the core in a minute
         for (int i = 1; i < ITEM_COUNT; i++) { g->rate[i] = g->delivered[i]; g->delivered[i] = 0; }
         g->rateClock = 0;
     }
+    if (g->state == STATE_PLAYING) tickObjectives(g);
     if (g->state != STATE_PLAYING) return;
     tickBuilding(g);
     if (++g->boostClock >= 30) g->boostClock = 0;

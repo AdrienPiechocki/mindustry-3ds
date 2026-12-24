@@ -61,6 +61,7 @@ bool gameSave(const Game *g, FILE *f) {
     for (int i = 0; i < g->defenseCount; i++) PUT(g->fluid[g->defenses[i].y * g->w + g->defenses[i].x]);
     // added later, and read only if there
     PUT(g->coreLevel); PUT(g->accelerated); PUT(g->delivered); PUT(g->rate); PUT(g->rateClock);
+    PUT(g->goalsDone); PUT(g->goalTicks); PUT(g->hideGoals);
     return true;
 }
 
@@ -191,11 +192,14 @@ bool gameLoad(Game *g, FILE *f) {
         d->from = d->next = 0;
     }
     g->coreLevel = g->rateClock = 0;
-    g->accelerated = false;
+    g->accelerated = g->hideGoals = false;
+    g->goalsDone = 0;
+    memset(g->goalTicks, 0, sizeof g->goalTicks);
     memset(g->delivered, 0, sizeof g->delivered);
     memset(g->rate, 0, sizeof g->rate);
     if (fread(&g->coreLevel, sizeof g->coreLevel, 1, f) == 1 && (unsigned)g->coreLevel <= 2) {
         GET(g->accelerated); GET(g->delivered); GET(g->rate); GET(g->rateClock);
+        if (fread(&g->goalsDone, sizeof g->goalsDone, 1, f) == 1) { GET(g->goalTicks); GET(g->hideGoals); }
     } else g->coreLevel = 0;
     g->bulletCount = 0;
     g->search = 0;

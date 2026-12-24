@@ -393,10 +393,28 @@ static void drawState(bool paused) {
          : L("START: main menu", "START : menu principal"));
 }
 
+// The sector's own objective, where the tutorial would be.
+static void drawGoal(bool building) {
+    char said[256];
+    int have, need, lines = 1;
+    if (!gameObjective(&game, settings.french, said, sizeof said, &have, &need)) return;
+    for (const char *c = said; *c; c++) lines += *c == '\n';
+    float x = building ? 70 : 4, y = building ? 160 : 4, h = 26 + lines * 13;
+    C2D_DrawRectSolid(x, y, 0.85f, 312, h, C2D_Color32(0, 0, 0, 200));
+    C2D_DrawRectSolid(x, y, 0.86f, 2, h, C2D_Color32(255, 211, 127, 255));
+    char title[40];
+    if (need) snprintf(title, sizeof title, L("Objective: %d/%d", "Objectif : %d/%d"), have > need ? need : have, need);
+    else snprintf(title, sizeof title, "%s", L("Objective", "Objectif"));
+    text(x + 8, y + 4, 0.42f, C2D_Color32(255, 211, 127, 255), title);
+    if (!building) text(x + 220, y + 6, 0.32f, C2D_Color32(150, 150, 150, 255), L("Hold X: hide", "X long : masquer"));
+    text(x + 8, y + 19, 0.4f, 0xffffffff, said);
+}
+
 // The tutorial's current step, on the top screen: over the map, or over the menu while building.
 static void drawObjective(bool building) {
     const char *lesson = gameTutorialText(&game, settings.french);
-    if (!lesson || game.state != STATE_PLAYING) return;
+    if (game.state != STATE_PLAYING) return;
+    if (!lesson) { drawGoal(building); return; }
     int have, need, tool = gameTutorialTool(&game);
     gameTutorialProgress(&game, &have, &need);
     bool research = tool >= 0 && !bitHas(&game.unlocked, tool);
@@ -1508,8 +1526,8 @@ int main(void) {
             else if (!buildMode && (down & KEY_B) && game.allyCount) gameCommand(&game);
             int dirBefore = dir;
             static int skipping;             // holding X ends the tutorial
-            skipping = !buildMode && (held & KEY_X) && game.tutorial ? skipping + 1 : 0;
-            if (skipping > 60) game.tutorial = 0;
+            skipping = !buildMode && (held & KEY_X) && (game.tutorial || !game.hideGoals) ? skipping + 1 : 0;
+            if (skipping > 60) { if (game.tutorial) game.tutorial = 0; else game.hideGoals = true; skipping = 0; }
             if (down & KEY_SELECT) {
                 if (game.state == STATE_PLAYING) { if (!paused && !gameTutorialCalm(&game)) gameCallWave(&game); }
                 else {
