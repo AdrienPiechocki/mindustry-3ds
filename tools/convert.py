@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Convert a Mindustry sector map and the sprites it uses into 3DS assets.
+Usage: convert.py <Mindustry checkout> <project dir> <map name>...
+"""
+import struct, sys
+from pathlib import Path
+from PIL import Image
+import msav
+
+repo, out, names = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
+TILE = 16
+ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite"]      # ids 1..6
+
+files = {p.stem: p for p in (repo / "core/assets-raw/sprites").rglob("*.png")}
+
+def variants(base):
+    found = [f"{base}{k}" for k in range(1, 10) if f"{base}{k}" in files]
+    return found or [k for k in (base, f"{base}-0-0") if k in files][:1]
+
+images, index, missing = [], {}, set()
+
+def sprite(key):
+    if key not in index:
+        im = Image.open(files[key]).convert("RGBA")
+        size = (8, 8) if key.startswith("item-") else (max(1, im.width // 2), max(1, im.height // 2))   # 32 px tiles -> 16 px
+        images.append(im.resize(size, Image.LANCZOS))
+        index[key] = len(images) - 1
+    return index[key]
+
+def pick(base, x, y):
+    v = variants(base)
+    if not v:
+        if base != "air": missing.add(base)
+        return -1
+    return sprite(v[(x * 7919 + y * 104729) % 13 % len(v)])
+
+def flipped(key):
+    sprite(key)
+    images.append(images[index[key]].transpose(Image.FLIP_TOP_BOTTOM))
+    return len(images) - 1
+
+# shapes 0..4 as in the game, then shapes 1 and 2 mirrored; 4 animation frames each
+belts = [sprite(f"conveyor-{t}-{k}") for t in range(5) for k in range(4)]
+belts += [flipped(f"conveyor-{t}-{k}") for t in (1, 2) for k in range(4)]
+
+# the game's own icon font, for the category buttons
+from PIL import ImageDraw, ImageFont
+font = ImageFont.truetype(str(repo / "core/assets/fonts/icon.ttf"), 16)
+def icon(code):
+    im = Image.new("RGBA", (18, 18))
+    ImageDraw.Draw(im).text((9, 9), chr(code), font=font, fill=(255, 255, 255, 255), anchor="mm")
+    images.append(im)
+    return len(images) - 1
+
+gfx = out / "gfx"
+for old in gfx.glob("*"): old.unlink()
+for old in (out / "romfs").glob("*.bin"): old.unlink()
+def logo():
+    im = Image.open(repo / "core/assets/sprites/logo.png").convert("RGBA")
+    images.append(im.resize((384, round(im.height * 384 / im.width)), Image.LANCZOS))
+    return len(images) - 1
+
+ids = {"SPR_CORE": [sprite("core-shard")],
+       "SPR_LOGO": [logo()],
+       # campaign, custom game, load, editor, settings, about, quit
+       "SPR_MENU": [icon(c) for c in (59433, 59431, 59513, 59492, 59516, 61737, 59487)],
+       "SPR_CONVEYOR": belts,
+       "SPR_DRILL": [sprite(k) for k in ("mechanical-drill", "mechanical-drill-rotator", "mechanical-drill-top")],
+       "SPR_ITEM": [sprite(f"item-{k}") for k in ITEMS],
+       "SPR_DUO": [sprite("block-1"), sprite("duo-preview")],
+       "SPR_WALL": [sprite("copper-wall")],
+       "SPR_ROUTER": [sprite("router")],
+       "SPR_BIGWALL": [sprite("copper-wall-large")],
+       "SPR_SCATTER": [sprite("block-2"), sprite("scatter-preview")],
+       "SPR_SCORCH": [sprite("block-1"), sprite("scorch")],
+       "SPR_PRESS": [sprite("graphite-press")],
+       "SPR_PDRILL": [sprite(k) for k in ("pneumatic-drill", "pneumatic-drill-rotator", "pneumatic-drill-top")],
+       "SPR_JUNCTION": [sprite("junction")],
+       "SPR_UNIT": [sprite(k) for k in ("dagger", "mace", "flare", "crawler")],
+       "SPR_LEGS": [sprite(k) for k in ("dagger-base", "mace-base", "flare", "crawler-base")],
+       "SPR_ALPHA": [sprite("alpha")],
+       # turret, production, distribution, liquid, power, defense, crafting, units, effect, logic
+       "SPR_CATEGORY": [icon(c) for c in (59505, 59486, 59412, 59484, 59810, 59469, 59440, 59501, 59475, 59406)],
+       "SPR_ICON": [icon(c) for c in (59433, 59398, 59427, 59509)]}           # play, pause, rotate
+
+def convert(number, name):
+    w, h, floor, ore, block = msav.read(repo / f"core/assets/maps/serpulo/{name}.msav")
+    n = w * h
+    # layers, row 0 = top of screen (Mindustry's y axis points up)
+    layers = [[-1] * n for _ in range(3)]
+    for y in range(h):
+        for x in range(w):
+            src, dst = (h - 1 - y) * w + x, y * w + x
+            layers[0][dst] = pick(floor[src], x, y)
+            if ore[src] not in ("air", "spawn"): layers[1][dst] = pick(ore[src], x, y)
+            if block[src] != "air": layers[2][dst] = pick(block[src], x, y)
+
+
+    # build-mode data: one byte per tile (bit 7 = cannot build, low bits = minable item)
+    DROPS = {"sand-floor": "sand", "darksand": "sand"}
+    tiles = bytearray(n)
+    for y in range(h):
+        for x in range(w):
+            src, dst = (h - 1 - y) * w + x, y * w + x
+            item = ore[src][4:] if ore[src].startswith("ore-") else DROPS.get(floor[src])
+            code = ITEMS.index(item) + 1 if item in ITEMS else 0
+            b = block[src]
+            solid = b != "air" and not ("boulder" in b or "bush" in b)
+            solid = solid or any(k in floor[src] for k in ("water", "tar", "slag"))
+            tiles[dst] = code | (0x80 if solid else 0)
+    # multiblocks are stored on their centre only: mark the whole core
+    for i, b in enumerate(block):
+        if b.startswith("core"):
+            x, y = i % w, h - 1 - i // w
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1): tiles[(y + dy) * w + x + dx] |= 0x80
+    (out / f"romfs/tiles{number}.bin").write_bytes(tiles)
+
+    blank = Image.new("RGBA", (TILE, TILE))
+    minimap = Image.new("RGB", (w, h))
+    colors = [im.resize((1, 1), Image.BOX).getpixel((0, 0)) for im in images]
+    for i in range(n):
+        for layer in layers:
+            s = layer[i]
+            if s >= 0 and colors[s][3] > 0:
+                minimap.putpixel((i % w, i // w), colors[s][:3])
+
+    # mapN.bin: width, height, core x, core y, spawn count, spawns, then 3 layers of int16 sprite ids
+    core = next(((i % w, h - 1 - i // w) for i, b in enumerate(block) if b.startswith("core")), (w // 2, h // 2))
+    spawns = [(i % w, h - 1 - i // w) for i, o in enumerate(ore) if o == "spawn"][:4]
+    with open(out / f"romfs/map{number}.bin", "wb") as f:
+        f.write(struct.pack("<5H", w, h, *core, len(spawns)))
+        for sx, sy in spawns + [(0, 0)] * (4 - len(spawns)): f.write(struct.pack("<2H", sx, sy))
+        for layer in layers: f.write(struct.pack(f"<{n}h", *layer))
+    minimap.save(gfx / f"minimap{number}.png")
+    (gfx / f"minimap{number}.t3s").write_text(f"-f rgb565 -z auto\nminimap{number}.png\n")
+    print(f"{name}: {w}x{h}, core {core}, spawns {spawns}")
+
+for number, name in enumerate(names): convert(number, name)
+
+(out / "source/sprites.h").write_text("// generated by tools/convert.py\n" + "".join(
+    f"static const int {k}[{len(v)}] = {{{', '.join(map(str, v))}}};\n" for k, v in ids.items()))
+lines = ["--atlas -f rgba8888 -z auto", ""]
+for k, im in enumerate(images):
+    im.save(gfx / f"s{k:03d}.png")
+    lines.append(f"s{k:03d}.png")
+(gfx / "atlas.t3s").write_text("\n".join(lines) + "\n")
+print(f"{len(images)} sprites, missing {sorted(missing)}")

@@ -1,1 +1,43 @@
-# mindustry-3ds
+# Mindustry 3DS
+
+Portage homebrew non officiel de [Mindustry](https://github.com/Anuken/Mindustry) (Anuken) pour Nintendo 3DS / 2DS.
+Licence GPL-3.0 (voir `LICENSE`) : le code, les cartes, les images, la police et les données dérivés du jeu
+restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). Sans multijoueur ni mods.
+
+## Ce qui est jouable
+- Menu principal ; Partie perso. et Éditeur ne sont pas encore faits.
+- Secteurs Ground Zero et Frozen Forest, avec leurs vagues.
+- Drone, minage, construction et démolition progressives, mode build au stylet.
+- Blocs : convoyeur, jonction, routeur, foreuses mécanique et pneumatique, presse à graphite, Duo,
+  Scatter, Scorch, murs de cuivre petit et grand.
+- Arbre de recherche (coûts du jeu) et sauvegarde sur la carte SD (`/3ds/mindustry-3ds/`).
+
+Pas encore : électricité, liquides, autres secteurs.
+
+## Commandes
+Stick : piloter le drone. A (maintenir, hors mode build) : miner. R : mode build au stylet.
+En mode build : « Blocs » ouvre la grille, L change de bloc, Y tourne.
+SELECT : vague suivante. START : menu principal. Hors mode build, maintenir la mini-carte : regarder ailleurs.
+Réglages : « Effacer toute la sauvegarde » (deux touches) repart de zéro.
+
+## Compiler
+    docker run --rm -v "$PWD":/w -w /w devkitpro/devkitarm make
+
+Copier ensuite `mindustry-3ds.3dsx` dans `/3ds/` sur la carte SD.
+
+Tests de la logique sur PC :
+
+    gcc -std=gnu11 tests/test_game.c source/game.c -lm -o test_game && ./test_game
+
+## Régénérer les fichiers dérivés du jeu
+Inutile pour compiler. Avec une copie du code de Mindustry (Python 3 et Pillow) :
+
+    python3 tools/gen_blocks.py .
+    python3 tools/gen_sectors.py <dossier Mindustry> .
+    python3 tools/convert.py <dossier Mindustry> . groundZero frozenForest
+
+`data/content-160.9.zip` contient les données extraites avec `tools/ExtractContent.java` et
+`server-release.jar` (publication officielle de Mindustry) :
+
+    javac -d classes -cp server.jar tools/ExtractContent.java
+    java -cp classes:server.jar ExtractContent <dossier de sortie>

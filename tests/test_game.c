@@ -1,0 +1,342 @@
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "../source/game.h"
+#define LAST_WAVE (SECTORS[g.sector].lastWave)
+
+static Game g;
+static uint8_t tiles[32 * 32];
+static void run(int ticks) { while (ticks--) gameTick(&g); }
+
+int main(void) {
+    for (int y = 9; y <= 10; y++) for (int x = 2; x <= 3; x++) tiles[y * 32 + x] = ITEM_COPPER;
+    gameInit(&g, 32, 32, 12, 10, tiles);
+    assert(g.inventory[ITEM_COPPER] == 100);
+    assert(!gameCanBuild(&g, TOOL_DRILL, 6, 10));              // no ore there
+    assert(gameBuild(&g, TOOL_DRILL, 2, 10, 0));
+    assert(!gameCanBuild(&g, TOOL_CONVEYOR, 3, 9));            // occupied
+    for (int x = 4; x <= 10; x++) assert(gameBuild(&g, TOOL_CONVEYOR, x, 10, DIR_EAST));
+    assert(g.inventory[ITEM_COPPER] == 81);
+    run(60 * 60);
+    int mined = g.inventory[ITEM_COPPER] - 81;                 // 4 ores, 650 ticks each
+    printf("copper delivered in 60 s: %d (drill makes %d)\n", mined, 3600 * 4 / 650);
+    assert(mined >= 18 && mined <= 22);
+
+    // a blocked belt fills up and the drill stops, nothing is lost
+    gameRemove(&g, 10, 10);
+    run(60 * 200);
+    int stuck = 0;
+    for (int i = 0; i < g.conveyorCount; i++) stuck += g.conveyors[i].count;
+    printf("items queued on 6 blocked conveyors: %d, stored in drill: %d\n", stuck, g.drills[0].stored);
+    assert(stuck >= 12 && stuck <= 18 && g.drills[0].stored == 10);
+
+    // side feeding, refunds and index upkeep after random edits
+    srand(1);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 100000;
+    for (int k = 0; k < 200000; k++) {
+        int x = rand() % 32, y = rand() % 32;
+        if (rand() % 3) gameBuild(&g, rand() % TOOL_COUNT, x, y, rand() % 4); else gameRemove(&g, x, y);
+        if (k % 100 == 0) run(20);
+    }
+    for (int i = 0; i < g.conveyorCount; i++) {
+        Conveyor *c = &g.conveyors[i];
+        assert(g.kind[c->y * 32 + c->x] == CELL_CONVEYOR && g.index[c->y * 32 + c->x] == i);
+        assert(c->count <= CONVEYOR_CAPACITY);
+    }
+    // a fed turret kills the first wave; an undefended core falls
+    static uint8_t open_[64 * 64];
+    for (int y = 29; y <= 30; y++) for (int x = 20; x <= 21; x++) open_[y * 64 + x] = ITEM_COPPER;
+    gameInit(&g, 64, 64, 12, 30, open_);
+    gameSetSpawn(&g, 63, 30);
+    assert(gameBuild(&g, TOOL_DRILL, 20, 30, 0));
+    assert(gameBuild(&g, TOOL_DUO, 22, 30, 0));
+    run(600);
+    assert(g.defenses[0].ammo > 0);
+    gameCallWave(&g);
+    run(60 * 60);
+    printf("wave 1 with a fed duo: units left %d, core %.0f\n", g.unitCount, g.coreHealth);
+    assert(g.unitCount == 0 && g.coreHealth > 900);
+
+    gameInit(&g, 64, 64, 12, 30, open_);
+    gameSetSpawn(&g, 63, 30);
+    while (g.wave < LAST_WAVE) gameCallWave(&g);
+    printf("units after 10 waves: %d\n", g.unitCount);
+    run(60 * 600);
+    assert(g.state == STATE_LOST);
+
+    // on the real Ground Zero data the spawn must be connected to the core
+    FILE *f = fopen("romfs/tiles0.bin", "rb");
+    static uint8_t real[256 * 256];
+    assert(f && fread(real, 1, sizeof real, f) == sizeof real);
+    fclose(f);
+    gameInit(&g, 256, 256, 129, 200, real);
+    gameSetSpawn(&g, 135, 25);
+    gameCallWave(&g);
+    int ticks = 0;
+    while (g.coreHealth == CORE_HEALTH && ticks < 60 * 300) { gameTick(&g); ticks++; }
+    printf("first dagger hurts the core after %d s\n", ticks / 60);
+    assert(g.coreHealth < CORE_HEALTH);
+    // corners: a belt coming from the north, turning east
+    static uint8_t flat[64 * 64];
+    gameInit(&g, 64, 64, 50, 50, flat);
+    g.inventory[ITEM_COPPER] = 100;
+    bool flip;
+    gameBuild(&g, TOOL_CONVEYOR, 10, 9, DIR_SOUTH);
+    gameBuild(&g, TOOL_CONVEYOR, 10, 10, DIR_EAST);
+    assert(gameConveyorShape(&g, &g.conveyors[1], &flip) == 1 && !flip);
+    gameBuild(&g, TOOL_CONVEYOR, 10, 11, DIR_NORTH);
+    assert(gameConveyorShape(&g, &g.conveyors[1], &flip) == 4);
+    gameRemove(&g, 10, 9);
+    assert(gameConveyorShape(&g, &g.conveyors[g.index[10 * 64 + 10]], &flip) == 1 && flip);
+
+    // the drone mines copper when hovering on it, and flies with the stick
+    flat[50 * 64 + 54] = ITEM_COPPER;
+    gameInit(&g, 64, 64, 50, 50, flat);
+    g.drone.x = 54.5f; g.drone.y = 50.5f;
+    run(600);
+    printf("copper mined by the drone in 10 s: %d\n", g.inventory[ITEM_COPPER] - 100);
+    assert(g.inventory[ITEM_COPPER] >= 155);
+    g.inputX = -1;
+    run(60);
+    assert(g.drone.x < 40);
+    // a router shares copper between two turrets; a junction lets two belts cross
+    static uint8_t ground[64 * 64];
+    gameInit(&g, 64, 64, 30, 10, ground);
+    g.inventory[ITEM_COPPER] = 500;
+    gameBuild(&g, TOOL_CONVEYOR, 10, 20, DIR_EAST);
+    gameBuild(&g, TOOL_ROUTER, 11, 20, 0);
+    gameBuild(&g, TOOL_DUO, 11, 19, 0);
+    gameBuild(&g, TOOL_DUO, 11, 21, 0);
+    for (int k = 0; k < 10; k++) { g.conveyors[0].count = 1; g.conveyors[0].pos[0] = 1; g.conveyors[0].item[0] = ITEM_COPPER; run(10); }
+    int left = g.defenses[g.index[19 * 64 + 11]].ammo, right = g.defenses[g.index[21 * 64 + 11]].ammo;
+    printf("router feeding two duos: %d and %d ammo\n", left, right);
+    assert(left == 10 && right == 10);
+
+    gameInit(&g, 64, 64, 30, 10, ground);
+    g.inventory[ITEM_COPPER] = 500;
+    gameBuild(&g, TOOL_CONVEYOR, 19, 40, DIR_EAST);
+    gameBuild(&g, TOOL_JUNCTION, 20, 40, 0);
+    gameBuild(&g, TOOL_CONVEYOR, 21, 40, DIR_EAST);
+    gameBuild(&g, TOOL_CONVEYOR, 20, 39, DIR_SOUTH);
+    gameBuild(&g, TOOL_CONVEYOR, 20, 41, DIR_SOUTH);
+    Conveyor *west = &g.conveyors[0], *north = &g.conveyors[2];
+    west->count = north->count = 1; west->pos[0] = north->pos[0] = 1;
+    west->item[0] = ITEM_COPPER; north->item[0] = ITEM_LEAD;
+    run(60);
+    Conveyor *east = &g.conveyors[1], *south = &g.conveyors[3];
+    assert(east->count == 1 && east->item[0] == ITEM_COPPER && south->count == 1 && south->item[0] == ITEM_LEAD);
+    // a stylus stroke going right then down lays a belt with a corner
+    gameInit(&g, 64, 64, 50, 50, ground);
+    int d = DIR_EAST;
+    gameBuild(&g, TOOL_CONVEYOR, 5, 5, d);
+    gameStroke(&g, TOOL_CONVEYOR, false, &d, 5, 5, 8, 5);
+    gameStroke(&g, TOOL_CONVEYOR, false, &d, 8, 5, 8, 8);
+    assert(g.conveyorCount == 7 && d == DIR_SOUTH);
+    assert(g.conveyors[g.index[5 * 64 + 8]].dir == DIR_SOUTH && g.conveyors[g.index[5 * 64 + 7]].dir == DIR_EAST);
+    bool turned;
+    assert(gameConveyorShape(&g, &g.conveyors[g.index[5 * 64 + 8]], &turned) == 1);
+    gameStroke(&g, TOOL_CONVEYOR, true, &d, 8, 8, 8, 5);
+    assert(g.conveyorCount == 4);
+    // a duo must hit a stopped enemy that is not in line with its heading
+    gameInit(&g, 64, 64, 10, 30, ground);
+    g.inventory[ITEM_COPPER] = 100;
+    gameBuild(&g, TOOL_DUO, 12, 20, 0);
+    g.defenses[0].ammo = 30;
+    g.drone.respawn = 100000;
+    g.units[0] = (Unit){.type = UNIT_DAGGER, .hp = 150, .x = 12.6f, .y = 30.5f, .angle = 3.14159f};
+    g.unitCount = 1;
+    run(700);
+    assert(g.unitCount == 0);
+
+    // tapping another block replaces the one below
+    gameInit(&g, 64, 64, 50, 50, ground);
+    g.inventory[ITEM_COPPER] = 100;
+    gameBuild(&g, TOOL_WALL, 5, 5, 0);
+    assert(!gameBuild(&g, TOOL_DUO, 5, 5, 0));
+    assert(gameReplace(&g, TOOL_DUO, 5, 5, 0) && g.kind[5 * 64 + 5] == CELL_DUO && g.defenseCount == 1);
+    assert(!gameReplace(&g, TOOL_CONVEYOR, 5, 5, 0) && g.kind[5 * 64 + 5] == CELL_DUO);
+    gameBuild(&g, TOOL_CONVEYOR, 7, 7, DIR_EAST);
+    assert(gameReplace(&g, TOOL_JUNCTION, 7, 7, 0) && g.kind[7 * 64 + 7] == CELL_JUNCTION && !g.conveyorCount);
+    int before = g.inventory[ITEM_COPPER];
+    assert(!gameReplace(&g, TOOL_JUNCTION, 7, 7, 0) && g.inventory[ITEM_COPPER] == before);
+    // Frozen Forest: three spawns, 15 waves, every unit type placed
+    gameInit(&g, 64, 64, 30, 50, ground);
+    gameSetSector(&g, 1);
+    gameAddSpawn(&g, 5, 5); gameAddSpawn(&g, 30, 5); gameAddSpawn(&g, 55, 5);
+    assert(LAST_WAVE == 15 && g.waveTimer == SECTORS[1].firstWaveTicks);
+    gameCallWave(&g);
+    assert(g.unitCount == 3);                      // one dagger per spawn
+    while (g.wave < 5) gameCallWave(&g);
+    int crawlers = 0;
+    for (int k = 0; k < g.unitCount; k++) crawlers += g.units[k].type == UNIT_CRAWLER;
+    printf("Frozen Forest after 5 waves: %d units, %d crawlers\n", g.unitCount, crawlers);
+    assert(crawlers == 6);
+    run(60 * 600);
+    assert(g.state == STATE_LOST);
+
+    // save, then load into a fresh game: same buildings, same resources, and it keeps running
+    gameInit(&g, 64, 64, 30, 50, ground);
+    gameSetSector(&g, 1);
+    gameSetSpawn(&g, 63, 0);
+    g.inventory[ITEM_COPPER] = 500;
+    gameBuild(&g, TOOL_WALL, 5, 40, 0);
+    gameBuild(&g, TOOL_DUO, 6, 40, 0);
+    gameBuild(&g, TOOL_CONVEYOR, 7, 40, DIR_WEST);
+    gameBuild(&g, TOOL_JUNCTION, 8, 40, 0);
+    g.damage[40 * 64 + 5] = 100;
+    run(100);
+    static Game copy;
+    FILE *save = tmpfile();
+    assert(save && gameSave(&g, save));
+    rewind(save);
+    gameInit(&copy, 64, 64, 30, 50, ground);
+    gameSetSector(&copy, 1);
+    gameSetSpawn(&copy, 63, 0);
+    assert(gameLoad(&copy, save));
+    assert(!memcmp(copy.kind, g.kind, sizeof g.kind) && !memcmp(copy.damage, g.damage, sizeof g.damage));
+    assert(copy.waveTimer == g.waveTimer && copy.inventory[ITEM_COPPER] == g.inventory[ITEM_COPPER]);
+    assert(copy.defenses[copy.index[40 * 64 + 6]].ammo == g.defenses[g.index[40 * 64 + 6]].ammo);
+    for (int k = 0; k < 600; k++) gameTick(&copy);
+    rewind(save);
+    gameInit(&copy, 64, 64, 30, 50, ground);       // wrong sector: refused
+    assert(!gameLoad(&copy, save));
+    fclose(save);
+    // construction takes the game's time, one block after the other, and only near the drone
+    gameInit(&g, 64, 64, 50, 50, ground);
+    g.timed = true;
+    g.inventory[ITEM_COPPER] = 200;
+    g.drone.x = 10; g.drone.y = 10;
+    gameBuild(&g, TOOL_WALL, 10, 12, 0);
+    gameBuild(&g, TOOL_DUO, 11, 12, 0);
+    assert(!gameReady(&g, 12 * 64 + 10) && !gameReady(&g, 12 * 64 + 11));
+    run(BLOCKS[TOOL_WALL].buildTicks);
+    assert(gameReady(&g, 12 * 64 + 10) && !gameReady(&g, 12 * 64 + 11));
+    run(BLOCKS[TOOL_DUO].buildTicks);
+    assert(gameReady(&g, 12 * 64 + 11) && g.pendingCount == 0);
+    gameBuild(&g, TOOL_WALL, 60, 60, 0);                  // out of reach
+    run(600);
+    assert(!gameReady(&g, 60 * 64 + 60));
+    int copper = g.inventory[ITEM_COPPER];
+    gameRemove(&g, 60, 60);                                // cancelling gives everything back
+    assert(g.inventory[ITEM_COPPER] == copper + BLOCKS[TOOL_WALL].cost[ITEM_COPPER]);
+    printf("build ticks: conveyor %d, duo %d, wall %d\n", BLOCKS[0].buildTicks, BLOCKS[2].buildTicks,
+           BLOCKS[3].buildTicks);
+    // demolition takes the same time; the block stops working at once and then refunds half
+    gameInit(&g, 64, 64, 50, 50, ground);
+    g.timed = true;
+    g.inventory[ITEM_COPPER] = 100;
+    g.drone.x = 10; g.drone.y = 10;
+    gameBuild(&g, TOOL_DUO, 10, 12, 0);
+    run(100);
+    int have = g.inventory[ITEM_COPPER];
+    gameRemove(&g, 10, 12);
+    assert(g.kind[12 * 64 + 10] == CELL_DUO && !gameReady(&g, 12 * 64 + 10));
+    run(BLOCKS[TOOL_DUO].buildTicks - 1);
+    assert(g.kind[12 * 64 + 10] == CELL_DUO && g.inventory[ITEM_COPPER] == have);
+    run(1);
+    assert(g.kind[12 * 64 + 10] == CELL_EMPTY && g.inventory[ITEM_COPPER] == have + 17 && !g.pendingCount);
+    // research follows the tree, takes partial payments and gates Frozen Forest
+    Progress p = {0};
+    int bag[ITEM_COUNT] = {0, 30};
+    assert(!researchOpen(&p, TOOL_ROUTER) && !researchSpend(&p, TOOL_JUNCTION, bag));
+    assert(researchSpend(&p, TOOL_CONVEYOR, bag) && bag[ITEM_COPPER] == 25 && (p.researched & 1));
+    assert(researchSpend(&p, TOOL_JUNCTION, bag) && bag[ITEM_COPPER] == 0 && p.paid[TOOL_JUNCTION][ITEM_COPPER] == 25);
+    bag[ITEM_COPPER] = 200;
+    assert(researchSpend(&p, TOOL_JUNCTION, bag) && bag[ITEM_COPPER] == 125);
+    assert(researchSpend(&p, TOOL_ROUTER, bag) && !sectorUnlocked(&p, 1));
+    p.captured = 1;
+    assert(sectorUnlocked(&p, 1));
+    gameInit(&g, 64, 64, 50, 50, ground);
+    g.unlocked = 1u << TOOL_CONVEYOR;
+    assert(!gameBuild(&g, TOOL_DUO, 5, 5, 0) && gameBuild(&g, TOOL_CONVEYOR, 5, 5, 0));
+    assert(!gameReplace(&g, TOOL_WALL, 5, 5, 0) && g.kind[5 * 64 + 5] == CELL_CONVEYOR);
+    // mining follows the drone while it moves, stops in build mode and out of range
+    static uint8_t ore[64 * 64];
+    memset(ore, 0, sizeof ore);
+    ore[20 * 64 + 20] = ITEM_COPPER;
+    gameInit(&g, 64, 64, 22, 22, ore);
+    g.drone.x = 20.5f; g.drone.y = 20.5f;
+    int start = g.inventory[ITEM_COPPER];
+    g.mineOff = true;
+    run(120);
+    assert(g.inventory[ITEM_COPPER] == start && g.drone.mineCell == -1);
+    g.mineOff = false;
+    run(60);
+    g.inputX = 1;
+    run(10);
+    assert(g.drone.x > 21.5f && g.drone.mineCell == 20 * 64 + 20 && g.inventory[ITEM_COPPER] > start);
+    run(60);
+    assert(g.drone.mineCell == -1);
+    // large blocks: all four tiles, refunds in every resource, anchors kept after removals
+    gameInit(&g, 64, 64, 50, 50, ground);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 1000;
+    assert(gameBuild(&g, TOOL_BIGWALL, 10, 11, 0) && gameBuild(&g, TOOL_SCATTER, 14, 11, 0));
+    assert(g.inventory[ITEM_COPPER] == 1000 - 24 - 85 && g.inventory[ITEM_LEAD] == 955);
+    assert(g.kind[10 * 64 + 11] == CELL_BIGWALL && g.kind[11 * 64 + 15] == CELL_SCATTER);
+    gameRemove(&g, 11, 10);
+    assert(g.kind[11 * 64 + 10] == CELL_EMPTY && g.defenseCount == 1 && g.index[10 * 64 + 15] == 0);
+    gameRemove(&g, 15, 10);
+    assert(g.defenseCount == 0 && g.kind[11 * 64 + 14] == CELL_EMPTY && g.inventory[ITEM_LEAD] == 977);
+
+    // a drill on coal feeds a press, and the press sends graphite to the core
+    static uint8_t coal[64 * 64];
+    memset(coal, 0, sizeof coal);
+    for (int y = 29; y <= 30; y++) for (int x = 20; x <= 21; x++) coal[y * 64 + x] = ITEM_COAL;
+    gameInit(&g, 64, 64, 27, 30, coal);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 200;
+    g.inventory[ITEM_GRAPHITE] = 10;
+    assert(gameBuild(&g, TOOL_PDRILL, 20, 30, 0) && g.inventory[ITEM_GRAPHITE] == 0);
+    assert(gameBuild(&g, TOOL_PRESS, 22, 30, 0));
+    for (int x = 24; x <= 25; x++) assert(gameBuild(&g, TOOL_CONVEYOR, x, 30, DIR_EAST));
+    run(60 * 60);
+    printf("graphite made from coal in 60 s: %d\n", g.inventory[ITEM_GRAPHITE]);
+    assert(g.inventory[ITEM_GRAPHITE] >= 10);
+
+    // scatter shoots aircraft only, scorch ground units only
+    for (int turret = TOOL_SCATTER; turret <= TOOL_SCORCH; turret++)
+        for (int unit = UNIT_DAGGER; unit <= UNIT_FLARE; unit += UNIT_FLARE - UNIT_DAGGER) {
+            gameInit(&g, 64, 64, 60, 60, ground);
+            for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 500;
+            gameBuild(&g, turret, 10, 11, 0);
+            g.defenses[0].ammo = 30;
+            g.defenses[0].item = ITEM_LEAD;
+            g.drone.x = g.drone.y = 62;
+            for (int k = 0; k < 120; k++) {
+                if (!k) g.units[g.unitCount++] = (Unit){.type = unit, .hp = 1000, .x = 15, .y = 11, .reload = 10000};
+                g.units[0].x = 15; g.units[0].y = 11;
+                gameTick(&g);
+            }
+            bool hit = g.units[0].hp < 1000, should = (turret == TOOL_SCATTER) == (unit == UNIT_FLARE);
+            printf("%s on a %s: %.0f damage\n", BLOCKS[turret].name, unit == UNIT_FLARE ? "flare" : "dagger",
+                   1000 - g.units[0].hp);
+            assert(hit == should);
+        }
+
+    // research needs every resource, and the sector when the game asks for it
+    Progress r = {0};
+    int stock[ITEM_COUNT] = {0, 5000, 5000, 0, 0, 0, 5000};
+    assert(researchSpend(&r, TOOL_DUO, stock) && researchSpend(&r, TOOL_SCATTER, stock));
+    assert((r.researched >> TOOL_SCATTER & 1) && stock[ITEM_LEAD] == 4930);
+    assert(researchSpend(&r, TOOL_DRILL, stock) && researchSpend(&r, TOOL_PRESS, stock));
+    assert(!researchOpen(&r, TOOL_PDRILL));
+    r.captured = 2;
+    assert(researchOpen(&r, TOOL_PDRILL));
+
+    // progress survives a round trip, and the previous layout is still understood
+    FILE *pf = tmpfile();
+    Progress back;
+    assert(progressWrite(&r, pf));
+    rewind(pf);
+    assert(progressRead(&back, pf) && !memcmp(&back, &r, sizeof r));
+    fclose(pf);
+    struct { uint32_t captured, researched; int reserve[6], paid[6]; } old = {1, 5, {0, 70, 8}, {5, 0, 50}};
+    pf = tmpfile();
+    fwrite(&old, sizeof old, 1, pf);
+    rewind(pf);
+    assert(progressRead(&back, pf) && back.captured == 1 && back.researched == 5);
+    assert(back.reserve[ITEM_COPPER] == 70 && back.reserve[ITEM_LEAD] == 8 && back.paid[2][ITEM_COPPER] == 50);
+    fclose(pf);
+    puts("all tests passed");
+    return 0;
+}

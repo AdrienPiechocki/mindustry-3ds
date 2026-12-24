@@ -1,0 +1,485 @@
+// GPL-3.0. Simplified from Mindustry's Drill, Conveyor and core behaviour.
+#include "game.h"
+#include <math.h>
+#include <string.h>
+
+#define CORE_CAPACITY 4000
+#define ITEM_SPACE 0.4f
+#define BELT_SPEED (BLOCKS[TOOL_CONVEYOR].speed)
+#define ROUTER_SPEED (BLOCKS[TOOL_ROUTER].speed)
+#define DRILL_STORAGE 10
+#define DUMP_TICKS 5
+#define DROP_ZONE 37.0f                 // no building this close to the spawn
+#define DUO_DAMAGE 9.0f
+#define DUO_BULLET_SPEED 0.3125f
+#define DRONE_HEALTH 150.0f
+#define DRONE_SPEED 0.375f
+#define DRONE_RANGE 18.0f
+#define DRONE_RELOAD 17
+#define DRONE_DAMAGE 11.0f
+#define DRONE_MINE_SPEED 6.5f
+#define DRONE_CAPACITY 30
+#define DRONE_TRANSFER 27.5f
+
+static const int DX[4] = {1, 0, -1, 0}, DY[4] = {0, 1, 0, -1};
+static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0};
+
+void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles) {
+    memset(g, 0, sizeof *g);
+    g->w = w; g->h = h; g->coreX = coreX; g->coreY = coreY; g->tiles = tiles;
+    g->inventory[ITEM_COPPER] = 100;
+    g->coreHealth = CORE_HEALTH;
+    g->unlocked = ~0u;
+    g->building = -1;
+    g->drone.mineCell = -1;
+    g->drone = (Drone){.x = coreX + 2.5f, .y = coreY + 0.5f, .angle = -1.5708f, .hp = DRONE_HEALTH, .mineCell = -1};
+    g->waveTimer = SECTORS[0].firstWaveTicks;
+    g->pathDirty = true;
+}
+
+int gameSize(int tool) { return BLOCKS[tool].size; }
+
+bool gameAffordable(const int *inventory, int tool) {
+    for (int i = 1; i < ITEM_COUNT; i++) if (inventory[i] < BLOCKS[tool].cost[i]) return false;
+    return true;
+}
+
+static int toolOf(int kind) { return kind - 1; }
+static int sizeOf(int kind) { return BLOCKS[kind - 1].size; }
+static bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL; }
+
+static bool inside(const Game *g, int x, int y) { return x >= 0 && y >= 0 && x < g->w && y < g->h; }
+static bool isCore(const Game *g, int x, int y) {
+    return x >= g->coreX - 1 && x <= g->coreX + 1 && y >= g->coreY - 1 && y <= g->coreY + 1;
+}
+static bool isFree(const Game *g, int x, int y) {
+    for (int i = 0; i < g->spawnCount; i++)
+        if (hypotf(x - g->spawn[i][0], y - g->spawn[i][1]) < DROP_ZONE) return false;
+    return inside(g, x, y) && !(g->tiles[y * g->w + x] & 0x80) && g->kind[y * g->w + x] == CELL_EMPTY;
+}
+
+// Which item a drill with this bottom-left tile would mine, and on how many tiles.
+static int drillOre(const Game *g, int x, int y, int *amount) {
+    int count[ITEM_COUNT] = {0}, best = ITEM_NONE;
+    for (int dy = -1; dy <= 0; dy++)
+        for (int dx = 0; dx <= 1; dx++)
+            if (inside(g, x + dx, y + dy)) count[g->tiles[(y + dy) * g->w + x + dx] & 0x7f]++;
+    // sand and scrap only win when there is nothing better, as in the game
+    for (int i = 1; i < ITEM_COUNT; i++) {
+        if (!count[i]) continue;
+        bool low = i == ITEM_SAND || i == ITEM_SCRAP;
+        bool bestLow = best == ITEM_SAND || best == ITEM_SCRAP;
+        if (best == ITEM_NONE || (bestLow && !low) || (bestLow == low && count[i] > count[best])) best = i;
+    }
+    *amount = count[best];
+    return best;
+}
+
+bool gameCanBuild(const Game *g, int tool, int x, int y) {
+    if (g->state != STATE_PLAYING || !(g->unlocked >> tool & 1) || !gameAffordable(g->inventory, tool)) return false;
+    int size = gameSize(tool), amount;
+    for (int dy = 1 - size; dy <= 0; dy++)
+        for (int dx = 0; dx < size; dx++)
+            if (!isFree(g, x + dx, y + dy)) return false;
+    if (tool == TOOL_CONVEYOR) return g->conveyorCount < MAX_CONVEYORS;
+    if (tool == TOOL_DRILL || tool == TOOL_PDRILL)
+        return g->drillCount < MAX_DRILLS && drillOre(g, x, y, &amount) != ITEM_NONE;
+    return g->defenseCount < MAX_DEFENSES;
+}
+
+// Point every tile of a block at its list entry.
+static void occupy(Game *g, int x, int y, int kind, int index) {
+    int size = sizeOf(kind);
+    for (int dy = 1 - size; dy <= 0; dy++)
+        for (int dx = 0; dx < size; dx++) {
+            g->kind[(y + dy) * g->w + x + dx] = kind;
+            g->index[(y + dy) * g->w + x + dx] = index;
+        }
+}
+
+// Tile that holds the damage and construction state of the building covering it.
+static int anchor(const Game *g, int cell);
+
+bool gameReady(const Game *g, int cell) { return g->todo[anchor(g, cell)] == 0; }
+
+// Forget finished or removed blocks.
+static void compactPending(Game *g) {
+    int n = 0;
+    for (int i = 0; i < g->pendingCount; i++)
+        if (g->todo[g->pending[i]]) g->pending[n++] = g->pending[i];
+    g->pendingCount = n;
+}
+
+static void queueWork(Game *g, int cell, int ticks, bool remove) {
+    // a removed block may have left this cell in the queue: do not list it twice
+    int n = 0;
+    for (int i = 0; i < g->pendingCount; i++)
+        if (g->pending[i] != cell && g->todo[g->pending[i]]) g->pending[n++] = g->pending[i];
+    g->pendingCount = n;
+    if (n >= MAX_PENDING) return;                       // queue full: built at once
+    g->todo[cell] = ticks;
+    g->removing[cell] = remove;
+    g->pending[g->pendingCount++] = cell;
+}
+
+static void queueBuild(Game *g, int cell, int tool) {
+    if (g->timed) queueWork(g, cell, BLOCKS[tool].buildTicks, false);
+}
+
+static void erase(Game *g, int cell, bool refund);
+
+// The drone works on the oldest block within reach, one at a time.
+static void tickBuilding(Game *g) {
+    g->building = -1;
+    if (g->drone.respawn) return;
+    for (int i = 0; i < g->pendingCount; i++) {
+        int cell = g->pending[i];
+        if (!g->todo[cell]) continue;
+        if (hypotf(cell % g->w + 0.5f - g->drone.x, cell / g->w + 0.5f - g->drone.y) > BUILD_RANGE) continue;
+        g->building = cell;
+        if (--g->todo[cell] == 0) {
+            if (g->removing[cell]) erase(g, cell, true);
+            compactPending(g);
+            g->pathDirty = true;
+        }
+        return;
+    }
+}
+
+bool gameBuild(Game *g, int tool, int x, int y, int dir) {
+    // building a conveyor on a conveyor turns it, for free
+    if (tool == TOOL_CONVEYOR && inside(g, x, y) && g->kind[y * g->w + x] == CELL_CONVEYOR) {
+        g->conveyors[g->index[y * g->w + x]].dir = dir;
+        return true;
+    }
+    if (!gameCanBuild(g, tool, x, y)) return false;
+    for (int i = 1; i < ITEM_COUNT; i++) g->inventory[i] -= BLOCKS[tool].cost[i];
+    g->pathDirty = true;
+    if (tool == TOOL_CONVEYOR) {
+        g->conveyors[g->conveyorCount] = (Conveyor){.x = x, .y = y, .dir = dir};
+        occupy(g, x, y, CELL_CONVEYOR, g->conveyorCount++);
+    } else if (tool == TOOL_DRILL || tool == TOOL_PDRILL) {
+        Drill d = {.x = x, .y = y, .tool = tool};
+        d.item = drillOre(g, x, y, &d.ores);
+        g->drills[g->drillCount] = d;
+        occupy(g, x, y, tool + 1, g->drillCount++);
+    } else {
+        g->defenses[g->defenseCount] = (Defense){.x = x, .y = y, .angle = -1.5708f};
+        occupy(g, x, y, tool + 1, g->defenseCount++);
+    }
+    queueBuild(g, y * g->w + x, tool);
+    return true;
+}
+
+static void refundHalf(Game *g, int tool) {
+    for (int i = 1; i < ITEM_COUNT; i++) {
+        g->refund[i] += BLOCKS[tool].cost[i] * 0.5f;          // Mindustry gives half back
+        int whole = (int)g->refund[i];
+        g->refund[i] -= whole;
+        g->inventory[i] += whole;
+    }
+}
+
+static int anchor(const Game *g, int cell) {
+    int kind = g->kind[cell], i = g->index[cell];
+    if (kind == CELL_EMPTY || sizeOf(kind) == 1) return cell;
+    if (isDrill(kind)) return g->drills[i].y * g->w + g->drills[i].x;
+    return g->defenses[i].y * g->w + g->defenses[i].x;
+}
+
+static void erase(Game *g, int cell, bool refund) {
+    int kind = g->kind[cell], i = g->index[cell];
+    if (kind == CELL_EMPTY) return;
+    int at = anchor(g, cell), x = at % g->w, y = at / g->w, size = sizeOf(kind);
+    bool unfinished = g->todo[at] != 0 && !g->removing[at];
+    g->damage[at] = 0;
+    g->todo[at] = 0;
+    g->removing[at] = 0;
+    if (refund && unfinished) {                              // never built: everything back
+        for (int k = 1; k < ITEM_COUNT; k++) g->inventory[k] += BLOCKS[toolOf(kind)].cost[k];
+    } else if (refund) refundHalf(g, toolOf(kind));
+    g->pathDirty = true;
+    for (int dy = 1 - size; dy <= 0; dy++)
+        for (int dx = 0; dx < size; dx++) g->kind[(y + dy) * g->w + x + dx] = CELL_EMPTY;
+    if (kind == CELL_CONVEYOR) {                             // the last entry takes the free slot
+        g->conveyors[i] = g->conveyors[--g->conveyorCount];
+        if (i < g->conveyorCount) occupy(g, g->conveyors[i].x, g->conveyors[i].y, CELL_CONVEYOR, i);
+    } else if (isDrill(kind)) {
+        g->drills[i] = g->drills[--g->drillCount];
+        if (i < g->drillCount) occupy(g, g->drills[i].x, g->drills[i].y, g->drills[i].tool + 1, i);
+    } else {
+        g->defenses[i] = g->defenses[--g->defenseCount];
+        if (i < g->defenseCount) {
+            const Defense *m = &g->defenses[i];
+            occupy(g, m->x, m->y, g->kind[m->y * g->w + m->x], i);
+        }
+    }
+}
+
+void gameRemove(Game *g, int x, int y) {
+    if (!inside(g, x, y) || g->state != STATE_PLAYING) return;
+    int cell = y * g->w + x;
+    if (g->kind[cell] == CELL_EMPTY) return;
+    int at = anchor(g, cell);
+    // cancelling a block that was never finished is immediate
+    if (!g->timed || (g->todo[at] && !g->removing[at])) erase(g, cell, true);
+    else if (!g->removing[at]) queueWork(g, at, BLOCKS[toolOf(g->kind[cell])].buildTicks, true);
+}
+
+void gameStroke(Game *g, int tool, bool erase, int *dir, int x, int y, int toX, int toY) {
+    while (x != toX || y != toY) {
+        int mx = x != toX ? (toX > x ? 1 : -1) : 0;
+        int my = mx ? 0 : (toY > y ? 1 : -1);
+        int nx = x + mx, ny = y + my;
+        if (erase) gameRemove(g, nx, ny);
+        else if (tool == TOOL_CONVEYOR) {
+            *dir = mx > 0 ? DIR_EAST : mx < 0 ? DIR_WEST : my > 0 ? DIR_SOUTH : DIR_NORTH;
+            if (inside(g, x, y) && g->kind[y * g->w + x] == CELL_CONVEYOR) gameBuild(g, tool, x, y, *dir);
+            if (inside(g, nx, ny) && g->kind[ny * g->w + nx] != CELL_CONVEYOR) gameBuild(g, tool, nx, ny, *dir);
+        } else gameBuild(g, tool, nx, ny, *dir);
+        x = nx; y = ny;
+    }
+}
+
+// The cells a tool covers when placed at (x, y).
+static int footprint(const Game *g, int tool, int x, int y, int *cells) {
+    int size = gameSize(tool), n = 0;
+    for (int dy = 1 - size; dy <= 0; dy++)
+        for (int dx = 0; dx < size; dx++) {
+            if (!inside(g, x + dx, y + dy)) return 0;
+            cells[n++] = (y + dy) * g->w + x + dx;
+        }
+    return n;
+}
+
+bool gameCanReplace(const Game *g, int tool, int x, int y) {
+    int cells[4], n = footprint(g, tool, x, y, cells), taken = 0, amount;
+    bool drill = tool == TOOL_DRILL || tool == TOOL_PDRILL;
+    if (!n || g->state != STATE_PLAYING || !(g->unlocked >> tool & 1)) return false;
+    for (int i = 0; i < n; i++) {
+        if (g->tiles[cells[i]] & 0x80) return false;
+        int kind = g->kind[cells[i]];
+        if (kind == CELL_EMPTY) continue;
+        taken++;
+        // starting a belt on a drill, a turret or a press must not destroy it
+        if (tool == TOOL_CONVEYOR && (isDrill(kind) || kind == CELL_DUO || kind == CELL_SCATTER
+                                      || kind == CELL_SCORCH || kind == CELL_PRESS)) return false;
+        // the same block in the same place: nothing to do
+        if (kind == tool + 1 && anchor(g, cells[i]) == y * g->w + x) return false;
+    }
+    if (drill && drillOre(g, x, y, &amount) == ITEM_NONE) return false;
+    return taken && gameAffordable(g->inventory, tool);
+}
+
+bool gameReplace(Game *g, int tool, int x, int y, int dir) {
+    if (gameCanReplace(g, tool, x, y)) {
+        int cells[4], n = footprint(g, tool, x, y, cells);
+        for (int i = 0; i < n; i++) erase(g, cells[i], true);
+    }
+    return gameBuild(g, tool, x, y, dir);
+}
+
+bool researchOpen(const Progress *p, int tool) {
+    int parent = RESEARCH[tool].parent, sector = RESEARCH[tool].sector;
+    return (parent < 0 || (p->researched >> parent & 1)) && (sector < 0 || (p->captured >> sector & 1));
+}
+
+bool researchSpend(Progress *p, int tool, int *inventory) {
+    if ((p->researched >> tool & 1) || !researchOpen(p, tool)) return false;
+    bool paid = false, done = true;
+    for (int i = 1; i < ITEM_COUNT; i++) {
+        int need = RESEARCH[tool].cost[i] - p->paid[tool][i];
+        int give = inventory[i] < need ? inventory[i] : need;
+        if (give > 0) { inventory[i] -= give; p->paid[tool][i] += give; paid = true; }
+        if (p->paid[tool][i] < RESEARCH[tool].cost[i]) done = false;
+    }
+    if (done) p->researched |= 1u << tool;
+    return paid;
+}
+
+bool sectorUnlocked(const Progress *p, int sector) {
+    if (sector == 0) return true;
+    // Frozen Forest: Ground Zero captured, junction and router researched
+    return (p->captured & 1) && (p->researched >> TOOL_JUNCTION & 1) && (p->researched >> TOOL_ROUTER & 1);
+}
+
+static void coreAdd(Game *g, int item) {
+    if (g->inventory[item] < CORE_CAPACITY) g->inventory[item]++;
+}
+
+static float lowest(const Conveyor *c) { return c->count ? c->pos[c->count - 1] : 1.0f; }
+
+// Hand an item moving in direction `dir` to the tile (x, y).
+static bool offer(Game *g, int x, int y, int dir, int item) {
+    if (isCore(g, x, y)) { coreAdd(g, item); return true; }
+    if (!inside(g, x, y)) return false;
+    if (g->kind[y * g->w + x] != CELL_EMPTY && !gameReady(g, y * g->w + x)) return false;
+    int kind = g->kind[y * g->w + x];
+    if (kind == CELL_DUO || kind == CELL_SCATTER || kind == CELL_SCORCH || kind == CELL_PRESS) {
+        Defense *t = &g->defenses[g->index[y * g->w + x]];
+        int units = 0, max = 0;
+        if (kind == CELL_DUO && item == ITEM_COPPER) { units = 2; max = DUO_MAX_AMMO; }
+        if (kind == CELL_SCORCH && item == ITEM_COAL) { units = SCORCH_MULTIPLIER; max = SCORCH_MAX_AMMO; }
+        if (kind == CELL_PRESS && item == ITEM_COAL) { units = 1; max = 10; }
+        if (kind == CELL_SCATTER)
+            for (int i = 0; i < 2; i++)                 // one kind of shell at a time
+                if (FLAK[i].item == item && (!t->ammo || t->item == item)) { units = FLAK[i].multiplier; max = SCATTER_MAX_AMMO; }
+        if (!units || t->ammo + units > max) return false;
+        t->ammo += units;
+        if (kind == CELL_SCATTER) t->item = item;
+        return true;
+    }
+    if (g->kind[y * g->w + x] == CELL_ROUTER) {
+        Defense *r = &g->defenses[g->index[y * g->w + x]];
+        if (r->item) return false;
+        r->item = item;
+        r->progress = 0;
+        return true;
+    }
+    if (g->kind[y * g->w + x] == CELL_JUNCTION) {       // items keep their direction
+        Defense *j = &g->defenses[g->index[y * g->w + x]];
+        if (j->queued[dir] >= JUNCTION_CAPACITY) return false;
+        j->wait[dir][j->queued[dir]] = JUNCTION_TIME;
+        j->queue[dir][j->queued[dir]++] = item;
+        return true;
+    }
+    if (g->kind[y * g->w + x] != CELL_CONVEYOR) return false;
+    Conveyor *c = &g->conveyors[g->index[y * g->w + x]];
+    if (c->dir == (dir + 2) % 4 || c->count >= CONVEYOR_CAPACITY) return false;   // head on or full
+    bool behind = c->dir == dir;
+    if (behind ? lowest(c) < ITEM_SPACE : lowest(c) <= 0.7f) return false;
+    c->pos[c->count] = behind ? 0.0f : 0.5f;      // side inputs join in the middle
+    c->item[c->count++] = item;
+    return true;
+}
+
+// A neighbour feeds a conveyor if it is a conveyor pointing into it, or a drill.
+static bool feeds(const Game *g, const Conveyor *c, int side) {
+    int x = c->x + DX[side], y = c->y + DY[side];
+    if (!inside(g, x, y)) return false;
+    int cell = y * g->w + x;
+    int kind = g->kind[cell];
+    if (isDrill(kind) || kind == CELL_PRESS || kind == CELL_ROUTER || kind == CELL_JUNCTION) return true;
+    return g->kind[cell] == CELL_CONVEYOR && g->conveyors[g->index[cell]].dir == (side + 2) % 4;
+}
+
+// Same choice as the game's Autotiler: 0 straight, 1 corner, 2 T, 3 three ways, 4 both sides.
+int gameConveyorShape(const Game *g, const Conveyor *c, bool *flip) {
+    bool back = feeds(g, c, (c->dir + 2) % 4), right = feeds(g, c, (c->dir + 1) % 4),
+         left = feeds(g, c, (c->dir + 3) % 4);
+    *flip = false;
+    if (back && right && left) return 3;
+    if (right && left) return 4;
+    if (right && back) return 2;
+    if (left && back) { *flip = true; return 2; }
+    if (right) { *flip = true; return 1; }
+    return left ? 1 : 0;
+}
+
+static void tickConveyor(Game *g, Conveyor *c) {
+    if (!gameReady(g, c->y * g->w + c->x)) return;
+    int nx = c->x + DX[c->dir], ny = c->y + DY[c->dir];
+    float end = 1.0f;
+    if (inside(g, nx, ny) && g->kind[ny * g->w + nx] == CELL_CONVEYOR) {
+        const Conveyor *n = &g->conveyors[g->index[ny * g->w + nx]];
+        float room = ITEM_SPACE - lowest(n);
+        if (n->dir == c->dir && room > 0) end -= room;    // keep spacing across tiles
+    }
+    for (int i = 0; i < c->count; i++) {
+        float limit = i == 0 ? end : c->pos[i - 1] - ITEM_SPACE;
+        float to = c->pos[i] + BELT_SPEED;
+        if (to > limit) to = limit;
+        if (to > c->pos[i]) c->pos[i] = to;
+    }
+    if (c->count && c->pos[0] >= 1.0f && offer(g, nx, ny, c->dir, c->item[0])) {
+        c->count--;
+        memmove(c->pos, c->pos + 1, c->count * sizeof c->pos[0]);
+        memmove(c->item, c->item + 1, c->count);
+    }
+}
+
+static void tickRouter(Game *g, Defense *r) {
+    if (!r->item) return;
+    r->progress += 1.0f / ROUTER_SPEED;
+    for (int k = 0; k < 4; k++) {
+        int d = (r->next + k) % 4, x = r->x + DX[d], y = r->y + DY[d];
+        // as in the game, only a hand-over to another router has to wait
+        if (r->progress < 1 && inside(g, x, y) && g->kind[y * g->w + x] == CELL_ROUTER) continue;
+        if (offer(g, x, y, d, r->item)) {
+            r->item = ITEM_NONE;
+            r->next = (d + 1) % 4;
+            return;
+        }
+    }
+}
+
+static void tickJunction(Game *g, Defense *j) {
+    for (int d = 0; d < 4; d++) {
+        for (int i = 0; i < j->queued[d]; i++) if (j->wait[d][i]) j->wait[d][i]--;
+        if (j->queued[d] && !j->wait[d][0] && offer(g, j->x + DX[d], j->y + DY[d], d, j->queue[d][0])) {
+            j->queued[d]--;
+            memmove(j->queue[d], j->queue[d] + 1, j->queued[d]);
+            memmove(j->wait[d], j->wait[d] + 1, j->queued[d]);
+        }
+    }
+}
+
+// Hand one item to whatever touches a 2x2 block at (x, y), taking sides in turn.
+static bool dump(Game *g, int x, int y, int *next, int item) {
+    const int around[8][3] = {
+        {x, y - 2, DIR_NORTH}, {x + 1, y - 2, DIR_NORTH}, {x + 2, y - 1, DIR_EAST}, {x + 2, y, DIR_EAST},
+        {x + 1, y + 1, DIR_SOUTH}, {x, y + 1, DIR_SOUTH}, {x - 1, y, DIR_WEST}, {x - 1, y - 1, DIR_WEST}};
+    for (int k = 0; k < 8; k++) {
+        int side = (*next + k) % 8;
+        if (offer(g, around[side][0], around[side][1], around[side][2], item)) {
+            *next = (side + 1) % 8;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Graphite press: coal in, graphite out. progress counts ticks, reload paces the output.
+static void tickPress(Game *g, Defense *p) {
+    if (p->ammo >= PRESS_COAL && p->item < 10 && ++p->progress >= PRESS_TIME) {
+        p->progress = 0;
+        p->ammo -= PRESS_COAL;
+        p->item++;
+    }
+    if (++p->reload >= DUMP_TICKS) {
+        p->reload = 0;
+        if (p->item && dump(g, p->x, p->y, &p->next, ITEM_GRAPHITE)) p->item--;
+    }
+}
+
+#include "combat.inc"
+#include "save.inc"
+
+void gameTick(Game *g) {
+    if (g->state != STATE_PLAYING) return;
+    tickBuilding(g);
+    for (int i = 0; i < g->drillCount; i++) {
+        Drill *d = &g->drills[i];
+        if (g->todo[d->y * g->w + d->x]) continue;
+        float need = d->tool == TOOL_PDRILL ? PDRILL_TIME + PDRILL_HARDNESS_TIME * HARDNESS[d->item]
+                                            : DRILL_TIME + DRILL_HARDNESS_TIME * HARDNESS[d->item];
+        if (d->stored < DRILL_STORAGE) {
+            d->progress += d->ores;
+            if (d->progress >= need) { d->progress -= need; d->stored++; }
+        }
+        if (++d->dump >= DUMP_TICKS) {
+            d->dump = 0;
+            if (d->stored && dump(g, d->x, d->y, &d->next, d->item)) d->stored--;
+        }
+    }
+    for (int i = 0; i < g->conveyorCount; i++) tickConveyor(g, &g->conveyors[i]);
+    for (int i = 0; i < g->defenseCount; i++) {
+        Defense *b = &g->defenses[i];
+        if (g->todo[b->y * g->w + b->x]) continue;
+        int kind = g->kind[b->y * g->w + b->x];
+        if (kind == CELL_ROUTER) tickRouter(g, b);
+        else if (kind == CELL_JUNCTION) tickJunction(g, b);
+        else if (kind == CELL_PRESS) tickPress(g, b);
+    }
+    tickCombat(g);
+}

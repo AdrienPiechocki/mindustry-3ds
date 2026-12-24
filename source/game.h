@@ -1,0 +1,129 @@
+// Game rules of the port, free of any 3DS code so they can be tested on a PC.
+// Values taken from Mindustry (GPL-3.0). This file is GPL-3.0 too.
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM_GRAPHITE, ITEM_COUNT };
+#include "blocks_gen.h"
+#include "sectors_gen.h"
+
+#define MAX_SIDE 256
+#define MAX_CONVEYORS 4096
+#define MAX_DRILLS 512
+#define CONVEYOR_CAPACITY 3
+
+enum { TOOL_CONVEYOR, TOOL_DRILL, TOOL_DUO, TOOL_WALL, TOOL_ROUTER, TOOL_JUNCTION,
+       TOOL_BIGWALL, TOOL_SCATTER, TOOL_SCORCH, TOOL_PRESS, TOOL_PDRILL, TOOL_COUNT };
+enum { DIR_EAST, DIR_SOUTH, DIR_WEST, DIR_NORTH };   // screen directions
+enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, CELL_JUNCTION,
+       CELL_BIGWALL, CELL_SCATTER, CELL_SCORCH, CELL_PRESS, CELL_PDRILL };   // always tool + 1
+enum { UNIT_DAGGER, UNIT_MACE, UNIT_FLARE, UNIT_CRAWLER, UNIT_TYPES };
+enum { STATE_PLAYING, STATE_WON, STATE_LOST };
+
+#define MAX_DEFENSES 2048
+#define MAX_UNITS 192
+#define MAX_SPAWNS 4
+#define MAX_PENDING 4096
+#define BUILD_RANGE 27.5f
+#define MAX_BULLETS 256
+#define CORE_HEALTH 1100
+#define NO_PATH 0xffffffffu
+
+// Any block that is neither a conveyor nor a drill. Large ones keep their bottom-left tile.
+// The graphite press holds coal in ammo and graphite in item; scatter keeps its ammo type in item.
+typedef struct {
+    int x, y, ammo, reload;
+    float angle;
+    int item, from, next;                              // router: held item, round robin
+    float progress;
+    uint8_t queue[4][JUNCTION_CAPACITY], queued[4], wait[4][JUNCTION_CAPACITY];   // junction
+} Defense;
+typedef struct { int type, reload; float x, y, hp, angle, vx, vy; } Unit;   // position and speed in tiles
+typedef struct { float x, y, vx, vy, damage; int ttl, target; bool enemy, flame; int flak; } Bullet;  // flak: 1 + FLAK index
+
+typedef struct {
+    int x, y, dir, count;
+    float pos[CONVEYOR_CAPACITY];      // 0 = entry, 1 = exit, sorted front first
+    uint8_t item[CONVEYOR_CAPACITY];
+} Conveyor;
+
+typedef struct {
+    int x, y;                          // bottom-left tile; covers x..x+1, y-1..y
+    int item, ores, stored, dump, next, tool;
+    float progress;
+} Drill;
+
+typedef struct {
+    float x, y, vx, vy, angle, hp;     // position in tiles
+    int reload, respawn, mineTimer, mineCell, carried, carriedItem;
+} Drone;
+
+// Campaign progress, shared by every sector.
+typedef struct {
+    uint32_t captured, researched;     // one bit per sector, one per block
+    int reserve[ITEM_COUNT];           // brought back from captured sectors
+    int paid[TOOL_COUNT][ITEM_COUNT];  // partial research, as in the game
+} Progress;
+
+typedef struct {
+    int w, h, coreX, coreY;
+    uint32_t unlocked;                 // blocks that may be built, one bit per tool
+    const uint8_t *tiles;              // bit 7 solid, low bits item
+    uint8_t kind[MAX_SIDE * MAX_SIDE];
+    uint16_t index[MAX_SIDE * MAX_SIDE];
+    Conveyor conveyors[MAX_CONVEYORS];
+    Drill drills[MAX_DRILLS];
+    int conveyorCount, drillCount;
+    int inventory[ITEM_COUNT];
+    float refund[ITEM_COUNT];          // fractions of items not yet given back
+    uint32_t seed;                     // scatter inaccuracy
+    Defense defenses[MAX_DEFENSES];
+    Unit units[MAX_UNITS];
+    Bullet bullets[MAX_BULLETS];
+    int defenseCount, unitCount, bulletCount;
+    Drone drone;
+    float inputX, inputY;              // stick, -1..1
+    bool mineOff;                      // the drone does not mine (build mode)
+    float damage[MAX_SIDE * MAX_SIDE]; // taken by the building anchored on this tile
+    uint32_t dist[MAX_SIDE * MAX_SIDE];// walking cost to the core
+    int spawn[MAX_SPAWNS][2], spawnCount, sector;
+    int wave, waveTimer, state, pathAge;
+    float coreHealth;
+    bool pathDirty;
+    bool timed;                        // construction takes time, done by the drone
+    uint16_t todo[MAX_SIDE * MAX_SIDE];// ticks of work left on the block anchored here
+    uint8_t removing[MAX_SIDE * MAX_SIDE];   // the work is a demolition
+    uint16_t pending[MAX_PENDING];     // anchors waiting to be built, oldest first
+    int pendingCount, building;        // building: anchor being worked on, or -1
+} Game;
+
+void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles);
+void gameTick(Game *g);                // 1/60 s
+bool gameCanBuild(const Game *g, int tool, int x, int y);
+bool gameBuild(Game *g, int tool, int x, int y, int dir);
+void gameRemove(Game *g, int x, int y);
+// Build over an existing player block, which is removed first (with its refund).
+bool gameCanReplace(const Game *g, int tool, int x, int y);
+bool gameReplace(Game *g, int tool, int x, int y, int dir);
+// Drag from one tile to another, one step at a time: lays blocks (or removes them when erase is set).
+// A dragged conveyor turns to follow the path, and *dir is updated.
+void gameStroke(Game *g, int tool, bool erase, int *dir, int x, int y, int toX, int toY);
+bool gameAffordable(const int *inventory, int tool);
+int gameSize(int tool);                             // width and height in tiles
+bool researchOpen(const Progress *p, int tool);                  // its parent is researched
+bool researchSpend(Progress *p, int tool, int *inventory);       // true if anything was paid
+bool sectorUnlocked(const Progress *p, int sector);
+bool gameReady(const Game *g, int cell);             // false while still under construction
+void gameSetSpawn(Game *g, int x, int y);          // a single spawn point
+void gameAddSpawn(Game *g, int x, int y);
+void gameSetSector(Game *g, int sector);            // waves and starting copper
+// Saved games. gameLoad expects a game already set up for the same map and sector.
+bool gameSave(const Game *g, FILE *f);
+bool gameSaveUsable(FILE *f);                       // written by this version
+bool progressRead(Progress *p, FILE *f);            // also reads the older layouts
+bool progressWrite(const Progress *p, FILE *f);
+bool gameLoad(Game *g, FILE *f);
+void gameCallWave(Game *g);
+int gameConveyorShape(const Game *g, const Conveyor *c, bool *flip);

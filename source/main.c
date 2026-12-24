@@ -1,0 +1,1009 @@
+// Mindustry 3DS - port of Ground Zero: drone, mining, building, turrets, waves.
+// Data and sprites come from Mindustry by Anuken, GPL-3.0. This code is GPL-3.0 too.
+#include <3ds.h>
+#include <citro2d.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include "game.h"
+#include "sprites.h"
+
+#define TILE 16
+#define SCREEN_W 400
+#define SCREEN_H 240
+#define MARGIN 4              // tiles drawn off screen so large blocks do not pop
+#define MAP_X 4               // minimap on the bottom screen
+#define MAP_Y 98
+#define MAP_SIZE 140
+#define PANEL_X 148           // block menu, right part of the bottom screen
+#define GRID_Y 88
+#define CELL 28
+#define CAT_X (PANEL_X + 4 * CELL + 2)
+
+static Game game;
+static uint8_t tileData[MAX_SIDE * MAX_SIDE];
+static C2D_TextBuf textBuf;
+static C2D_Font font;
+static int viewW = 400;       // width of the screen showing the map: top 400, bottom 320
+
+static u16 mapW, mapH, coreX, coreY, spawnCount, spawns[MAX_SPAWNS][2];
+static s16 *layers[3];
+
+static bool loadMap(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    u16 head[5];
+    bool ok = fread(head, sizeof(u16), 5, f) == 5 && fread(spawns, sizeof spawns, 1, f) == 1;
+    mapW = head[0]; mapH = head[1]; coreX = head[2]; coreY = head[3]; spawnCount = head[4];
+    ok = ok && mapW <= MAX_SIDE && mapH <= MAX_SIDE && spawnCount <= MAX_SPAWNS;
+    size_t n = (size_t)mapW * mapH;
+    for (int l = 0; ok && l < 3; l++) {
+        free(layers[l]);
+        layers[l] = malloc(n * sizeof(s16));
+        ok = layers[l] && fread(layers[l], sizeof(s16), n, f) == n;
+    }
+    fclose(f);
+    return ok;
+}
+
+static float clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+static void drawMap(C2D_SpriteSheet sheet, int camX, int camY) {
+    int x0 = camX / TILE - MARGIN, x1 = (camX + viewW) / TILE + MARGIN;
+    int y0 = camY / TILE - MARGIN, y1 = (camY + SCREEN_H) / TILE + MARGIN;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 >= mapW) x1 = mapW - 1;
+    if (y1 >= mapH) y1 = mapH - 1;
+
+    for (int l = 0; l < 3; l++) {
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                int id = layers[l][y * mapW + x];
+                if (id < 0) continue;
+                C2D_Image img = C2D_SpriteSheetGetImage(sheet, id);
+                int w = img.subtex->width, h = img.subtex->height;
+                int cx = x * TILE + TILE / 2, cy = y * TILE + TILE / 2;
+                if (w >= 2 * TILE && (w / TILE) % 2 == 0) { cx += TILE / 2; cy -= TILE / 2; }
+                C2D_DrawImageAt(img, cx - w / 2 - camX, cy - h / 2 - camY, 0.5f, NULL, 1.0f, 1.0f);
+            }
+        }
+    }
+}
+
+static void text(float x, float y, float size, u32 color, const char *str) {
+    C2D_Text t;
+    C2D_TextFontParse(&t, font, textBuf, str);
+    C2D_DrawText(&t, C2D_WithColor, x, y, 0.9f, size, size, color);
+}
+
+static void sprite(C2D_SpriteSheet sheet, int id, float cx, float cy, float angle, float depth, const C2D_ImageTint *tint) {
+    C2D_Image img = C2D_SpriteSheetGetImage(sheet, id);
+    if (angle == 0)
+        C2D_DrawImageAt(img, cx - img.subtex->width / 2.0f, cy - img.subtex->height / 2.0f, depth, tint, 1, 1);
+    else
+        C2D_DrawImageAtRotated(img, cx, cy, depth, angle, tint, 1, 1);
+}
+
+static bool onScreen(int x, int y, int camX, int camY) {
+    int px = x * TILE - camX, py = y * TILE - camY;
+    return px > -2 * TILE && px < viewW + TILE && py > -2 * TILE && py < SCREEN_H + 2 * TILE;
+}
+
+static void drawBuildings(C2D_SpriteSheet sheet, int camX, int camY, int frame) {
+    static const float DX[4] = {1, 0, -1, 0}, DY[4] = {0, 1, 0, -1};
+    for (int i = 0; i < game.conveyorCount; i++) {
+        const Conveyor *c = &game.conveyors[i];
+        if (!onScreen(c->x, c->y, camX, camY)) continue;
+        bool flip;
+        int shape = gameConveyorShape(&game, c, &flip);
+        if (flip) shape += 4;                           // mirrored 1 and 2 follow shape 4
+        sprite(sheet, SPR_CONVEYOR[shape * 4 + (frame / 4) % 4], c->x * TILE + 8 - camX,
+               c->y * TILE + 8 - camY, c->dir * (float)M_PI / 2, 0.5f, NULL);
+    }
+    for (int i = 0; i < game.conveyorCount; i++) {       // items above every belt
+        const Conveyor *c = &game.conveyors[i];
+        if (!onScreen(c->x, c->y, camX, camY)) continue;
+        for (int k = 0; k < c->count; k++) {
+            float off = (c->pos[k] - 0.5f) * TILE;
+            sprite(sheet, SPR_ITEM[c->item[k] - 1], c->x * TILE + 8 - camX + DX[c->dir] * off,
+                   c->y * TILE + 8 - camY + DY[c->dir] * off, 0, 0.6f, NULL);
+        }
+    }
+    for (int i = 0; i < game.drillCount; i++) {
+        const Drill *d = &game.drills[i];
+        const int *art = d->tool == TOOL_PDRILL ? SPR_PDRILL : SPR_DRILL;
+        if (!onScreen(d->x, d->y, camX, camY)) continue;
+        float cx = d->x * TILE + TILE - camX, cy = d->y * TILE - camY;
+        bool working = d->stored < 10;
+        sprite(sheet, art[0], cx, cy, 0, 0.55f, NULL);
+        sprite(sheet, art[1], cx, cy, working ? (frame % 120) * (float)M_PI / 60 : 0, 0.65f, NULL);
+        sprite(sheet, art[2], cx, cy, 0, 0.7f, NULL);
+        sprite(sheet, SPR_ITEM[d->item - 1], cx, cy, 0, 0.75f, NULL);
+    }
+}
+
+static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy);
+
+static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
+    for (int i = 0; i < spawnCount; i++)
+        C2D_DrawCircleSolid(spawns[i][0] * TILE + 8 - camX, spawns[i][1] * TILE + 8 - camY, 0.51f, 10,
+                            C2D_Color32(230, 70, 70, 120));
+    for (int i = 0; i < game.defenseCount; i++) {
+        const Defense *d = &game.defenses[i];
+        if (!onScreen(d->x, d->y, camX, camY)) continue;
+        int cell = d->y * game.w + d->x, kind = game.kind[cell], size = gameSize(kind - 1);
+        float cx = d->x * TILE + size * 8 - camX, cy = d->y * TILE + 16 - size * 8 - camY;
+        if (kind == CELL_DUO || kind == CELL_SCATTER || kind == CELL_SCORCH) {
+            const int *art = kind == CELL_DUO ? SPR_DUO : kind == CELL_SCATTER ? SPR_SCATTER : SPR_SCORCH;
+            if (kind == CELL_SCORCH && d->progress > 0) {
+                u32 flame = C2D_Color32(255, 140, 50, 170), none = C2D_Color32(255, 200, 80, 40);
+                float reach = SCORCH_RANGE * TILE;
+                C2D_DrawTriangle(cx, cy, flame,
+                                 cx + cosf(d->angle - 0.12f) * reach, cy + sinf(d->angle - 0.12f) * reach, none,
+                                 cx + cosf(d->angle + 0.12f) * reach, cy + sinf(d->angle + 0.12f) * reach, none, 0.77f);
+            }
+            sprite(sheet, art[0], cx, cy, 0, 0.55f, NULL);
+            sprite(sheet, art[1], cx, cy, d->angle + (float)M_PI / 2, 0.65f, NULL);
+            int wanted = kind == CELL_DUO ? ITEM_COPPER : kind == CELL_SCATTER ? ITEM_LEAD : ITEM_COAL;
+            if (!d->ammo) sprite(sheet, SPR_ITEM[wanted - 1], cx + size * 5, cy - size * 5, 0, 0.7f, NULL);
+        } else {
+            blockIcon(sheet, kind - 1, cx, cy);
+            if (kind == CELL_PRESS && d->ammo < PRESS_COAL)
+                sprite(sheet, SPR_ITEM[ITEM_COAL - 1], cx + 10, cy - 10, 0, 0.7f, NULL);
+        }
+        if (game.damage[cell] > 0) {
+            float left = 1 - game.damage[cell] / BLOCKS[kind - 1].health, half = size * 7;
+            C2D_DrawRectSolid(cx - half, cy + size * 8 - 2, 0.75f, 2 * half * left, 2, C2D_Color32(240, 90, 90, 255));
+        }
+    }
+    for (int i = 0; i < game.unitCount; i++) {
+        const Unit *u = &game.units[i];
+        float cx = u->x * TILE - camX, cy = u->y * TILE - camY, a = u->angle + (float)M_PI / 2;
+        if (cx < -24 || cy < -24 || cx > viewW + 24 || cy > SCREEN_H + 24) continue;
+        if (u->type != UNIT_FLARE) sprite(sheet, SPR_LEGS[u->type], cx, cy, a, 0.76f, NULL);
+        sprite(sheet, SPR_UNIT[u->type], cx, cy, a, 0.78f, NULL);
+    }
+    const Drone *p = &game.drone;
+    if (!p->respawn) {
+        float cx = p->x * TILE - camX, cy = p->y * TILE - camY;
+        if (p->mineCell >= 0) {                          // mining beam
+            u32 c = C2D_Color32(255, 211, 127, 200);
+            C2D_DrawLine(cx, cy, c, (p->mineCell % game.w) * TILE + 8 - camX,
+                         (p->mineCell / game.w) * TILE + 8 - camY, c, 2, 0.8f);
+        }
+        sprite(sheet, SPR_ALPHA[0], cx, cy, p->angle + (float)M_PI / 2, 0.82f, NULL);
+    }
+    for (int i = 0; i < game.bulletCount; i++) {
+        const Bullet *b = &game.bullets[i];
+        u32 c = b->flame ? C2D_Color32(255, 140, 50, 255)
+              : b->enemy ? C2D_Color32(255, 90, 90, 255) : C2D_Color32(217, 157, 115, 255);
+        C2D_DrawCircleSolid(b->x * TILE - camX, b->y * TILE - camY, 0.79f, b->flame ? 4 : 2, c);
+    }
+}
+
+// Blocks still to be built are shaded; the drone works on the one with a beam.
+static void drawPending(int camX, int camY) {
+    for (int i = 0; i < game.pendingCount; i++) {
+        int cell = game.pending[i];
+        if (!game.todo[cell]) continue;
+        int tool = game.kind[cell] - 1, size = gameSize(tool);
+        int x = cell % game.w, y = cell / game.w;
+        if (!onScreen(x, y, camX, camY)) continue;
+        float px = x * TILE - camX, py = (y - size + 1) * TILE - camY, side = size * TILE;
+        C2D_DrawRectSolid(px, py, 0.8f, side, side, C2D_Color32(0, 0, 0, 160));
+        float done = 1 - game.todo[cell] / (float)BLOCKS[tool].buildTicks;
+        C2D_DrawRectSolid(px, py + side - 2, 0.8f, side * done, 2, C2D_Color32(255, 211, 127, 255));
+        if (cell == game.building && !game.drone.respawn) {
+            u32 c = C2D_Color32(255, 211, 127, 180);
+            C2D_DrawLine(game.drone.x * TILE - camX, game.drone.y * TILE - camY, c,
+                         px + side / 2, py + side / 2, c, 2, 0.8f);
+        }
+    }
+}
+
+// Pause and end of sector, always on the top screen.
+static void drawState(bool paused) {
+    if (!paused && game.state == STATE_PLAYING) return;
+    C2D_DrawRectSolid(80, 92, 0.89f, 240, 56, C2D_Color32(0, 0, 0, 220));
+    text(100, 100, 0.75f, C2D_Color32(255, 211, 127, 255), game.state == STATE_WON ? "Secteur capturé !"
+         : game.state == STATE_LOST ? "Noyau détruit" : "En pause");
+    text(100, 128, 0.45f, 0xffffffff, game.state == STATE_PLAYING ? "Touche l'icône pour reprendre"
+         : "START : menu principal");
+}
+
+static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, int camX, int camY) {
+    static const int *const GHOST[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, &SPR_DUO[1], SPR_WALL, SPR_ROUTER,
+        SPR_JUNCTION, SPR_BIGWALL, &SPR_SCATTER[1], &SPR_SCORCH[1], SPR_PRESS, SPR_PDRILL};
+    int size = gameSize(tool), ghost = *GHOST[tool];
+    float px = x * TILE - camX, py = (y - size + 1) * TILE - camY, side = size * TILE;
+    bool turn = tool == TOOL_CONVEYOR && game.kind[y * game.w + x] == CELL_CONVEYOR;
+    bool ok = turn || gameCanBuild(&game, tool, x, y) || gameCanReplace(&game, tool, x, y);
+    C2D_ImageTint tint;
+    C2D_PlainImageTint(&tint, ok ? C2D_Color32(255, 255, 255, 150) : C2D_Color32(230, 60, 60, 150), ok ? 0.0f : 0.8f);
+    if (game.kind[y * game.w + x] == CELL_EMPTY)
+        sprite(sheet, ghost, px + side / 2, py + side / 2,
+               tool == TOOL_CONVEYOR ? dir * (float)M_PI / 2 : 0, 0.8f, &tint);
+    u32 c = ok ? C2D_Color32(255, 211, 127, 255) : C2D_Color32(230, 60, 60, 255);
+    C2D_DrawRectSolid(px - 1, py - 1, 0.85f, side + 2, 1, c);
+    C2D_DrawRectSolid(px - 1, py + side, 0.85f, side + 2, 1, c);
+    C2D_DrawRectSolid(px - 1, py, 0.85f, 1, side, c);
+    C2D_DrawRectSolid(px + side, py, 0.85f, 1, side, c);
+}
+
+static const u32 WHITE = 0xffffffff;
+#define ACCENT C2D_Color32(255, 211, 127, 255)
+#define GRAY C2D_Color32(150, 150, 150, 255)
+#define BORDER C2D_Color32(69, 69, 69, 255)
+
+static void frameRect(float x, float y, float w, float h, u32 color) {
+    C2D_DrawRectSolid(x, y, 0.5f, w, 2, color);
+    C2D_DrawRectSolid(x, y + h - 2, 0.5f, w, 2, color);
+    C2D_DrawRectSolid(x, y, 0.5f, 2, h, color);
+    C2D_DrawRectSolid(x + w - 2, y, 0.5f, 2, h, color);
+}
+
+static void pane(float x, float y, float w, float h) {
+    C2D_DrawRectSolid(x, y, 0.4f, w, h, C2D_Color32(14, 14, 16, 255));
+    frameRect(x, y, w, h, BORDER);
+}
+
+// Blocks of each category, in the order of the game's menu.
+// stored as tool + 1, 0 ends a list
+#define PALETTE_COLS 8
+#define PALETTE_ROWS 5
+#define B(tool) ((tool) + 1)
+static const int MENU[10][PALETTE_COLS * PALETTE_ROWS] = {
+    [0] = {B(TOOL_DUO), B(TOOL_SCATTER), B(TOOL_SCORCH)}, [1] = {B(TOOL_DRILL), B(TOOL_PDRILL)},
+    [2] = {B(TOOL_CONVEYOR), B(TOOL_JUNCTION), B(TOOL_ROUTER)}, [5] = {B(TOOL_WALL), B(TOOL_BIGWALL)}, [6] = {B(TOOL_PRESS)}};
+
+static int categoryOf(int tool) {
+    for (int c = 0; c < 10; c++)
+        for (int i = 0; MENU[c][i]; i++) if (MENU[c][i] == B(tool)) return c;
+    return 0;
+}
+
+static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy) {
+    static const int *const ART[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, SPR_DUO, SPR_WALL, SPR_ROUTER,
+        SPR_JUNCTION, SPR_BIGWALL, SPR_SCATTER, SPR_SCORCH, SPR_PRESS, SPR_PDRILL};
+    int layers = tool == TOOL_DRILL || tool == TOOL_PDRILL ? 3
+               : tool == TOOL_DUO || tool == TOOL_SCATTER || tool == TOOL_SCORCH ? 2 : 1;
+    for (int i = 0; i < layers; i++) sprite(sheet, ART[tool][i], cx, cy, 0, 0.6f + i * 0.02f, NULL);
+}
+
+static const char *BLOCK_NAMES[TOOL_COUNT] = {"Convoyeur", "Foreuse méca.", "Duo", "Mur de cuivre", "Routeur",
+    "Jonction", "Grand mur", "Scatter", "Scorch", "Presse graphite", "Foreuse pneu."};
+
+// "85 [copper] 45 [lead]": each resource of a cost, red when there is not enough of it.
+static void drawCost(C2D_SpriteSheet sheet, float x, float y, const int *cost, const int *have) {
+    for (int i = 1; i < ITEM_COUNT; i++) {
+        if (!cost[i]) continue;
+        char line[24];
+        snprintf(line, sizeof line, "%d/%d", have[i], cost[i]);
+        sprite(sheet, SPR_ITEM[i - 1], x + 5, y + 8, 0, 0.7f, NULL);
+        text(x + 12, y, 0.4f, have[i] >= cost[i] ? C2D_Color32(150, 150, 150, 255) : C2D_Color32(230, 80, 80, 255), line);
+        x += 62;
+    }
+}
+
+static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
+    char line[64];
+
+    // wave panel, with pause and "next wave" buttons
+    pane(2, 2, 144, 42);
+    sprite(sheet, SPR_ICON[paused ? 0 : 1], 16, 23, 0, 0.6f, NULL);
+    snprintf(line, sizeof line, "Vague %d/%d", game.wave, SECTORS[game.sector].lastWave);
+    text(32, 7, 0.45f, ACCENT, line);
+    int seconds = game.waveTimer / 60;
+    if (game.wave < SECTORS[game.sector].lastWave) snprintf(line, sizeof line, "dans %d:%02d", seconds / 60, seconds % 60);
+    else snprintf(line, sizeof line, "ennemis : %d", game.unitCount);
+    text(32, 24, 0.45f, WHITE, line);
+    sprite(sheet, SPR_ICON[0], 130, 23, 0, 0.6f, NULL);
+
+    // core items and health bars
+    pane(2, 46, 144, 50);
+    int shown = 0;
+    for (int i = 1; i < ITEM_COUNT; i++) {
+        if (i != ITEM_COPPER && !game.inventory[i]) continue;
+        float x = 12 + (shown % 3) * 46, y = 56 + (shown / 3) * 13;
+        sprite(sheet, SPR_ITEM[i - 1], x, y, 0, 0.6f, NULL);
+        snprintf(line, sizeof line, "%d", game.inventory[i]);
+        text(x + 6, y - 7, 0.43f, WHITE, line);
+        shown++;
+    }
+    C2D_DrawRectSolid(8, 82, 0.6f, 132 * game.coreHealth / CORE_HEALTH, 4, C2D_Color32(255, 165, 80, 255));
+    C2D_DrawRectSolid(8, 89, 0.6f, 132 * (game.drone.respawn ? 0 : game.drone.hp) / 150.0f, 3,
+                      C2D_Color32(240, 90, 90, 255));
+
+    // selected block: name and cost, red when it cannot be paid
+    pane(PANEL_X, 2, 170, 84);
+    blockIcon(sheet, tool, PANEL_X + 22, 24);
+    text(PANEL_X + 44, 8, 0.45f, WHITE, BLOCK_NAMES[tool]);
+    if (game.unlocked >> tool & 1) drawCost(sheet, PANEL_X + 44, 24, BLOCKS[tool].cost, game.inventory);
+    else text(PANEL_X + 44, 24, 0.43f, GRAY, "à rechercher");
+    static const float TURN[4] = {0, (float)M_PI / 2, (float)M_PI, -(float)M_PI / 2};
+    frameRect(PANEL_X + 6, 46, 158, 36, BORDER);
+    sprite(sheet, SPR_ICON[2], PANEL_X + 22, 64, 0, 0.6f, NULL);
+    text(PANEL_X + 38, 57, 0.45f, WHITE, "Orientation");
+    sprite(sheet, SPR_CONVEYOR[0], PANEL_X + 144, 64, TURN[dir], 0.6f, NULL);
+
+    // block grid and the two columns of categories
+    pane(PANEL_X, GRID_Y, 4 * CELL + 2, 150);
+    pane(CAT_X, GRID_Y, 2 * CELL, 150);
+    int category = categoryOf(tool);
+    for (int i = 0; i < 12 && MENU[category][i]; i++) {
+        float x = PANEL_X + 2 + (i % 4) * CELL, y = GRID_Y + 2 + (i / 4) * CELL;
+        if (!(game.unlocked >> (MENU[category][i] - 1) & 1)) continue;
+        blockIcon(sheet, MENU[category][i] - 1, x + CELL / 2, y + CELL / 2);
+        if (MENU[category][i] == B(tool)) frameRect(x, y, CELL, CELL, ACCENT);
+    }
+    if (!game.unlocked) text(PANEL_X + 8, GRID_Y + 40, 0.42f, ACCENT, "Aucun bloc :\nouvre l'arbre\nci-dessous.");
+    for (int i = 0; i < 10; i++) {
+        float x = CAT_X + (i % 2) * CELL, y = GRID_Y + (i / 2) * CELL + 4;
+        C2D_ImageTint tint;
+        C2D_PlainImageTint(&tint, C2D_Color32(80, 80, 80, 255), 0.75f);
+        sprite(sheet, SPR_CATEGORY[i], x + CELL / 2, y + CELL / 2, 0, 0.6f, MENU[i][0] ? NULL : &tint);
+        if (i == category) frameRect(x, y, CELL, CELL, ACCENT);
+    }
+    pane(PANEL_X + 4, 192, 106, 42);
+    frameRect(PANEL_X + 4, 192, 106, 42, ACCENT);
+    text(PANEL_X + 12, 198, 0.45f, ACCENT, "Construire au");
+    text(PANEL_X + 12, 214, 0.45f, ACCENT, "stylet (R)");
+    pane(PANEL_X + 114, 192, 54, 42);                     // tech tree
+    sprite(sheet, SPR_ICON[3], PANEL_X + 141, 213, 0, 0.6f, NULL);
+}
+
+// Returns false when the touch was not on a button.
+// Block of the normal menu under the stylus, or -1.
+static int menuBlockAt(int px, int py, int tool) {
+    if (px < PANEL_X + 2 || px >= CAT_X || py < GRID_Y + 2 || py >= GRID_Y + 2 + 3 * CELL) return -1;
+    int i = (py - GRID_Y - 2) / CELL * 4 + (px - PANEL_X - 2) / CELL, c = categoryOf(tool);
+    int block = MENU[c][i] - 1;
+    return block >= 0 && (game.unlocked >> block & 1) ? block : -1;
+}
+
+static bool touchMenu(int px, int py, int *tool, int *dir, bool *paused) {
+    if (py < 44 && px < 40) { *paused = !*paused; return true; }
+    if (py < 44 && px > 108 && px < PANEL_X) { if (!*paused) gameCallWave(&game); return true; }
+    if (px >= PANEL_X && py >= 46 && py < GRID_Y) { *dir = (*dir + 1) % 4; return true; }
+    if (px >= CAT_X && py >= GRID_Y + 4) {
+        int category = (py - GRID_Y - 4) / CELL * 2 + (px - CAT_X) / CELL;
+        if (category < 10 && MENU[category][0]) *tool = MENU[category][0] - 1;
+        return true;
+    }
+    return false;
+}
+
+static void drawMinimap(C2D_SpriteSheet mini, float scale, float camX, float camY, int viewH) {
+    pane(MAP_X - 2, MAP_Y - 2, MAP_SIZE + 4, MAP_SIZE + 4);
+    C2D_DrawImageAt(C2D_SpriteSheetGetImage(mini, 0), MAP_X, MAP_Y, 0.6f, NULL, MAP_SIZE / (float)mapW, scale);
+    float rx = MAP_X + camX / TILE * scale, ry = MAP_Y + camY / TILE * scale;
+    float rw = viewW / TILE * scale, rh = viewH / TILE * scale;
+    C2D_DrawRectSolid(rx, ry, 0.7f, rw, 1, ACCENT);
+    C2D_DrawRectSolid(rx, ry + rh, 0.7f, rw, 1, ACCENT);
+    C2D_DrawRectSolid(rx, ry, 0.7f, 1, rh, ACCENT);
+    C2D_DrawRectSolid(rx + rw, ry, 0.7f, 1, rh + 1, ACCENT);
+    for (int i = 0; i < spawnCount; i++)
+        C2D_DrawRectSolid(MAP_X + spawns[i][0] * scale - 2, MAP_Y + spawns[i][1] * scale - 2, 0.75f, 5, 5,
+                          C2D_Color32(230, 60, 60, 255));
+    C2D_DrawRectSolid(MAP_X + coreX * scale - 2, MAP_Y + coreY * scale - 2, 0.75f, 4, 4, ACCENT);
+    for (int i = 0; i < game.unitCount; i++)
+        C2D_DrawRectSolid(MAP_X + game.units[i].x * scale - 1, MAP_Y + game.units[i].y * scale - 1,
+                          0.8f, 2, 2, C2D_Color32(255, 40, 40, 255));
+}
+
+// ---- touch build mode: the map is on the touch screen, with a toolbar under it
+#define BAR_Y 204
+#define SLOT 40
+#define RECENT 5
+#define PAL_X 20
+#define PAL_Y 40
+static int recent[RECENT] = {TOOL_CONVEYOR, TOOL_DRILL, TOOL_DUO, TOOL_WALL, TOOL_ROUTER};
+
+// Keep the chosen block in the bar, replacing the oldest one.
+static void remember(int tool) {
+    for (int i = 0; i < RECENT; i++) if (recent[i] == tool) return;
+    for (int i = RECENT - 1; i > 0; i--) recent[i] = recent[i - 1];
+    recent[0] = tool;
+}
+
+static void drawToolbar(C2D_SpriteSheet sheet, int tool, bool erasing, int dir, bool paused, bool palette, int tab) {
+    static const float TURN[4] = {0, (float)M_PI / 2, (float)M_PI, -(float)M_PI / 2};
+    C2D_DrawRectSolid(0, BAR_Y, 0.5f, 320, 240 - BAR_Y, C2D_Color32(14, 14, 16, 255));
+    text(4, BAR_Y + 11, 0.4f, ACCENT, "Blocs");
+    if (palette) frameRect(2, BAR_Y + 1, SLOT - 4, 34, ACCENT);
+    for (int i = 0; i < RECENT; i++) {
+        if (!(game.unlocked >> recent[i] & 1)) continue;
+        blockIcon(sheet, recent[i], (i + 1) * SLOT + SLOT / 2, BAR_Y + 18);
+        if (!erasing && recent[i] == tool) frameRect((i + 1) * SLOT + 3, BAR_Y + 1, SLOT - 6, 34, ACCENT);
+    }
+    text(6 * SLOT + 15, BAR_Y + 9, 0.55f, C2D_Color32(240, 90, 90, 255), "X");
+    if (erasing) frameRect(6 * SLOT + 3, BAR_Y + 1, SLOT - 6, 34, ACCENT);
+    text(7 * SLOT + 7, BAR_Y + 11, 0.4f, WHITE, "Retour");
+    pane(2, 2, 34, 30);                                   // pause, top left
+    sprite(sheet, SPR_ICON[paused ? 0 : 1], 19, 17, 0, 0.6f, NULL);
+    pane(284, 2, 34, 30);                                 // conveyor direction, top right
+    sprite(sheet, SPR_CONVEYOR[0], 301, 17, TURN[dir], 0.6f, NULL);
+    if (!palette) return;
+
+    pane(PAL_X - 6, PAL_Y - 6, PALETTE_COLS * CELL + 2 * CELL + 12, PALETTE_ROWS * CELL + 12);
+    for (int i = 0; MENU[tab][i]; i++) {
+        float x = PAL_X + (i % PALETTE_COLS) * CELL, y = PAL_Y + (i / PALETTE_COLS) * CELL;
+        if (!(game.unlocked >> (MENU[tab][i] - 1) & 1)) continue;
+        blockIcon(sheet, MENU[tab][i] - 1, x + CELL / 2, y + CELL / 2);
+        if (MENU[tab][i] == B(tool)) frameRect(x, y, CELL, CELL, ACCENT);
+    }
+    for (int i = 0; i < 10; i++) {
+        float x = PAL_X + PALETTE_COLS * CELL + (i % 2) * CELL, y = PAL_Y + (i / 2) * CELL;
+        C2D_ImageTint tint;
+        C2D_PlainImageTint(&tint, C2D_Color32(80, 80, 80, 255), 0.75f);
+        sprite(sheet, SPR_CATEGORY[i], x + CELL / 2, y + CELL / 2, 0, 0.6f, MENU[i][0] ? NULL : &tint);
+        if (i == tab) frameRect(x, y, CELL, CELL, ACCENT);
+    }
+}
+
+// A touch while the palette is open: change category, pick a block, or close it.
+static void touchPalette(int px, int py, int *tool, int *tab, bool *erasing, bool *palette) {
+    int gridRight = PAL_X + PALETTE_COLS * CELL;
+    if (px >= PAL_X && py >= PAL_Y && py < PAL_Y + PALETTE_ROWS * CELL && px < gridRight + 2 * CELL) {
+        int row = (py - PAL_Y) / CELL;
+        if (px >= gridRight) {
+            int category = row * 2 + (px - gridRight) / CELL;
+            if (MENU[category][0]) *tab = category;
+        } else {
+            int block = MENU[*tab][row * PALETTE_COLS + (px - PAL_X) / CELL] - 1;
+            if (block >= 0 && (game.unlocked >> block & 1)) { *tool = block; *erasing = false; *palette = false; remember(block); }
+        }
+    } else *palette = false;
+}
+
+// ---- sectors and saved games, on the SD card
+#define SAVE_DIR "sdmc:/3ds/mindustry-3ds"
+static Progress progress;
+static bool banked;                   // this game's resources already added to the reserve
+static C2D_SpriteSheet mini;
+
+static void savePath(char *path, size_t size, int sector) { snprintf(path, size, SAVE_DIR "/save%d.bin", sector); }
+
+static bool hasSave(int sector) {
+    char path[64];
+    savePath(path, sizeof path, sector);
+    FILE *f = fopen(path, "rb");
+    bool usable = f && gameSaveUsable(f);
+    if (f) fclose(f);
+    return usable;
+}
+
+static void readProgress(void) {
+    FILE *f = fopen(SAVE_DIR "/progress.bin", "rb");
+    if (!f) return;
+    if (!progressRead(&progress, f)) memset(&progress, 0, sizeof progress);
+    fclose(f);
+}
+
+static void writeProgress(void) {
+    FILE *f = fopen(SAVE_DIR "/progress.bin", "wb");
+    if (f) { progressWrite(&progress, f); fclose(f); }
+}
+
+// Write the running game, or drop its save once it is over.
+static void storeGame(void) {
+    char path[64], temp[64];
+    savePath(path, sizeof path, game.sector);
+    if (game.state != STATE_PLAYING) {
+        remove(path);
+        if (game.state == STATE_WON && !banked) {
+            progress.captured |= 1u << game.sector;
+            for (int i = 1; i < ITEM_COUNT; i++) progress.reserve[i] += game.inventory[i];
+            banked = true;
+            writeProgress();
+        }
+        return;
+    }
+    snprintf(temp, sizeof temp, SAVE_DIR "/save%d.tmp", game.sector);
+    FILE *f = fopen(temp, "wb");
+    if (!f) return;
+    bool ok = gameSave(&game, f);
+    ok = !fclose(f) && ok;
+    if (ok) { remove(path); rename(temp, path); }        // keep the old save if writing failed
+    else remove(temp);
+}
+
+static void newGame(int sector) {
+    gameInit(&game, mapW, mapH, coreX, coreY, tileData);
+    gameSetSector(&game, sector);
+    game.timed = true;
+    game.unlocked = progress.researched;
+    banked = false;
+    for (int i = 0; i < spawnCount; i++) gameAddSpawn(&game, spawns[i][0], spawns[i][1]);
+}
+
+static bool startSector(int sector) {
+    char path[64];
+    snprintf(path, sizeof path, "romfs:/map%d.bin", sector);
+    if (!loadMap(path)) return false;
+    snprintf(path, sizeof path, "romfs:/tiles%d.bin", sector);
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    bool ok = fread(tileData, 1, (size_t)mapW * mapH, f) == (size_t)mapW * mapH;
+    fclose(f);
+    if (mini) C2D_SpriteSheetFree(mini);
+    snprintf(path, sizeof path, "romfs:/gfx/minimap%d.t3x", sector);
+    mini = C2D_SpriteSheetLoad(path);
+    if (!ok || !mini) return false;
+    newGame(sector);
+    savePath(path, sizeof path, sector);
+    if ((f = fopen(path, "rb"))) {
+        if (!gameLoad(&game, f)) newGame(sector);           // unreadable save: start over
+        fclose(f);
+    }
+    return true;
+}
+
+static bool unlocked(int sector) { return sectorUnlocked(&progress, sector) || hasSave(sector); }
+
+// ---- main menu, laid out like the game's mobile one (without multiplayer and mods)
+enum { SCREEN_MAIN, SCREEN_CAMPAIGN, SCREEN_LOAD, SCREEN_ABOUT, SCREEN_TREE, SCREEN_SETTINGS };
+enum { ENTRY_CAMPAIGN, ENTRY_CUSTOM, ENTRY_LOAD, ENTRY_EDITOR, ENTRY_SETTINGS, ENTRY_ABOUT, ENTRY_QUIT, ENTRY_COUNT };
+static const char *ENTRIES[ENTRY_COUNT][2] = {{"Campagne", ""}, {"Partie", "perso."}, {"Charger", ""},
+    {"Éditeur", ""}, {"Réglages", ""}, {"À propos", ""}, {"Quitter", ""}};
+
+static bool available(int entry) {
+    return entry == ENTRY_CAMPAIGN || entry == ENTRY_LOAD || entry == ENTRY_SETTINGS || entry == ENTRY_ABOUT || entry == ENTRY_QUIT;
+}
+
+static void entryBox(int i, float *x, float *y) {       // four on the first row, three on the second
+    int row = i / 4, col = i % 4;
+    *x = 6 + col * 78 + row * 39;
+    *y = 46 + row * 80;
+}
+
+static int entryAt(int px, int py) {
+    for (int i = 0; i < ENTRY_COUNT; i++) {
+        float x, y;
+        entryBox(i, &x, &y);
+        if (px >= x && px < x + 74 && py >= y && py < y + 74) return i;
+    }
+    return -1;
+}
+
+// Top screen: the logo over a slowly scrolling landscape, with a few units flying by.
+static void drawBackdrop(C2D_SpriteSheet sheet, int time) {
+    viewW = SCREEN_W;
+    float range = mapW * TILE - SCREEN_W;
+    float x = fmodf(time * 0.35f, range * 2), y = mapH * TILE / 2 + 900 * sinf(time / 1400.0f);
+    drawMap(sheet, (int)(x > range ? range * 2 - x : x), (int)clampf(y, 0, mapH * TILE - SCREEN_H));
+    for (int i = 0; i < 3; i++) {
+        float ux = fmodf(time * (1.1f + i * 0.3f) + i * 170, SCREEN_W + 80) - 40;
+        sprite(sheet, SPR_UNIT[UNIT_FLARE], ux, 120 + i * 40, (float)M_PI / 2, 0.5f, NULL);
+    }
+    C2D_DrawRectSolid(0, 0, 0.5f, SCREEN_W, SCREEN_H, C2D_Color32(0, 0, 0, 90));
+    sprite(sheet, SPR_LOGO[0], SCREEN_W / 2, 70, 0, 0.5f, NULL);
+    text(112, 214, 0.42f, WHITE, "Portage 3DS non officiel");
+}
+
+static void drawMainMenu(C2D_SpriteSheet sheet) {
+    text(110, 16, 0.5f, ACCENT, "Menu principal");
+    for (int i = 0; i < ENTRY_COUNT; i++) {
+        float x, y;
+        entryBox(i, &x, &y);
+        pane(x, y, 74, 74);
+        C2D_ImageTint tint;
+        C2D_PlainImageTint(&tint, C2D_Color32(90, 90, 90, 255), 0.75f);
+        sprite(sheet, SPR_MENU[i], x + 37, y + 26, 0, 0.5f, available(i) ? NULL : &tint);
+        u32 color = available(i) ? WHITE : GRAY;
+        for (int line = 0; line < 2; line++) {
+            if (!*ENTRIES[i][line]) continue;
+            C2D_Text t;
+            float w, h;
+            C2D_TextFontParse(&t, font, textBuf, ENTRIES[i][line]);
+            C2D_TextGetDimensions(&t, 0.4f, 0.4f, &w, &h);
+            C2D_DrawText(&t, C2D_WithColor, x + 37 - w / 2, y + 44 + line * 12, 0.5f, 0.4f, 0.4f, color);
+        }
+    }
+}
+
+// node positions on the bottom screen; the core is the root
+#define NODE_SIZE 36
+static const int NODE[TOOL_COUNT][2] = {
+    [TOOL_CONVEYOR] = {70, 4}, [TOOL_JUNCTION] = {134, 4}, [TOOL_ROUTER] = {198, 4},
+    [TOOL_DRILL] = {70, 44}, [TOOL_PRESS] = {134, 44}, [TOOL_PDRILL] = {198, 44},
+    [TOOL_DUO] = {70, 84}, [TOOL_WALL] = {134, 84}, [TOOL_BIGWALL] = {198, 84},
+    [TOOL_SCATTER] = {134, 124}, [TOOL_SCORCH] = {134, 164}};
+
+static int nodeAt(int px, int py) {
+    for (int i = 0; i < TOOL_COUNT; i++)
+        if (px >= NODE[i][0] && px < NODE[i][0] + NODE_SIZE && py >= NODE[i][1] && py < NODE[i][1] + NODE_SIZE) return i;
+    return -1;
+}
+
+static void drawTree(C2D_SpriteSheet sheet, int selected, const int *inventory) {
+    u32 line = C2D_Color32(120, 120, 120, 255);
+    for (int i = 0; i < TOOL_COUNT; i++) {
+        int p = RESEARCH[i].parent;
+        float x = NODE[i][0], y = NODE[i][1] + NODE_SIZE / 2;
+        float px = p < 0 ? 48 : NODE[p][0] + NODE_SIZE, py = p < 0 ? 102 : NODE[p][1] + NODE_SIZE / 2;
+        C2D_DrawLine(px, py, line, x, y, line, 2, 0.3f);
+    }
+    pane(8, 82, 40, 40);
+    sprite(sheet, SPR_CORE[0], 28, 102, 0, 0.5f, NULL);
+    for (int i = 0; i < TOOL_COUNT; i++) {
+        float x = NODE[i][0], y = NODE[i][1];
+        bool done = progress.researched >> i & 1;
+        pane(x, y, NODE_SIZE, NODE_SIZE);
+        blockIcon(sheet, i, x + NODE_SIZE / 2, y + NODE_SIZE / 2);
+        if (!done) C2D_DrawRectSolid(x + 2, y + 2, 0.7f, NODE_SIZE - 4, NODE_SIZE - 4,
+                                     C2D_Color32(0, 0, 0, researchOpen(&progress, i) ? 110 : 200));
+        if (done) frameRect(x, y, NODE_SIZE, NODE_SIZE, C2D_Color32(130, 220, 130, 255));
+        if (i == selected) frameRect(x - 2, y - 2, NODE_SIZE + 4, NODE_SIZE + 4, ACCENT);
+    }
+    bool can = !(progress.researched >> selected & 1) && researchOpen(&progress, selected);
+    pane(8, 206, 96, 30);
+    text(30, 213, 0.45f, WHITE, "Retour");
+    pane(176, 206, 136, 30);
+    if (can) frameRect(176, 206, 136, 30, ACCENT);
+    text(204, 213, 0.45f, can ? ACCENT : GRAY, "Rechercher");
+}
+
+static void drawTreeInfo(C2D_SpriteSheet sheet, int selected, const int *inventory, bool fromGame) {
+    char line[96];
+    text(20, 16, 0.6f, ACCENT, "Arbre technologique");
+    blockIcon(sheet, selected, 36, 70);
+    text(64, 62, 0.55f, WHITE, BLOCK_NAMES[selected]);
+    bool done = progress.researched >> selected & 1;
+    if (done) text(20, 100, 0.45f, C2D_Color32(130, 220, 130, 255), "Recherché");
+    else {
+        text(20, 96, 0.4f, WHITE, "Payé :");
+        drawCost(sheet, 70, 96, RESEARCH[selected].cost, progress.paid[selected]);
+        int parent = RESEARCH[selected].parent, sector = RESEARCH[selected].sector;
+        if (parent >= 0 && !(progress.researched >> parent & 1)) {
+            snprintf(line, sizeof line, "D'abord : %s", BLOCK_NAMES[parent]);
+            text(20, 118, 0.45f, C2D_Color32(230, 80, 80, 255), line);
+        } else if (sector >= 0 && !(progress.captured >> sector & 1)) {
+            snprintf(line, sizeof line, "D'abord : capturer %s", SECTORS[sector].name);
+            text(20, 118, 0.45f, C2D_Color32(230, 80, 80, 255), line);
+        }
+    }
+    text(20, 144, 0.4f, GRAY, fromGame ? "Dans le noyau :" : "En réserve :");
+    int shown = 0;
+    for (int i = 1; i < ITEM_COUNT; i++) {
+        if (i != ITEM_COPPER && !inventory[i]) continue;
+        float x = 24 + (shown % 4) * 70, y = 168 + (shown / 4) * 16;
+        sprite(sheet, SPR_ITEM[i - 1], x, y, 0, 0.7f, NULL);
+        snprintf(line, sizeof line, "%d", inventory[i]);
+        text(x + 8, y - 7, 0.4f, WHITE, line);
+        shown++;
+    }
+    if (!fromGame) text(20, 214, 0.4f, GRAY, "La réserve se remplit en capturant des secteurs.");
+}
+
+static void backButton(void);
+
+static bool wipeArmed, wiped;         // erasing asks for a second tap
+
+// Every running game, the captured sectors, the research and the reserve.
+static void eraseSave(void) {
+    char path[64];
+    for (int i = 0; i < SECTOR_COUNT; i++) {
+        savePath(path, sizeof path, i);
+        remove(path);
+        snprintf(path, sizeof path, SAVE_DIR "/save%d.tmp", i);
+        remove(path);
+    }
+    remove(SAVE_DIR "/progress.bin");
+    memset(&progress, 0, sizeof progress);
+}
+
+static void tapSettings(int px, int py) {
+    bool onButton = px >= 30 && px < 290 && py >= 90 && py < 134;
+    if (onButton && wipeArmed) { eraseSave(); wiped = true; }
+    wipeArmed = onButton && !wipeArmed;
+}
+
+static void drawSettings(void) {
+    u32 red = C2D_Color32(230, 80, 80, 255);
+    text(16, 16, 0.55f, ACCENT, "Réglages");
+    text(16, 50, 0.42f, GRAY, "Données du jeu");
+    pane(30, 90, 260, 44);
+    frameRect(30, 90, 260, 44, red);
+    text(46, 104, 0.45f, red, wipeArmed ? "Toucher encore pour confirmer" : "Effacer toute la sauvegarde");
+    if (wiped) text(30, 146, 0.42f, WHITE, "Sauvegarde effacée.");
+    else text(30, 146, 0.4f, GRAY, "Parties, secteurs capturés, recherche\net réserve seront perdus.");
+    backButton();
+}
+
+static void backButton(void) {
+    pane(110, 206, 100, 30);
+    text(140, 213, 0.45f, WHITE, "Retour");
+}
+
+static void drawSectorList(bool loading) {
+    text(loading ? 92 : 100, 2, 0.45f, ACCENT, loading ? "Charger une partie" : "Campagne : Serpulo");
+    for (int i = 0; i < SECTOR_COUNT; i++) {
+        float y = 20 + i * 76;
+        bool usable = unlocked(i) && (!loading || hasSave(i));
+        pane(20, y, 280, 64);
+        if (usable) frameRect(20, y, 280, 64, ACCENT);
+        text(34, y + 10, 0.6f, usable ? WHITE : GRAY, SECTORS[i].name);
+        const char *status = loading && !hasSave(i) ? "Aucune sauvegarde" : !unlocked(i) ? "Capture Ground Zero, puis recherche" : hasSave(i) ? "Partie en cours : toucher pour reprendre"
+                           : progress.captured & (1u << i) ? "Capturé : toucher pour rejouer" : "Toucher pour commencer";
+        text(34, y + 38, 0.42f, GRAY, status);
+    }
+    backButton();
+    if (!loading) {
+        pane(216, 206, 96, 30);
+        frameRect(216, 206, 96, 30, ACCENT);
+        text(234, 213, 0.45f, ACCENT, "Arbre");
+    }
+}
+
+int main(void) {
+    romfsInit();
+    gfxInitDefault();
+    C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
+    C2D_Init(8192);
+    C2D_Prepare();
+    C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
+    C3D_RenderTarget *bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
+
+    C2D_SpriteSheet sheet = C2D_SpriteSheetLoad("romfs:/gfx/atlas.t3x");
+    mkdir("sdmc:/3ds", 0777);
+    mkdir(SAVE_DIR, 0777);
+    readProgress();
+    bool ok = sheet != NULL;
+    textBuf = C2D_TextBufNew(1024);
+    font = C2D_FontLoad("romfs:/font.bcfnt");
+    ok = ok && font;
+
+    if (ok) {
+        C2D_Image first = C2D_SpriteSheetGetImage(sheet, 0);
+        C3D_TexSetFilter(first.tex, GPU_NEAREST, GPU_NEAREST);
+    }
+
+    float camX = 0, camY = 0;
+    float scale = 1;                                 // minimap pixels per tile
+    int curX = 0, curY = 0, tool = TOOL_CONVEYOR, dir = DIR_EAST, frame = 0;
+    bool paused = false;
+    bool buildMode = false, erasing = false, drawing = false, palette = false;
+    int tab = 2;
+    bool inMenu = true, treeInGame = false;
+    int node = TOOL_CONVEYOR;
+    int ticks = 0, screen = SCREEN_MAIN, menuTime = 0;
+    ok = ok && loadMap("romfs:/map0.bin");
+
+    while (aptMainLoop()) {
+        hidScanInput();
+        u32 down = hidKeysDown(), held = hidKeysHeld();
+        if (ok && inMenu) {
+            if ((down & (KEY_B | KEY_START)) && screen != SCREEN_MAIN)
+                screen = screen == SCREEN_TREE ? SCREEN_CAMPAIGN : SCREEN_MAIN;
+            else if (down & KEY_START) break;
+            if (down & KEY_TOUCH) {
+                touchPosition t;
+                hidTouchRead(&t);
+                if (screen == SCREEN_MAIN) {
+                    int entry = entryAt(t.px, t.py);
+                    if (entry == ENTRY_CAMPAIGN) screen = SCREEN_CAMPAIGN;
+                    if (entry == ENTRY_LOAD) screen = SCREEN_LOAD;
+                    if (entry == ENTRY_ABOUT) screen = SCREEN_ABOUT;
+                    if (entry == ENTRY_SETTINGS) { screen = SCREEN_SETTINGS; wipeArmed = wiped = false; }
+                    if (entry == ENTRY_QUIT) break;
+                } else if (screen == SCREEN_TREE) {
+                    if (nodeAt(t.px, t.py) >= 0) node = nodeAt(t.px, t.py);
+                    if (t.py >= 206 && t.px >= 8 && t.px < 104) screen = SCREEN_CAMPAIGN;
+                    if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, progress.reserve))
+                        writeProgress();
+                } else if (t.py >= 206 && t.px >= 110 && t.px < 210) screen = SCREEN_MAIN;
+                else if (screen == SCREEN_CAMPAIGN && t.py >= 206 && t.px >= 216) screen = SCREEN_TREE;
+                else if (screen == SCREEN_SETTINGS) tapSettings(t.px, t.py);
+                else if (screen != SCREEN_ABOUT) {
+                    int i = (t.py - 20) / 76;
+                    if (t.px >= 20 && t.px < 300 && t.py >= 20 && i < SECTOR_COUNT && (t.py - 20) % 76 < 64
+                            && unlocked(i) && (screen == SCREEN_CAMPAIGN || hasSave(i))) {
+                        ok = startSector(i);
+                        inMenu = false;
+                        buildMode = erasing = drawing = palette = paused = false;
+                        viewW = SCREEN_W;
+                        tool = TOOL_CONVEYOR; dir = DIR_EAST; ticks = 0;
+                        if (ok) { scale = (float)MAP_SIZE / mapH; curX = (int)game.drone.x; curY = (int)game.drone.y; }
+                    }
+                }
+            }
+            if (inMenu) {
+                C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+                C2D_TextBufClear(textBuf);
+                C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
+                C2D_SceneBegin(top);
+                C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+                if (screen == SCREEN_TREE) drawTreeInfo(sheet, node, progress.reserve, false);
+                else drawBackdrop(sheet, menuTime++);
+                C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
+                C2D_SceneBegin(bottom);
+                C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+                if (screen == SCREEN_TREE) drawTree(sheet, node, progress.reserve);
+                else if (screen == SCREEN_MAIN) drawMainMenu(sheet);
+                else if (screen == SCREEN_SETTINGS) drawSettings();
+                else if (screen == SCREEN_ABOUT) {
+                    text(16, 30, 0.45f, ACCENT, "Mindustry, par Anuken");
+                    text(16, 60, 0.42f, WHITE, "Portage non officiel pour 3DS.\nCode, cartes, images et police du jeu,\nsous licence GPL-3.0.");
+                    text(16, 130, 0.42f, GRAY, "github.com/Anuken/Mindustry");
+                    backButton();
+                } else drawSectorList(screen == SCREEN_LOAD);
+                C3D_FrameEnd(0);
+            }
+            continue;
+        }
+        if (ok && treeInGame) {             // the game waits while the tree is open
+            if (down & (KEY_B | KEY_START)) treeInGame = false;
+            if (down & KEY_TOUCH) {
+                touchPosition t;
+                hidTouchRead(&t);
+                if (nodeAt(t.px, t.py) >= 0) node = nodeAt(t.px, t.py);
+                if (t.py >= 206 && t.px >= 8 && t.px < 104) treeInGame = false;
+                if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, game.inventory)) {
+                    game.unlocked = progress.researched;
+                    writeProgress();
+                    storeGame();             // keep the spent copper spent
+                }
+            }
+            C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+            C2D_TextBufClear(textBuf);
+            C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
+            C2D_SceneBegin(top);
+            C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+            drawTreeInfo(sheet, node, game.inventory, true);
+            C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
+            C2D_SceneBegin(bottom);
+            C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+            drawTree(sheet, node, game.inventory);
+            C3D_FrameEnd(0);
+            continue;
+        }
+        if (down & KEY_START) {             // back to the sector screen, game saved
+            if (!ok) break;
+            storeGame();
+            inMenu = true;
+            screen = SCREEN_MAIN;
+            ok = loadMap("romfs:/map0.bin");       // the menu's landscape
+            continue;
+        }
+
+        if (ok) {
+            bool look = false, toggle = down & KEY_R;
+            float lookX = 0, lookY = 0;
+            if (buildMode && (down & KEY_L)) { for (int k = 0; k < TOOL_COUNT; k++) { tool = (tool + 1) % TOOL_COUNT; if (game.unlocked >> tool & 1) break; }
+                erasing = false; remember(tool); }
+            if (buildMode && (down & KEY_Y)) dir = (dir + 1) % 4;
+            if (down & KEY_SELECT) {
+                if (game.state == STATE_PLAYING) { if (!paused) gameCallWave(&game); }
+                else {
+                    newGame(game.sector);
+                    curX = (int)game.drone.x; curY = (int)game.drone.y;
+                }
+            }
+            if (!(held & KEY_TOUCH)) drawing = false;
+            if (buildMode && (held & KEY_TOUCH)) {
+                touchPosition t;
+                hidTouchRead(&t);
+                bool fresh = down & KEY_TOUCH;
+                if (fresh && t.py >= BAR_Y) {
+                    int slot = t.px / SLOT;
+                    if (slot == 0) { palette = !palette; tab = categoryOf(tool); }
+                    else {
+                        palette = false;
+                        if (slot <= RECENT) {
+                            if (game.unlocked >> recent[slot - 1] & 1) { tool = recent[slot - 1]; erasing = false; }
+                        }
+                        else if (slot == 6) erasing = !erasing;
+                        else toggle = true;
+                    }
+                } else if (fresh && palette) touchPalette(t.px, t.py, &tool, &tab, &erasing, &palette);
+                else if (fresh && t.py < 34 && t.px < 40) paused = !paused;
+                else if (fresh && t.py < 34 && t.px >= 280) dir = (dir + 1) % 4;
+                else if ((fresh || drawing) && t.py < BAR_Y) {
+                    float wx = t.px + (int)camX, wy = t.py + (int)camY;
+                    // the 2x2 drill is centred under the stylus
+                    bool big = gameSize(tool) == 2 && !erasing;
+                    int tx = (int)((wx - (big ? 8 : 0)) / TILE), ty = (int)((wy + (big ? 8 : 0)) / TILE);
+                    tx = tx < 0 ? 0 : tx > mapW - 2 ? mapW - 2 : tx;
+                    ty = ty < 1 ? 1 : ty > mapH - 1 ? mapH - 1 : ty;
+                    if (fresh) {
+                        if (erasing) gameRemove(&game, tx, ty);
+                        else gameReplace(&game, tool, tx, ty, dir);
+                        drawing = true;
+                    } else gameStroke(&game, tool, erasing, &dir, curX, curY, tx, ty);
+                    curX = tx; curY = ty;
+                }
+            } else if (!buildMode && (held & KEY_TOUCH)) {
+                touchPosition t;
+                hidTouchRead(&t);
+                if ((down & KEY_TOUCH) && t.px >= PANEL_X + 4 && t.px < PANEL_X + 110 && t.py >= 192)
+                    toggle = true;
+                else if ((down & KEY_TOUCH) && t.px >= PANEL_X + 114 && t.py >= 192) treeInGame = true;
+                else if ((down & KEY_TOUCH) && menuBlockAt(t.px, t.py, tool) >= 0) {
+                    tool = menuBlockAt(t.px, t.py, tool);       // picking a block opens build mode
+                    remember(tool);
+                    toggle = true;
+                } else {
+                    bool button = (down & KEY_TOUCH) && touchMenu(t.px, t.py, &tool, &dir, &paused);
+                    // hold the minimap to look somewhere else
+                    if (!button && t.px >= MAP_X && t.px < MAP_X + MAP_SIZE && t.py >= MAP_Y) {
+                        look = true;
+                        lookX = (t.px - MAP_X) / scale;
+                        lookY = (t.py - MAP_Y) / scale;
+                    }
+                }
+            }
+            if (toggle) {
+                buildMode = !buildMode;
+                erasing = drawing = palette = false;
+                curX = (int)game.drone.x; curY = (int)game.drone.y;
+                viewW = buildMode ? 320 : SCREEN_W;
+            }
+
+            circlePosition pad;
+            hidCircleRead(&pad);
+            game.inputX = abs(pad.dx) > 25 ? clampf(pad.dx / 140.0f, -1, 1) : 0;
+            game.inputY = abs(pad.dy) > 25 ? clampf(-pad.dy / 140.0f, -1, 1) : 0;
+
+            game.mineOff = buildMode || !(held & KEY_A);
+            if (!paused) {
+                int before = game.state;
+                gameTick(&game);
+                frame++;
+                // save when the sector ends, and once a minute
+                if (game.state != before || ++ticks >= 3600) { storeGame(); ticks = 0; }
+            }
+
+            float fx = look ? lookX : game.drone.x, fy = look ? lookY : game.drone.y;
+            int viewH = buildMode ? BAR_Y : SCREEN_H;
+            camX = clampf(fx * TILE - viewW / 2, 0, mapW * TILE - viewW);
+            camY = clampf(fy * TILE - viewH / 2, 0, mapH * TILE - SCREEN_H);
+        }
+
+        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+        C2D_TextBufClear(textBuf);
+        C3D_RenderTarget *mapScreen = buildMode ? bottom : top, *menuScreen = buildMode ? top : bottom;
+        C2D_TargetClear(mapScreen, ok ? C2D_Color32(0, 0, 0, 255) : C2D_Color32(160, 0, 0, 255));
+        C2D_SceneBegin(mapScreen);
+        // draw in order, without the depth test: transparent pixels must not hide what comes next
+        C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+        if (ok) {
+            drawMap(sheet, (int)camX, (int)camY);
+            drawBuildings(sheet, (int)camX, (int)camY, frame);
+            drawCombat(sheet, (int)camX, (int)camY);
+            drawPending((int)camX, (int)camY);
+            if (buildMode) {
+                drawCursor(sheet, tool, curX, curY, dir, (int)camX, (int)camY);
+                drawToolbar(sheet, tool, erasing, dir, paused, palette, tab);
+            }
+            if (!buildMode) drawState(paused);
+        }
+        C2D_TargetClear(menuScreen, C2D_Color32(0, 0, 0, 255));
+        C2D_SceneBegin(menuScreen);
+        C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+        if (ok) {
+            if (buildMode) C2D_ViewTranslate(40, 0);       // same panel, centred on the wider screen
+            drawMenu(sheet, tool, dir, paused);
+            drawMinimap(mini, scale, camX, camY, buildMode ? BAR_Y : SCREEN_H);
+            C2D_Flush();
+            C2D_ViewReset();
+            if (buildMode) drawState(paused);      // the menu screen is the top one here
+        }
+        C3D_FrameEnd(0);
+    }
+
+    if (ok && !inMenu) storeGame();         // closing from the HOME menu keeps the game
+    for (int l = 0; l < 3; l++) free(layers[l]);
+    C2D_TextBufDelete(textBuf);
+    if (font) C2D_FontFree(font);
+    if (sheet) C2D_SpriteSheetFree(sheet);
+    if (mini) C2D_SpriteSheetFree(mini);
+    C2D_Fini();
+    C3D_Fini();
+    gfxExit();
+    romfsExit();
+    return 0;
+}

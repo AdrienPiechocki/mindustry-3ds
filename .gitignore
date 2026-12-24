@@ -1,0 +1,9 @@
+build/
+romfs/gfx/
+*.bcfnt
+*.3dsx
+*.elf
+*.smdh
+/*.zip
+preview-full.png
+__pycache__/
