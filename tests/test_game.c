@@ -315,7 +315,7 @@ int main(void) {
 
     // research needs every resource, and the sector when the game asks for it
     Progress r = {0};
-    int stock[ITEM_COUNT] = {0, 5000, 5000, 0, 0, 0, 5000, 5000, 5000};
+    int stock[ITEM_COUNT] = {0, 5000, 5000, 0, 0, 0, 5000, 5000, 5000, 5000};
     assert(researchSpend(&r, TOOL_DUO, stock) && researchSpend(&r, TOOL_SCATTER, stock));
     assert((r.researched >> TOOL_SCATTER & 1) && stock[ITEM_LEAD] == 4930);
     assert(researchSpend(&r, TOOL_DRILL, stock) && researchSpend(&r, TOOL_PRESS, stock));
@@ -384,7 +384,7 @@ int main(void) {
         fclose(mf);
         snprintf(path, sizeof path, "romfs/tiles%d.bin", s);
         FILE *tf = fopen(path, "rb");
-        static uint8_t data[256 * 256];
+        static uint8_t data[MAX_SIDE * MAX_SIDE];
         assert(tf && fread(data, 1, (size_t)head[0] * head[1], tf) == (size_t)head[0] * head[1]);
         fclose(tf);
         gameInit(&g, head[0], head[1], head[2], head[3], data);
@@ -466,6 +466,31 @@ int main(void) {
     assert(g.conveyorCount == 6);
     gameLine(&g, TOOL_WALL, false, &way, 40, 40, 40, 40);          // a tap builds one block
     assert(g.defenseCount == 5);
+    // titanium needs the pneumatic drill
+    static uint8_t ti[64 * 64];
+    memset(ti, 0, sizeof ti);
+    for (int y = 9; y <= 10; y++) for (int x = 9; x <= 10; x++) ti[y * 64 + x] = ITEM_TITANIUM;
+    gameInit(&g, 64, 64, 50, 50, ti);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 500;
+    assert(!gameCanBuild(&g, TOOL_DRILL, 9, 10) && gameCanBuild(&g, TOOL_PDRILL, 9, 10));
+
+    // hail shells ground units from afar, salvo fires bursts at anything
+    for (int turret = TOOL_HAIL; turret <= TOOL_SALVO; turret++)
+        for (int unit = UNIT_DAGGER; unit <= UNIT_FLARE; unit += UNIT_FLARE - UNIT_DAGGER) {
+            gameInit(&g, 64, 64, 25, 30, ground);
+            for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 500;
+            gameBuild(&g, turret, 10, 11, 0);
+            g.defenses[0].ammo = 30;
+            g.defenses[0].item = turret == TOOL_HAIL ? ITEM_GRAPHITE : ITEM_COPPER;
+            g.drone.x = g.drone.y = 62;
+            for (int k = 0; k < 180; k++) {
+                if (!k) g.units[g.unitCount++] = (Unit){.type = unit, .hp = 1000, .x = 25, .y = 11, .reload = 100000};
+                gameTick(&g);
+            }
+            printf("%s on a %s: %.0f damage, %d ammo left\n", BLOCKS[turret].name, unit == UNIT_FLARE ? "flare" : "dagger",
+                   1000 - g.units[0].hp, g.defenses[0].ammo);
+            assert((g.units[0].hp < 1000) == !(turret == TOOL_HAIL && unit == UNIT_FLARE));
+        }
     puts("all tests passed");
     return 0;
 }

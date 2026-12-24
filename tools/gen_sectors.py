@@ -7,8 +7,9 @@ from pathlib import Path
 
 repo, root = Path(sys.argv[1]), Path(sys.argv[2])
 SECTORS = [("groundZero", "Ground Zero"), ("frozenForest", "Frozen Forest"),
-           ("crateredBattleground", "Cratered Battleground"), ("biomassFacility", "Biomass Facility")]
-UNITS = ["dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct"]
+           ("crateredBattleground", "Cratered Battleground"), ("biomassFacility", "Biomass Facility"),
+           ("stainedMountains", "Stained Mountains")]
+UNITS = ["dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar"]
 # block names in the order of the game's tool numbers (see gen_blocks.py)
 BLOCKS = re.findall(r'"([\w-]+)"', re.search(r"NAMES = \[(.*?)\]", (root / "tools/gen_blocks.py").read_text(), re.S).group(1))
 tree = {}

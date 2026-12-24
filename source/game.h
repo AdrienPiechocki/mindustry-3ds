@@ -5,11 +5,11 @@
 #include <stdint.h>
 #include <stdio.h>
 
-enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM_GRAPHITE, ITEM_METAGLASS, ITEM_SILICON, ITEM_COUNT };
+enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM_GRAPHITE, ITEM_METAGLASS, ITEM_SILICON, ITEM_TITANIUM, ITEM_COUNT };
 #include "blocks_gen.h"
 #include "sectors_gen.h"
 
-#define MAX_SIDE 256
+#define MAX_SIDE 320
 #define MAX_CONVEYORS 4096
 #define MAX_DRILLS 512
 #define CONVEYOR_CAPACITY 3
@@ -17,14 +17,17 @@ enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM
 enum { TOOL_CONVEYOR, TOOL_DRILL, TOOL_DUO, TOOL_WALL, TOOL_ROUTER, TOOL_JUNCTION,
        TOOL_BIGWALL, TOOL_SCATTER, TOOL_SCORCH, TOOL_PRESS, TOOL_PDRILL,
        TOOL_NODE, TOOL_GENERATOR, TOOL_MENDER,
-       TOOL_PUMP, TOOL_CONDUIT, TOOL_LROUTER, TOOL_LJUNCTION, TOOL_STEAM, TOOL_KILN, TOOL_SMELTER, TOOL_COUNT };
+       TOOL_PUMP, TOOL_CONDUIT, TOOL_LROUTER, TOOL_LJUNCTION, TOOL_STEAM, TOOL_KILN, TOOL_SMELTER,
+       TOOL_HAIL, TOOL_SALVO, TOOL_COUNT };
 enum { DIR_EAST, DIR_SOUTH, DIR_WEST, DIR_NORTH };   // screen directions
 enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, CELL_JUNCTION,
        CELL_BIGWALL, CELL_SCATTER, CELL_SCORCH, CELL_PRESS, CELL_PDRILL,
        CELL_NODE, CELL_GENERATOR, CELL_MENDER,
-       CELL_PUMP, CELL_CONDUIT, CELL_LROUTER, CELL_LJUNCTION, CELL_STEAM, CELL_KILN, CELL_SMELTER };   // always tool + 1
+       CELL_PUMP, CELL_CONDUIT, CELL_LROUTER, CELL_LJUNCTION, CELL_STEAM, CELL_KILN, CELL_SMELTER,
+       CELL_HAIL, CELL_SALVO };   // always tool + 1
 enum { UNIT_DAGGER, UNIT_MACE, UNIT_FLARE, UNIT_CRAWLER,
-       UNIT_ZENITH, UNIT_NOVA, UNIT_ATRAX, UNIT_SPIROCT, UNIT_TYPES };
+       UNIT_ZENITH, UNIT_NOVA, UNIT_ATRAX, UNIT_SPIROCT,
+       UNIT_FORTRESS, UNIT_HORIZON, UNIT_PULSAR, UNIT_TYPES };
 enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 
 #define MAX_DEFENSES 2048
@@ -32,7 +35,7 @@ enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 #define MAX_SPAWNS 4
 #define MAX_PENDING 4096
 #define BUILD_RANGE 27.5f
-#define MAX_BULLETS 256
+#define MAX_BULLETS 512
 #define CORE_HEALTH 1100
 #define NO_PATH 0xffffffffu
 
@@ -49,7 +52,7 @@ typedef struct {
     uint8_t queue[4][JUNCTION_CAPACITY], queued[4], wait[4][JUNCTION_CAPACITY];   // junction
 } Defense;
 typedef struct { int type, reload; float x, y, hp, angle, vx, vy; } Unit;   // position and speed in tiles
-typedef struct { float x, y, vx, vy, damage; int ttl, target; bool enemy, flame; int flak; } Bullet;  // flak: 1 + FLAK index
+typedef struct { float x, y, vx, vy, damage; int ttl, target; bool enemy, flame; int flak; } Bullet;  // flak: 1 + FLAK index, -1 - HAIL_AMMO index
 
 typedef struct {
     int x, y, dir, count;
@@ -104,7 +107,7 @@ typedef struct {
     bool timed;                        // construction takes time, done by the drone
     uint16_t todo[MAX_SIDE * MAX_SIDE];// ticks of work left on the block anchored here
     uint8_t removing[MAX_SIDE * MAX_SIDE];   // the work is a demolition
-    uint16_t pending[MAX_PENDING];     // anchors waiting to be built, oldest first
+    uint32_t pending[MAX_PENDING];     // anchors waiting to be built, oldest first
     int pendingCount, building;        // building: anchor being worked on, or -1
 } Game;
 
@@ -130,6 +133,7 @@ bool researchOpen(const Progress *p, int tool);                  // its parent i
 bool researchSpend(Progress *p, int tool, int *inventory);       // true if anything was paid
 bool sectorUnlocked(const Progress *p, int sector);
 bool unitFlies(int type);
+bool isTurret(int kind);
 bool powerLinked(const Game *g, const Defense *a, const Defense *b);    // wired together directly
 bool gameReady(const Game *g, int cell);             // false while still under construction
 void gameSetSpawn(Game *g, int x, int y);          // a single spawn point

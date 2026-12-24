@@ -1,5 +1,6 @@
 // Saved games. Included by game.c. GPL-3.0.
-#define SAVE_MAGIC 0x3553444du     // "MDS5"
+#define SAVE_MAGIC 0x3653444du     // "MDS6"
+#define SAVE_V5 0x3553444du        // 9 items, 16-bit queue
 #define SAVE_V4 0x3453444du        // 7 items and no water
 #define PROGRESS_MAGIC 0x3450444du // "MDP4"
 #define PROGRESS_V3 0x3350444du    // 7 items
@@ -37,10 +38,10 @@ bool gameSave(const Game *g, FILE *f) {
 bool gameLoad(Game *g, FILE *f) {
     uint32_t head[6], want[6] = {SAVE_MAGIC, sizeof(Conveyor), sizeof(Drill), sizeof(Defense), sizeof(Unit), sizeof(Drone)};
     GET(head);
-    bool v4 = head[0] == SAVE_V4;
-    if (v4) want[0] = SAVE_V4;
+    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5;
+    if (v4 || v5) want[0] = head[0];
     if (memcmp(head, want, sizeof head)) return false;
-    size_t items = (v4 ? 7 : ITEM_COUNT) * sizeof(int);
+    size_t items = (v4 ? 7 : v5 ? 9 : ITEM_COUNT) * sizeof(int);
     int w, h, sector;
     GET(w); GET(h); GET(sector);
     if (w != g->w || h != g->h || sector != g->sector) return false;
@@ -83,8 +84,12 @@ bool gameLoad(Game *g, FILE *f) {
     GET(g->pendingCount);
     if ((unsigned)g->pendingCount > MAX_PENDING) return false;
     for (int i = 0; i < g->pendingCount; i++) {
-        GET(g->pending[i]);
-        if (g->pending[i] >= g->w * g->h) return false;
+        if (v4 || v5) {
+            uint16_t cell;
+            GET(cell);
+            g->pending[i] = cell;
+        } else GET(g->pending[i]);
+        if (g->pending[i] >= (uint32_t)(g->w * g->h)) return false;
         GET(g->todo[g->pending[i]]);
         GET(g->removing[g->pending[i]]);
     }
@@ -98,7 +103,7 @@ bool gameLoad(Game *g, FILE *f) {
 }
 bool gameSaveUsable(FILE *f) {
     uint32_t magic;
-    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_V4);
+    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_V5 || magic == SAVE_V4);
 }
 
 bool progressWrite(const Progress *p, FILE *f) {

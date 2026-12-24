@@ -23,7 +23,7 @@
 #define DRONE_TRANSFER 27.5f
 
 static const int DX[4] = {1, 0, -1, 0}, DY[4] = {0, 1, 0, -1};
-static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0, 0, 0};
+static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0, 0, 0, 3};
 
 void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles) {
     memset(g, 0, sizeof *g);
@@ -62,14 +62,15 @@ static bool isFree(const Game *g, int x, int y, bool water) {
 }
 
 // Which item a drill with this bottom-left tile would mine, and on how many tiles.
-static int drillOre(const Game *g, int x, int y, int *amount) {
+static int drillOre(const Game *g, int x, int y, int tool, int *amount) {
+    int tier = tool == TOOL_PDRILL ? 3 : 2;              // only the pneumatic drill digs titanium
     int count[ITEM_COUNT] = {0}, best = ITEM_NONE;
     for (int dy = -1; dy <= 0; dy++)
         for (int dx = 0; dx <= 1; dx++)
             if (inside(g, x + dx, y + dy)) count[g->tiles[(y + dy) * g->w + x + dx] & 0x3f]++;
     // sand and scrap only win when there is nothing better, as in the game
     for (int i = 1; i < ITEM_COUNT; i++) {
-        if (!count[i]) continue;
+        if (!count[i] || HARDNESS[i] > tier) continue;
         bool low = i == ITEM_SAND || i == ITEM_SCRAP;
         bool bestLow = best == ITEM_SAND || best == ITEM_SCRAP;
         if (best == ITEM_NONE || (bestLow && !low) || (bestLow == low && count[i] > count[best])) best = i;
@@ -86,7 +87,7 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
             if (!isFree(g, x + dx, y + dy, tool == TOOL_PUMP)) return false;
     if (tool == TOOL_CONVEYOR) return g->conveyorCount < MAX_CONVEYORS;
     if (tool == TOOL_DRILL || tool == TOOL_PDRILL)
-        return g->drillCount < MAX_DRILLS && drillOre(g, x, y, &amount) != ITEM_NONE;
+        return g->drillCount < MAX_DRILLS && drillOre(g, x, y, tool, &amount) != ITEM_NONE;
     return g->defenseCount < MAX_DEFENSES;
 }
 
@@ -117,7 +118,7 @@ static void queueWork(Game *g, int cell, int ticks, bool remove) {
     // a removed block may have left this cell in the queue: do not list it twice
     int n = 0;
     for (int i = 0; i < g->pendingCount; i++)
-        if (g->pending[i] != cell && g->todo[g->pending[i]]) g->pending[n++] = g->pending[i];
+        if (g->pending[i] != (uint32_t)cell && g->todo[g->pending[i]]) g->pending[n++] = g->pending[i];
     g->pendingCount = n;
     if (n >= MAX_PENDING) return;                       // queue full: built at once
     g->todo[cell] = ticks;
@@ -168,7 +169,7 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
         occupy(g, x, y, CELL_CONVEYOR, g->conveyorCount++);
     } else if (tool == TOOL_DRILL || tool == TOOL_PDRILL) {
         Drill d = {.x = x, .y = y, .tool = tool};
-        d.item = drillOre(g, x, y, &d.ores);
+        d.item = drillOre(g, x, y, tool, &d.ores);
         g->drills[g->drillCount] = d;
         occupy(g, x, y, tool + 1, g->drillCount++);
     } else {
@@ -298,7 +299,7 @@ bool gameCanReplace(const Game *g, int tool, int x, int y) {
         // the same block in the same place: nothing to do
         if (kind == tool + 1 && anchor(g, cells[i]) == y * g->w + x) return false;
     }
-    if (drill && drillOre(g, x, y, &amount) == ITEM_NONE) return false;
+    if (drill && drillOre(g, x, y, tool, &amount) == ITEM_NONE) return false;
     return taken && gameAffordable(g->inventory, tool);
 }
 
@@ -345,6 +346,18 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     if (!inside(g, x, y)) return false;
     if (g->kind[y * g->w + x] != CELL_EMPTY && !gameReady(g, y * g->w + x)) return false;
     int kind = g->kind[y * g->w + x];
+    if (kind == CELL_HAIL || kind == CELL_SALVO) {          // one kind of shell at a time
+        Defense *t = &g->defenses[g->index[y * g->w + x]];
+        const AmmoDef *list = kind == CELL_HAIL ? HAIL_AMMO : SALVO_AMMO;
+        int count = kind == CELL_HAIL ? HAIL_AMMOS : SALVO_AMMOS, max = kind == CELL_HAIL ? HAIL_MAX_AMMO : SALVO_MAX_AMMO;
+        for (int i = 0; i < count; i++) {
+            if (list[i].item != item || (t->ammo && t->item != item) || t->ammo + list[i].multiplier > max) continue;
+            t->ammo += list[i].multiplier;
+            t->item = item;
+            return true;
+        }
+        return false;
+    }
     if (kind == CELL_KILN || kind == CELL_SMELTER) {         // two inputs
         Defense *k = &g->defenses[g->index[y * g->w + x]];
         int first = kind == CELL_KILN ? ITEM_LEAD : ITEM_COAL;

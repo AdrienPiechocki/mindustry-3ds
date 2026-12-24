@@ -3,7 +3,10 @@
 typedef struct { float hp, speed, armor, range, damage; int reload; } UnitStats;
 static const UnitStats UNITS[UNIT_TYPES] = { UNIT_STATS_TABLE };
 
-bool unitFlies(int type) { return type == UNIT_FLARE || type == UNIT_ZENITH; }
+bool unitFlies(int type) { return type == UNIT_FLARE || type == UNIT_ZENITH || type == UNIT_HORIZON; }
+bool isTurret(int kind) {
+    return kind == CELL_DUO || kind == CELL_SCATTER || kind == CELL_SCORCH || kind == CELL_HAIL || kind == CELL_SALVO;
+}
 
 static float maxHealth(int kind) {
     return BLOCKS[toolOf(kind)].health;
@@ -45,16 +48,16 @@ void gameCallWave(Game *g) {
 }
 
 // ---- path to the core: Dijkstra, player buildings cost more than open ground
-static uint32_t heapKey[MAX_SIDE * MAX_SIDE * 4];
+static uint64_t heapKey[MAX_SIDE * MAX_SIDE * 4];
 static int heapSize;
 static void heapPush(uint32_t cost, int cell) {
-    uint32_t key = (cost << 16) | cell;
+    uint64_t key = (uint64_t)cost << 32 | (uint32_t)cell;
     int i = heapSize++;
     while (i && heapKey[(i - 1) / 2] > key) { heapKey[i] = heapKey[(i - 1) / 2]; i = (i - 1) / 2; }
     heapKey[i] = key;
 }
-static uint32_t heapPop(void) {
-    uint32_t top = heapKey[0], last = heapKey[--heapSize];
+static uint64_t heapPop(void) {
+    uint64_t top = heapKey[0], last = heapKey[--heapSize];
     int i = 0;
     for (;;) {
         int k = 2 * i + 1;
@@ -76,15 +79,16 @@ static void findPaths(Game *g) {
             heapPush(0, y * g->w + x);
         }
     while (heapSize) {
-        uint32_t key = heapPop(), cost = key >> 16;
-        int cell = key & 0xffff;
+        uint64_t key = heapPop();
+        uint32_t cost = key >> 32;
+        int cell = (uint32_t)key;
         if (cost > g->dist[cell]) continue;
         for (int d = 0; d < 4; d++) {
             int x = cell % g->w + DX[d], y = cell / g->w + DY[d];
             if (!inside(g, x, y) || (g->tiles[y * g->w + x] & 0x80)) continue;
             int n = y * g->w + x;
             uint32_t next = cost + 1 + (g->kind[n] == CELL_WALL || g->kind[n] == CELL_BIGWALL ? 24 : g->kind[n] ? 8 : 0);
-            if (next < g->dist[n] && next < 0xffff) { g->dist[n] = next; heapPush(next, n); }
+            if (next < g->dist[n]) { g->dist[n] = next; heapPush(next, n); }
         }
     }
 }
@@ -154,7 +158,7 @@ static void tickUnit(Game *g, Unit *u) {
     float tx = g->coreX + 0.5f, ty = g->coreY + 0.5f;
     bool move = true;
     if (unitFlies(u->type)) {
-        move = hypotf(tx - u->x, ty - u->y) > 7.0f;
+        move = hypotf(tx - u->x, ty - u->y) > (u->type == UNIT_HORIZON ? 1.0f : 7.0f);
     } else {
         int cx = (int)u->x, cy = (int)u->y;
         if (inside(g, cx, cy)) {
@@ -189,7 +193,8 @@ static void tickUnit(Game *g, Unit *u) {
     float ay = target == -2 ? g->drone.y : target / g->w + 0.5f;
     if (!move) u->angle = atan2f(ay - u->y, ax - u->x);
     float speed = u->type == UNIT_MACE ? 0.525f : u->type == UNIT_NOVA ? 0.65f
-                : u->type == UNIT_SPIROCT ? 2.0f : 0.3125f;
+                : u->type == UNIT_SPIROCT || u->type == UNIT_PULSAR ? 2.0f
+                : u->type == UNIT_FORTRESS ? 0.25f : 0.3125f;
     shoot(g, u->x, u->y, ax, ay, speed, s->damage, target, true, u->type == UNIT_MACE);
     u->reload = s->reload;
 }
@@ -198,6 +203,13 @@ static void tickUnit(Game *g, Unit *u) {
 static void hurtUnit(Unit *u, float damage) {
     float dealt = damage - UNITS[u->type].armor;
     u->hp -= dealt > damage * 0.1f ? dealt : damage * 0.1f;
+}
+
+static void land(Game *g, const Bullet *b) {
+    const AmmoDef *a = &HAIL_AMMO[-b->flak - 1];
+    for (int i = 0; i < g->unitCount; i++)
+        if (!unitFlies(g->units[i].type) && hypotf(g->units[i].x - b->x, g->units[i].y - b->y) <= a->radius + 0.5f)
+            hurtUnit(&g->units[i], a->damage);
 }
 
 static void burst(Game *g, const Bullet *b) {
@@ -210,22 +222,49 @@ static void burst(Game *g, const Bullet *b) {
 static void tickTurret(Game *g, Defense *t, int kind) {
     if (t->reload > 0) t->reload--;
     int at = t->y * g->w + t->x;                         // water makes turrets reload faster
-    float use = kind == CELL_DUO ? DUO_COOLANT : kind == CELL_SCATTER ? SCATTER_COOLANT : SCORCH_COOLANT;
+    float use = kind == CELL_DUO ? DUO_COOLANT : kind == CELL_SCATTER ? SCATTER_COOLANT
+              : kind == CELL_HAIL ? HAIL_COOLANT : kind == CELL_SALVO ? SALVO_COOLANT : SCORCH_COOLANT;
     if (t->reload > 0 && g->liquid[at] >= use) {
         g->liquid[at] -= use;
-        t->from += (int)(1000 * (kind == CELL_DUO ? DUO_COOLING : kind == CELL_SCATTER ? SCATTER_COOLING : SCORCH_COOLING));
+        t->from += (int)(1000 * (kind == CELL_DUO ? DUO_COOLING : kind == CELL_SCATTER ? SCATTER_COOLING
+                        : kind == CELL_HAIL ? HAIL_COOLING : kind == CELL_SALVO ? SALVO_COOLING : SCORCH_COOLING));
         for (; t->from >= 1000; t->from -= 1000) if (t->reload > 0) t->reload--;
     }
-    if (t->progress > 0) t->progress--;                  // flame still visible
+    if (kind == CELL_SCORCH && t->progress > 0) t->progress--;     // flame still visible
     // scatter only shoots what flies, scorch only what walks
     float cx = t->x + gameSize(kind - 1) * 0.5f, cy = t->y + 1 - gameSize(kind - 1) * 0.5f;
-    float best = kind == CELL_DUO ? DUO_RANGE : kind == CELL_SCATTER ? SCATTER_RANGE : SCORCH_RANGE;
+    float best = kind == CELL_DUO ? DUO_RANGE : kind == CELL_SCATTER ? SCATTER_RANGE
+               : kind == CELL_HAIL ? HAIL_RANGE : kind == CELL_SALVO ? SALVO_RANGE : SCORCH_RANGE;
     const Unit *target = NULL;
     for (int i = 0; i < g->unitCount; i++) {
         bool flies = unitFlies(g->units[i].type);
-        if ((kind == CELL_SCATTER && !flies) || (kind == CELL_SCORCH && flies)) continue;
+        if ((kind == CELL_SCATTER && !flies) || ((kind == CELL_SCORCH || kind == CELL_HAIL) && flies)) continue;
         float d = hypotf(g->units[i].x - cx, g->units[i].y - cy);
         if (d < best) { best = d; target = &g->units[i]; }
+    }
+    if (kind == CELL_HAIL || kind == CELL_SALVO) {
+        const AmmoDef *a = kind == CELL_HAIL ? HAIL_AMMO : SALVO_AMMO;
+        while (t->item && a->item != t->item) a++;          // the loaded shell
+        if (!target) { t->progress = 0; return; }
+        float lead = best / a->speed, ax = target->x + target->vx * lead, ay = target->y + target->vy * lead;
+        t->angle = atan2f(ay - cy, ax - cx);
+        if (t->reload || t->ammo <= 0) return;
+        t->ammo--;
+        int before = g->bulletCount;
+        shoot(g, cx, cy, ax, ay, a->speed, kind == CELL_HAIL ? 0 : a->damage, -1, false, false);
+        if (g->bulletCount > before) {
+            Bullet *b = &g->bullets[before];
+            if (kind == CELL_HAIL) {                         // a shell lands where it was aimed
+                b->flak = -1 - (int)(a - HAIL_AMMO);
+                b->ttl = (int)(hypotf(ax - cx, ay - cy) / a->speed) + 1;
+            } else b->ttl = (int)(SALVO_RANGE / a->speed);
+        }
+        if (kind == CELL_SALVO) {                            // a burst: progress counts the shots left
+            if (t->progress <= 0) t->progress = SALVO_SHOTS;
+            t->progress -= 1;
+            t->reload = t->progress > 0 ? SALVO_DELAY : a->reload;
+        } else t->reload = a->reload;
+        return;
     }
     if (!target) return;
     const FlakDef *flak = &FLAK[t->item == FLAK[1].item];
@@ -265,7 +304,7 @@ static void tickTurret(Game *g, Defense *t, int kind) {
 #define MINE_RANGE 8.75f
 static bool droneCanMine(const Game *g, int cell) {
     int item = g->tiles[cell] & 0x3f;                 // tier 1: no coal
-    return item && item != ITEM_COAL && !(g->tiles[cell] & 0x80) && g->kind[cell] == CELL_EMPTY;
+    return item && item != ITEM_COAL && item != ITEM_TITANIUM && !(g->tiles[cell] & 0x80) && g->kind[cell] == CELL_EMPTY;
 }
 
 static void tickDrone(Game *g) {
@@ -350,7 +389,7 @@ static void tickCombat(Game *g) {
     }
     for (int i = 0; i < g->defenseCount; i++) {
         int cell = g->defenses[i].y * g->w + g->defenses[i].x, kind = g->kind[cell];
-        if ((kind == CELL_DUO || kind == CELL_SCATTER || kind == CELL_SCORCH) && !g->todo[cell])
+        if (isTurret(kind) && !g->todo[cell])
             tickTurret(g, &g->defenses[i], kind);
     }
 
@@ -365,11 +404,11 @@ static void tickCombat(Game *g) {
                 if (g->drone.hp <= 0) { g->drone.respawn = 180; g->drone.carried = 0; }
             }
         } else {
-            if (b->flak && b->ttl > FLAK_DELAY)             // close to an aircraft: fuse the shell
+            if (b->flak > 0 && b->ttl > FLAK_DELAY)             // close to an aircraft: fuse the shell
                 for (int k = 0; k < g->unitCount; k++)
                     if (unitFlies(g->units[k].type)
                         && hypotf(g->units[k].x - b->x, g->units[k].y - b->y) <= FLAK_TRIGGER) { b->ttl = FLAK_DELAY; break; }
-            for (int k = 0; k < g->unitCount; k++) {
+            for (int k = 0; k < g->unitCount && b->flak >= 0; k++) {   // shells fly over
                 Unit *u = &g->units[k];
                 if (hypotf(u->x - b->x, u->y - b->y) > 0.7f) continue;
                 if (b->flak && !unitFlies(u->type)) continue;
@@ -383,7 +422,8 @@ static void tickCombat(Game *g) {
                 break;
             }
         }
-        if (done && b->flak) burst(g, b);                 // dead units are removed next tick
+        if (done && b->flak > 0) burst(g, b);
+        if (done && b->flak < 0) land(g, b);                 // dead units are removed next tick
         if (done) g->bullets[i--] = g->bullets[--g->bulletCount];
     }
     if (g->state == STATE_PLAYING && g->wave >= SECTORS[g->sector].lastWave && g->unitCount == 0) g->state = STATE_WON;

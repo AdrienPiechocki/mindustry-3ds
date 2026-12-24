@@ -10,7 +10,9 @@ restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). 
 - Drone, minage, construction et démolition progressives, mode build au stylet.
 - Blocs : convoyeur, jonction, routeur, foreuses mécanique et pneumatique, presse à graphite, Duo,
   Scatter, Scorch, murs de cuivre petit et grand, nœud électrique, générateur à charbon, réparateur,
-  pompe mécanique, tuyau, routeur et jonction à eau, générateur à vapeur, four, fonderie de silicium.
+  pompe mécanique, tuyau, routeur et jonction à eau, générateur à vapeur, four, fonderie de silicium,
+  Hail (artillerie, sol seulement) et Salvo (rafales). Le titane demande la foreuse pneumatique.
+- Cinq secteurs, dont Stained Mountains (300×300) avec les Fortress, Horizon et Pulsar.
 - L'eau accélère les foreuses et refroidit les tourelles. L'arbre de recherche défile avec le stick.
 - Arbre de recherche (coûts du jeu) et sauvegarde sur la carte SD (`/3ds/mindustry-3ds/`).
 
@@ -39,7 +41,7 @@ Inutile pour compiler. Avec une copie du code de Mindustry (Python 3 et Pillow) 
 
     python3 tools/gen_blocks.py .
     python3 tools/gen_sectors.py <dossier Mindustry> .
-    python3 tools/convert.py <dossier Mindustry> . groundZero frozenForest crateredBattleground biomassFacility
+    python3 tools/convert.py <dossier Mindustry> . groundZero frozenForest crateredBattleground biomassFacility stainedMountains
 
 `data/content-160.9.zip` contient les données extraites avec `tools/ExtractContent.java` et
 `server-release.jar` (publication officielle de Mindustry) :

@@ -9,13 +9,13 @@ import msav
 
 repo, out, names = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
 TILE = 16
-ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon"]      # ids 1..8
+ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium"]      # ids 1..9
 
 files = {p.stem: p for p in (repo / "core/assets-raw/sprites").rglob("*.png")}
 
 def variants(base):
     found = [f"{base}{k}" for k in range(1, 10) if f"{base}{k}" in files]
-    return found or [k for k in (base, f"{base}-0-0") if k in files][:1]
+    return found or [k for k in (base, f"{base}-0-0", f"{base}-preview") if k in files][:1]
 
 images, index, missing = [], {}, set()
 
@@ -88,10 +88,12 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_STEAM": [sprite("steam-generator")],
        "SPR_KILN": [sprite("kiln")],
        "SPR_SMELTER": [sprite("silicon-smelter")],
+       "SPR_HAIL": [sprite("block-1"), sprite("hail")],
+       "SPR_SALVO": [sprite("block-2"), sprite("salvo-preview" if "salvo-preview" in files else "salvo")],
        "SPR_JUNCTION": [sprite("junction")],
-       "SPR_UNIT": [sprite(k) for k in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct")],
+       "SPR_UNIT": [sprite(k) for k in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar")],
        "SPR_LEGS": [sprite(k if k in files else k.replace("-base", "")) for k in
-                    ("dagger-base", "mace-base", "flare", "crawler-base", "zenith", "nova-base", "atrax-base", "spiroct-base")],
+                    ("dagger-base", "mace-base", "flare", "crawler-base", "zenith", "nova-base", "atrax-base", "spiroct-base", "fortress-base", "horizon", "pulsar-base")],
        "SPR_ALPHA": [sprite("alpha")],
        # turret, production, distribution, liquid, power, defense, crafting, units, effect, logic
        "SPR_CATEGORY": [icon(c) for c in (59505, 59486, 59412, 59484, 59810, 59469, 59440, 59501, 59475, 59406)],

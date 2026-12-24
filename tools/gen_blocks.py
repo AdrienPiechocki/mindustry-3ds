@@ -14,9 +14,10 @@ units = {u["name"]: u for u in json.load(z.open("unit.json"))}
 NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "junction",
          "copper-wall-large", "scatter", "scorch", "graphite-press", "pneumatic-drill",
          "power-node", "combustion-generator", "mender",
-         "mechanical-pump", "conduit", "liquid-router", "liquid-junction", "steam-generator", "kiln", "silicon-smelter"]
-ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon"]     # ids 1..8
-SECTORS = ["groundZero", "frozenForest", "crateredBattleground", "biomassFacility"]
+         "mechanical-pump", "conduit", "liquid-router", "liquid-junction", "steam-generator", "kiln", "silicon-smelter",
+         "hail", "salvo"]
+ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium"]     # ids 1..9
+SECTORS = ["groundZero", "frozenForest", "crateredBattleground", "biomassFacility", "stainedMountains"]
 def amounts(stacks):
     got = {s["item"]: s["amount"] for s in stacks}
     assert set(got) <= set(ITEMS), got
@@ -61,15 +62,15 @@ out.append(f"#define FLAK_TRIGGER ((float){ammo['scatter']['lead']['explodeRange
 out.append(f"#define FLAK_DELAY {int(ammo['scatter']['lead']['explodeDelay'])}")
 # hp, speed, armor, range (tiles), damage and reload for one volley
 out.append("#define UNIT_STATS_TABLE \\")
-for n in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct"):
+for n in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar"):
     u = units[n]
     weapons = u["weapons"]
     bullet = weapons[0]["bullet"]
     shots = (weapons[0].get("shoot") or {}).get("shots", 1)
     reload = int(weapons[0]["reload"] / len(weapons))
-    if n == "zenith":                                     # missiles also splash
+    if n in ("zenith", "fortress", "horizon"):           # their shots also splash
         bullet = dict(bullet, damage=bullet["damage"] + bullet["splashDamage"])
-    out.append(f"    {{{u['health']:g}, (float){u['speed'] / 8:g}, {u['armor']:g}, (float){u['range'] / 8:g}, "
+    out.append(f"    {{{u['health']:g}, (float){u['speed'] / 8:g}, {u['armor']:g}, (float){(20 if n == 'horizon' else u['range']) / 8:g}, "
                f"{(bullet.get('splashDamage') if n == 'crawler' else bullet['damage'] * shots):g}, {reload}}}, /* {n} */ \\")
 out.append("")
 node, gen, mender = (blocks[n] for n in ("power-node", "combustion-generator", "mender"))
@@ -101,6 +102,28 @@ for key, b in (("KILN", kiln), ("SMELTER", smelter)):
     out.append(f"#define {key}_POWER ((float){power_use(b):g})")
     for stack in b["consumers"][0]["items"]:
         out.append(f"#define {key}_{stack['item'].upper()} {stack['amount']}")
+hail, salvo = blocks["hail"], blocks["salvo"]
+for key, block in (("HAIL", hail), ("SALVO", salvo)):
+    out.append(f"#define {key}_RELOAD {int(block['reload'])}")
+    out.append(f"#define {key}_RANGE ((float){block['range'] / 8:g})")
+    out.append(f"#define {key}_MAX_AMMO {block['maxAmmo']}")
+    use, boost = water_use(block), block["coolantMultiplier"]
+    out.append(f"#define {key}_COOLANT ((float){use:.7f})")
+    out.append(f"#define {key}_COOLING ((float){use * boost * 0.4:.6f})")
+out.append(f"#define SALVO_SHOTS {salvo['shoot']['shots']}")
+out.append(f"#define SALVO_DELAY {int(salvo['shoot']['shotDelay'])}")
+# ammunition: item, units per item, ticks between shots, speed, damage, splash radius
+out.append("typedef struct { int item, multiplier, reload; float speed, damage, radius; } AmmoDef;")
+for name, block, items in (("HAIL", hail, ("graphite", "silicon")), ("SALVO", salvo, ("copper", "graphite", "silicon"))):
+    types = dict(block["ammoTypes"])
+    out.append(f"#define {name}_AMMOS {len(items)}")
+    out.append(f"static const AmmoDef {name}_AMMO[{len(items)}] = {{")
+    for item in items:
+        a = types[item]
+        damage = a["splashDamage"] if name == "HAIL" else a["damage"]
+        out.append(f"    {{ITEM_{item.upper()}, {int(a['ammoMultiplier'])}, {round(block['reload'] / a['reloadMultiplier'])}, "
+                   f"(float){a['speed'] / 8:g}, (float){damage:g}, (float){max(a['splashDamageRadius'], 0) / 8:g}}},")
+    out.append("};")
 # research cost and parent of each block, from the game's tech tree
 tree = {}
 def walk(node, parent):
