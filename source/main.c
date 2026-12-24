@@ -729,12 +729,12 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
         sprite(sheet, SPR_CATEGORY[i], x + CELL / 2, y + CELL / 2, 0, 0.6f, MENU[i][0] ? NULL : &tint);
         if (i == category) frameRect(x, y, CELL, CELL, ACCENT);
     }
-    pane(PANEL_X + 4, 192, 106, 42);
-    frameRect(PANEL_X + 4, 192, 106, 42, ACCENT);
-    text(PANEL_X + 12, 198, 0.45f, ACCENT, L("Build with", "Construire au"));
-    text(PANEL_X + 12, 214, 0.45f, ACCENT, L("stylus (R)", "stylet (R)"));
-    pane(PANEL_X + 114, 192, 54, 42);                     // tech tree
-    sprite(sheet, SPR_ICON[3], PANEL_X + 141, 213, 0, 0.6f, NULL);
+    pane(PANEL_X + 2, 192, 68, 42);
+    frameRect(PANEL_X + 2, 192, 68, 42, ACCENT);
+    text(PANEL_X + 8, 198, 0.45f, ACCENT, L("Build", "Bâtir"));
+    text(PANEL_X + 8, 214, 0.45f, ACCENT, L("(R)", "(R)"));
+    pane(PANEL_X + 72, 192, 40, 42);                      // tech tree
+    sprite(sheet, SPR_ICON[3], PANEL_X + 92, 213, 0, 0.6f, NULL);
 }
 
 // Returns false when the touch was not on a button.
@@ -926,19 +926,25 @@ static void savePath(char *path, size_t size, int sector) { snprintf(path, size,
 
 static void basePath(char *path, size_t size, int sector) { snprintf(path, size, SAVE_DIR "/base%d.bin", sector); }
 
+// Which sectors have a game saved: asked of the card once, as the planet asks at every frame.
+static signed char saved[SECTOR_COUNT];                  // 0: not known, 1: yes, -1: no
+static void savesChanged(void) { memset(saved, 0, sizeof saved); }
 static bool hasSave(int sector) {
-    char path[64];
-    savePath(path, sizeof path, sector);
-    FILE *f = fopen(path, "rb");
-    bool usable = f && gameSaveUsable(f);
-    if (f) fclose(f);
-    return usable;
+    if (!saved[sector]) {
+        char path[64];
+        savePath(path, sizeof path, sector);
+        FILE *f = fopen(path, "rb");
+        saved[sector] = f && gameSaveUsable(f) ? 1 : -1;
+        if (f) fclose(f);
+    }
+    return saved[sector] > 0;
 }
 
 static void readProgress(void) {
     FILE *f = fopen(SAVE_DIR "/progress.bin", "rb");
     if (!f) return;
     if (!progressRead(&progress, f)) memset(&progress, 0, sizeof progress);
+    gameStartResearch(&progress);
     fclose(f);
 }
 
@@ -950,6 +956,7 @@ static void writeProgress(void) {
 // Write the running game, or drop its save once it is over.
 static void storeGame(void) {
     char path[64], temp[64];
+    saved[game.sector] = 0;                              // ask the card again next time
     savePath(path, sizeof path, game.sector);
     if (game.state != STATE_PLAYING) {
         remove(path);
@@ -1178,12 +1185,18 @@ static void drawMainMenu(C2D_SpriteSheet sheet) {
 #define TREE_HEIGHT 202                  // the buttons are below
 static int NODE[TOOL_COUNT][2], treeRows, treeScroll;
 
+// A block shows once the one before it has been researched.
+static bool nodeShown(int i) {
+    int parent = RESEARCH[i].parent;
+    return parent < 0 || bitHas(&progress.researched, parent) || bitHas(&progress.researched, i);
+}
+
 static void placeNode(int tool, int depth) {
     NODE[tool][0] = 44 + depth * 38;
     NODE[tool][1] = 4 + treeRows * 36;
     bool child = false;
     for (int i = 0; i < TOOL_COUNT; i++) {
-        if (RESEARCH[i].parent != tool) continue;
+        if (RESEARCH[i].parent != tool || !nodeShown(i)) continue;
         if (child) treeRows++;          // the first child stays on its parent's row
         child = true;
         placeNode(i, depth + 1);
@@ -1191,7 +1204,7 @@ static void placeNode(int tool, int depth) {
 }
 
 static void layoutTree(int planet) {                  // each planet has its own tree
-    treeRows = treeScroll = 0;
+    treeRows = 0;
     for (int i = 0; i < TOOL_COUNT; i++) NODE[i][0] = NODE[i][1] = -1000;       // the other planet's stay out of sight
     for (int i = 0; i < TOOL_COUNT; i++)
         if (RESEARCH[i].parent < 0 && (i >= TOOL_DUCT) == planet) { placeNode(i, 0); treeRows++; }
@@ -1293,7 +1306,9 @@ static void eraseSave(void) {
         remove(path);
     }
     remove(SAVE_DIR "/progress.bin");
+    savesChanged();
     memset(&progress, 0, sizeof progress);
+    gameStartResearch(&progress);
 }
 
 #include "options.inc"
@@ -1347,6 +1362,7 @@ int main(void) {
     C2D_SpriteSheet sheet = C2D_SpriteSheetLoad("romfs:/gfx/atlas.t3x");
     mkdir("sdmc:/3ds", 0777);
     mkdir(SAVE_DIR, 0777);
+    gameStartResearch(&progress);
     readProgress();
     readSettings();
     audioReady = audioInit();
@@ -1408,6 +1424,7 @@ int main(void) {
                 if (action == PLANET_BACK) screen = SCREEN_MAIN;
                 else if (action == PLANET_TREE) {
                     screen = SCREEN_TREE;
+                    treeScroll = 0;
                     layoutTree(SECTORS[picked].planet);
                     node = SECTORS[picked].planet ? TOOL_DUCT : TOOL_CONVEYOR;
                 }
@@ -1429,6 +1446,7 @@ int main(void) {
                     if (t.py >= 206 && t.px >= 8 && t.px < 104) screen = SCREEN_CAMPAIGN;
                     if (t.py >= 206 && t.px >= 112 && t.px < 168) treeCard = !treeCard;
                     if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, progress.reserve)) {
+                        layoutTree(node >= TOOL_DUCT);      // what it opens comes into view
                         click(SND_UI_UNLOCK);
                         writeProgress();
                     }
@@ -1445,6 +1463,7 @@ int main(void) {
                     char path[64];
                     savePath(path, sizeof path, choice);
                     remove(path);
+                    savesChanged();
                 }
                 ok = startSector(choice);
                 if (ok && teach) gameTutorialStart(&game);
@@ -1501,6 +1520,7 @@ int main(void) {
                 if (t.py >= 206 && t.px >= 8 && t.px < 104) treeInGame = false;
                 if (t.py >= 206 && t.px >= 112 && t.px < 168) treeCard = !treeCard;
                 if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, game.inventory)) {
+                    layoutTree(node >= TOOL_DUCT);      // what it opens comes into view
                     game.unlocked = gameSectorBlocks(&progress, game.sector);
                     click(SND_UI_UNLOCK);
                     writeProgress();
@@ -1600,10 +1620,11 @@ int main(void) {
             } else if (!buildMode && (held & KEY_TOUCH)) {
                 touchPosition t;
                 hidTouchRead(&t);
-                if ((down & KEY_TOUCH) && t.px >= PANEL_X + 4 && t.px < PANEL_X + 110 && t.py >= 192)
+                if ((down & KEY_TOUCH) && t.px >= PANEL_X + 2 && t.px < PANEL_X + 70 && t.py >= 192)
                     toggle = true;
-                else if ((down & KEY_TOUCH) && t.px >= PANEL_X + 114 && t.py >= 192) {
+                else if ((down & KEY_TOUCH) && t.px >= PANEL_X + 72 && t.px < CAT_X && t.py >= 192) {
                     treeInGame = true;
+                    treeScroll = 0;
                     layoutTree(SECTORS[game.sector].planet);
                     node = SECTORS[game.sector].planet ? TOOL_DUCT : TOOL_CONVEYOR;
                 }

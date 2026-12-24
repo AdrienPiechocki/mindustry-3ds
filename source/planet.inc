@@ -31,6 +31,13 @@ static void sectorStatus(int i, char *status, size_t size) {
                     : bitHas(&progress.captured, i) ? L("captured", "capturé") : L("available", "disponible"));
 }
 
+// A sector is discovered once those it is reached from are captured.
+static bool discovered(int i) {
+    if (unlocked(i) || bitHas(&progress.captured, i)) return true;
+    for (int k = 0; k < TOOL_WORDS; k++) if (SECTORS[i].after.word[k] & ~progress.captured.word[k]) return false;
+    return true;
+}
+
 static void sectorAngles(int i, float *lon, float *lat) {
     const short *v = PLANET_SECTOR[i].v;
     *lon = atan2f(v[0], v[2]);
@@ -86,7 +93,7 @@ static int planetInput(u32 down, u32 held) {
     if (down & (KEY_DLEFT | KEY_DRIGHT | KEY_DUP | KEY_DDOWN)) {     // through the sectors, in order
         int at = 0, way = down & (KEY_DRIGHT | KEY_DDOWN) ? 1 : SECTOR_COUNT - 1;
         while (SECTOR_ORDER[at] != picked) at++;
-        do at = (at + way) % SECTOR_COUNT; while (!ON_PLANET(SECTOR_ORDER[at]));
+        do at = (at + way) % SECTOR_COUNT; while (!ON_PLANET(SECTOR_ORDER[at]) || !discovered(SECTOR_ORDER[at]));
         pickSector(SECTOR_ORDER[at]);
     }
 
@@ -132,7 +139,7 @@ static int planetInput(u32 down, u32 held) {
             float closest = 24;
             for (int i = 0; i < SECTOR_COUNT; i++) {
                 float x, y, facing = project(PLANET_SECTOR[i].v, &x, &y);
-                if (ON_PLANET(i) && facing > 0.25f && hypotf(x - lastX, y - lastY) < closest) { closest = hypotf(x - lastX, y - lastY); best = i; }
+                if (ON_PLANET(i) && discovered(i) && facing > 0.25f && hypotf(x - lastX, y - lastY) < closest) { closest = hypotf(x - lastX, y - lastY); best = i; }
             }
             if (best == picked) action = PLANET_PLAY;
             else if (best >= 0) pickSector(best);
@@ -189,7 +196,7 @@ static void drawPlanet(void) {
     // the way from a sector to the ones it opens
     for (int i = 0; i < SECTOR_COUNT; i++)
         for (int parent = 0; parent < SECTOR_COUNT; parent++) {
-            if (!ON_PLANET(i) || !bitHas(&SECTORS[i].after, parent)) continue;
+            if (!ON_PLANET(i) || !bitHas(&SECTORS[i].after, parent) || !discovered(i)) continue;
             float px = 0, py = 0, x, y;
             bool drawn = false;
             for (int step = 0; step <= 8; step++) {
@@ -207,7 +214,7 @@ static void drawPlanet(void) {
     for (int i = 0; i < SECTOR_COUNT; i++) {
         const PlanetSector *s = &PLANET_SECTOR[i];
         float x, y;
-        if (!ON_PLANET(i) || project(s->v, &x, &y) < 0.2f) continue;
+        if (!ON_PLANET(i) || !discovered(i) || project(s->v, &x, &y) < 0.2f) continue;
         bool open = unlocked(i), taken = bitHas(&progress.captured, i);
         u32 color = taken ? C2D_Color32(255, 211, 127, 255) : !open ? C2D_Color32(110, 110, 110, 255)
                   : SECTORS[i].attack ? C2D_Color32(240, 80, 80, 255) : C2D_Color32(255, 255, 255, 255);

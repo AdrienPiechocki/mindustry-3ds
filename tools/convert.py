@@ -36,6 +36,18 @@ def pick(base, x, y):
         return -1
     return sprite(v[(x * 7919 + y * 104729) % 13 % len(v)])
 
+def wall_of(under, ore):
+    """A natural wall, darkened to stand out from the ground, with the ore in it on top."""
+    key = f"wall:{under}:{ore}"
+    if key not in index:
+        im = images[under]
+        shade = Image.eval(im.convert("RGB"), lambda v: v * 11 // 20).convert("RGBA")
+        shade.putalpha(im.getchannel("A"))
+        if ore >= 0: shade.alpha_composite(images[ore])
+        index[key] = len(images)
+        images.append(shade)
+    return index[key]
+
 def flipped(key):
     sprite(key)
     images.append(images[index[key]].transpose(Image.FLIP_TOP_BOTTOM))
@@ -67,6 +79,12 @@ font = ImageFont.truetype(str(repo / "core/assets/fonts/icon.ttf"), 16)
 def icon(code):
     im = Image.new("RGBA", (18, 18))
     ImageDraw.Draw(im).text((9, 9), chr(code), font=font, fill=(255, 255, 255, 255), anchor="mm")
+    images.append(im)
+    return len(images) - 1
+
+def bolt():                                          # power: the font has no glyph for it
+    im = Image.new("RGBA", (18, 18))
+    ImageDraw.Draw(im).polygon([(11, 1), (4, 10), (8, 10), (6, 17), (14, 7), (10, 7)], fill=(255, 255, 255, 255))
     images.append(im)
     return len(images) - 1
 
@@ -219,7 +237,7 @@ ids = {"SPR_CORE": [sprite("core-shard")],
                     ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar") + MORE_UNITS],
        "SPR_ALPHA": [sprite("alpha")],
        # turret, production, distribution, liquid, power, defense, crafting, units, effect, logic
-       "SPR_CATEGORY": [icon(c) for c in (59505, 59486, 59412, 59484, 59810, 59469, 59440, 59501, 59475, 59406)],
+       "SPR_CATEGORY": [bolt() if c is None else icon(c) for c in (59505, 59486, 59412, 59484, None, 59469, 59440, 59501, 59475, 59406)],
        "SPR_ICON": [icon(c) for c in (59433, 59398, 59427, 59509)]}           # play, pause, rotate
 
 TURRETS = re.findall(r'"([\w-]+)"', re.search(r"TURRET_NAMES = \[(.*?)\]", (out / "tools/gen_blocks.py").read_text(), re.S).group(1))
@@ -316,7 +334,10 @@ def convert(number, name):
             src, dst = (h - 1 - y) * w + x, y * w + x
             layers[0][dst] = pick(floor[src], x, y)
             if ore[src] not in ("air", "spawn"): layers[1][dst] = pick(ore[src], x, y)
-            if block[src] != "air": layers[2][dst] = pick(block[src], x, y)
+            b = block[src]
+            if b != "air": layers[2][dst] = pick(b, x, y)
+            if b.endswith("-wall") and layers[2][dst] >= 0 and not BLOCKS.get(b, {}).get("requirements"):
+                layers[2][dst] = wall_of(layers[2][dst], layers[1][dst] if ore[src].startswith("ore-wall") or b == "graphitic-wall" else -1)
 
 
     # build-mode data: one byte per tile (bit 7 = cannot build, low bits = minable item)

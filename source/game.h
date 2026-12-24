@@ -270,6 +270,7 @@ void gameSetDifficulty(Game *g, int level);            // 0 casual .. 4 eradicat
 void gameInvade(Game *g, int waves);                   // enemies come back to a captured sector
 // One turn: a sector may come under attack. eligible: sectors whose base is kept;
 // near[i]: the sectors around sector i, the uncaptured ones being enemy ground. Returns it, or -1.
+void gameStartResearch(Progress *p);                       // what is known from the outset
 Bits gameSectorBlocks(const Progress *p, int sector);      // what may be built there
 void progressProduce(Progress *p, int running);        // the captured sectors keep producing
 int progressTurn(Progress *p, const Bits *eligible, const Bits *near, uint32_t roll);

@@ -452,15 +452,22 @@ bool sectorUnlocked(const Progress *p, int sector) {
     return true;
 }
 
-// Each planet has its own blocks; Erekir starts with what its first sector needs.
-Bits gameSectorBlocks(const Progress *p, int sector) {
+// Erekir starts with what its first sector needs.
+void gameStartResearch(Progress *p) {
     static const int START[] = {TOOL_DUCT, TOOL_DROUTER, TOOL_DBRIDGE, TOOL_BORE, TOOL_CRUSHER, TOOL_CONDENSER, TOOL_BEAMNODE,
                                 TOOL_BEWALL, TOOL_BREACH, TOOL_ARCFURNACE, TOOL_TANKFAB};
-    Bits b = p->researched;
+    for (int i = 0; i < (int)(sizeof START / sizeof *START); i++) bitSet(&p->researched, START[i]);
+}
+
+// Each planet has its own blocks.
+Bits gameSectorBlocks(const Progress *p, int sector) {
+    static Progress with;
+    with.researched = p->researched;
+    gameStartResearch(&with);
+    Bits b = with.researched;
     bool erekir = SECTORS[sector].planet == 1;
     for (int t = 0; t < TOOL_COUNT; t++)
         if ((t >= TOOL_DUCT) != erekir) b.word[t / 32] &= ~(1u << (t % 32));
-    for (int i = 0; erekir && i < (int)(sizeof START / sizeof *START); i++) bitSet(&b, START[i]);
     return b;
 }
 
