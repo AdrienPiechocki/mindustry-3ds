@@ -1190,10 +1190,11 @@ static void placeNode(int tool, int depth) {
     }
 }
 
-static void layoutTree(void) {
-    treeRows = 0;
+static void layoutTree(int planet) {                  // each planet has its own tree
+    treeRows = treeScroll = 0;
+    for (int i = 0; i < TOOL_COUNT; i++) NODE[i][0] = NODE[i][1] = -1000;       // the other planet's stay out of sight
     for (int i = 0; i < TOOL_COUNT; i++)
-        if (RESEARCH[i].parent < 0) { placeNode(i, 0); treeRows++; }
+        if (RESEARCH[i].parent < 0 && (i >= TOOL_DUCT) == planet) { placeNode(i, 0); treeRows++; }
 }
 
 static void scrollTree(int by) {
@@ -1214,6 +1215,7 @@ static void drawTree(C2D_SpriteSheet sheet, int selected, const int *inventory) 
     u32 line = C2D_Color32(120, 120, 120, 255);
     for (int i = 0; i < TOOL_COUNT; i++) {
         int p = RESEARCH[i].parent;
+        if (NODE[i][0] < 0) continue;
         float x = NODE[i][0], y = NODE[i][1] + NODE_SIZE / 2 - treeScroll;
         float px = p < 0 ? 30 : NODE[p][0] + NODE_SIZE, py = p < 0 ? 100 : NODE[p][1] + NODE_SIZE / 2 - treeScroll;
         C2D_DrawLine(px, py, line, x, y, line, 2, 0.3f);
@@ -1224,7 +1226,7 @@ static void drawTree(C2D_SpriteSheet sheet, int selected, const int *inventory) 
     C2D_DrawImageAt(core, 18 - core.subtex->width * fit / 2, 100 - core.subtex->height * fit / 2, 0.5f, NULL, fit, fit);
     for (int i = 0; i < TOOL_COUNT; i++) {
         float x = NODE[i][0], y = NODE[i][1] - treeScroll;
-        if (y < -NODE_SIZE || y > TREE_HEIGHT) continue;
+        if (x < 0 || y < -NODE_SIZE || y > TREE_HEIGHT) continue;
         bool done = bitHas(&progress.researched, i);
         pane(x, y, NODE_SIZE, NODE_SIZE);
         blockThumb(sheet, i, x + NODE_SIZE / 2, y + NODE_SIZE / 2, NODE_SIZE - 4);
@@ -1370,7 +1372,6 @@ int main(void) {
     bool inMenu = true, treeInGame = false;
     bool card = false, treeCard = false;             // a block's card on the top screen
     int window = -1;                                 // the sorter or store looked into, while building
-    layoutTree();
     int node = TOOL_CONVEYOR;
     int ticks = 0, screen = SCREEN_MAIN, menuTime = 0;
     ok = ok && loadMap("romfs:/map0.bin");
@@ -1405,7 +1406,11 @@ int main(void) {
             if (screen == SCREEN_CAMPAIGN) {
                 int action = planetInput(down, held);
                 if (action == PLANET_BACK) screen = SCREEN_MAIN;
-                else if (action == PLANET_TREE) screen = SCREEN_TREE;
+                else if (action == PLANET_TREE) {
+                    screen = SCREEN_TREE;
+                    layoutTree(SECTORS[picked].planet);
+                    node = SECTORS[picked].planet ? TOOL_DUCT : TOOL_CONVEYOR;
+                }
                 else if (action == PLANET_PLAY) choice = picked;
                 else if (action == PLANET_TUTORIAL) { choice = picked; teach = true; }
             } else
@@ -1597,7 +1602,11 @@ int main(void) {
                 hidTouchRead(&t);
                 if ((down & KEY_TOUCH) && t.px >= PANEL_X + 4 && t.px < PANEL_X + 110 && t.py >= 192)
                     toggle = true;
-                else if ((down & KEY_TOUCH) && t.px >= PANEL_X + 114 && t.py >= 192) treeInGame = true;
+                else if ((down & KEY_TOUCH) && t.px >= PANEL_X + 114 && t.py >= 192) {
+                    treeInGame = true;
+                    layoutTree(SECTORS[game.sector].planet);
+                    node = SECTORS[game.sector].planet ? TOOL_DUCT : TOOL_CONVEYOR;
+                }
                 else if ((down & KEY_TOUCH) && t.px >= PANEL_X && t.py < 44) card = !card;
                 else if ((down & KEY_TOUCH) && menuBlockAt(t.px, t.py, tool) >= 0) {
                     tool = menuBlockAt(t.px, t.py, tool);       // picking a block opens build mode
