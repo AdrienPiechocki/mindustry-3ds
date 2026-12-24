@@ -249,7 +249,7 @@ int main(void) {
     p.captured = 1;
     assert(sectorUnlocked(&p, 1));
     gameInit(&g, 64, 64, 50, 50, ground);
-    g.unlocked = 1u << TOOL_CONVEYOR;
+    g.unlocked = 1ull << TOOL_CONVEYOR;
     assert(!gameBuild(&g, TOOL_DUO, 5, 5, 0) && gameBuild(&g, TOOL_CONVEYOR, 5, 5, 0));
     assert(!gameReplace(&g, TOOL_WALL, 5, 5, 0) && g.kind[5 * 64 + 5] == CELL_CONVEYOR);
     // mining follows the drone while it moves, stops in build mode and out of range
@@ -316,7 +316,7 @@ int main(void) {
 
     // research needs every resource, and the sector when the game asks for it
     Progress r = {0};
-    int stock[ITEM_COUNT] = {0, 5000, 5000, 0, 0, 0, 5000, 5000, 5000, 5000};
+    int stock[ITEM_COUNT] = {0, 5000, 5000, 0, 0, 0, 5000, 5000, 5000, 5000, 5000};
     assert(researchSpend(&r, TOOL_DUO, stock) && researchSpend(&r, TOOL_SCATTER, stock));
     assert((r.researched >> TOOL_SCATTER & 1) && stock[ITEM_LEAD] == 4930);
     assert(researchSpend(&r, TOOL_DRILL, stock) && researchSpend(&r, TOOL_PRESS, stock));
@@ -358,10 +358,10 @@ int main(void) {
     Progress u = {0};
     assert(sectorUnlocked(&u, 0) && !sectorUnlocked(&u, 1) && !sectorUnlocked(&u, 2) && !sectorUnlocked(&u, 3));
     u.captured = 3;
-    u.researched = 1u << TOOL_MENDER | 1u << TOOL_GENERATOR;
+    u.researched = 1ull << TOOL_MENDER | 1ull << TOOL_GENERATOR;
     assert(sectorUnlocked(&u, 2) && !sectorUnlocked(&u, 3));
     u.captured = 7;
-    u.researched |= 1u << TOOL_NODE | 1u << TOOL_SCATTER | 1u << TOOL_PRESS | 1u << TOOL_STEAM | 1u << TOOL_FACTORY;
+    u.researched |= 1ull << TOOL_NODE | 1ull << TOOL_SCATTER | 1ull << TOOL_PRESS | 1ull << TOOL_STEAM | 1ull << TOOL_FACTORY;
     assert(sectorUnlocked(&u, 3));
 
     // the previous progress file (11 blocks) is still read
@@ -540,7 +540,7 @@ int main(void) {
             for (int i = 0; i < g.defenseCount; i++) {
                 Defense *d = &g.defenses[i];
                 int kind = g.kind[d->y * g.w + d->x];
-                if (kind == CELL_FACTORY) { d->ammo = 2 * FACTORY_SILICON; d->from = 2 * FACTORY_LEAD; }
+                if (kind == CELL_FACTORY) { d->ammo = 2 * PLANS[0].amount[0]; d->from = 2 * PLANS[0].amount[1]; }
                 if (kind == CELL_GENERATOR) d->ammo = 10;
                 g.damage[d->y * g.w + d->x] = 0;
             }
@@ -592,6 +592,96 @@ int main(void) {
         printf("%-22s %dx%d, %d spawns, %d enemy buildings, %d cores, %d units\n", SECTORS[sector].name, g.w, g.h,
                g.spawnCount, g.foeCount, g.coreCount, units);
         assert(g.spawnCount && units && (!SECTORS[sector].attack || g.coreCount));
+    }
+    // the late arsenal: laser drill, powered turrets, heavy ammunition, stronger units, many research bits
+    static uint8_t th[64 * 64];
+    memset(th, 0, sizeof th);
+    for (int y = 8; y <= 10; y++) for (int x = 9; x <= 11; x++) th[y * 64 + x] = ITEM_THORIUM;
+    gameInit(&g, 64, 64, 30, 30, th);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 5000;
+    assert(!gameCanBuild(&g, TOOL_PDRILL, 9, 10) && gameBuild(&g, TOOL_LDRILL, 9, 10, 0));
+    run(1200);
+    assert(g.drills[0].stored > 0 && g.drills[0].item == ITEM_THORIUM);
+    for (int turret = TOOL_ARC; turret <= TOOL_FUSE; turret++) {
+        gameInit(&g, 64, 64, 60, 60, ground);
+        for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 5000;
+        g.drone.x = g.drone.y = 62;
+        assert(gameBuild(&g, turret, 20, 20, 0));
+        gameBuild(&g, TOOL_NODE, 20, 23, 0);
+        for (int k = 0; k < 8; k++) gameBuild(&g, TOOL_GENERATOR, 16 + k, 24, 0);
+        g.defenses[0].ammo = 30;
+        g.defenses[0].item = turret == TOOL_RIPPLE ? ITEM_GRAPHITE : turret == TOOL_FUSE ? ITEM_TITANIUM : 0;
+        g.units[g.unitCount++] = (Unit){.type = UNIT_DAGGER, .hp = 5000, .x = 27, .y = 19, .reload = 100000};
+        for (int k = 0; k < 300; k++) {
+            for (int i = 1; i < g.defenseCount; i++) g.defenses[i].ammo = 5;
+            g.units[0].x = 27; g.units[0].y = 19;
+            gameTick(&g);
+        }
+        printf("%s: %.0f damage in 5 s\n", BLOCKS[turret].name, 5000 - g.units[0].hp);
+        assert(g.units[0].hp < 5000);
+    }
+    // a reconstructor turns a dagger into a mace
+    gameInit(&g, 64, 64, 60, 60, ground);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 5000;
+    g.drone.x = g.drone.y = 62;
+    gameBuild(&g, TOOL_ADDITIVE, 10, 20, 0);
+    gameBuild(&g, TOOL_NODE, 14, 20, 0);
+    for (int k = 0; k < 4; k++) gameBuild(&g, TOOL_GENERATOR, 13 + k, 22, 0);
+    g.allies[g.allyCount++] = (Unit){.type = UNIT_DAGGER, .hp = 150, .x = 8, .y = 8};
+    g.defenses[0].ammo = 80; g.defenses[0].from = 80;
+    for (int k = 0; k < 900; k++) {
+        for (int i = 2; i < g.defenseCount; i++) g.defenses[i].ammo = 5;
+        gameTick(&g);
+    }
+    assert(g.allyCount == 1 && g.allies[0].type == UNIT_MACE);
+    Progress wide = {0}, again5;
+    wide.researched = 1ull << TOOL_MULTI | 1ull << TOOL_DUO;
+    wide.paid[TOOL_MULTI][ITEM_THORIUM] = 77;
+    FILE *wf2 = tmpfile();
+    assert(progressWrite(&wide, wf2));
+    rewind(wf2);
+    assert(progressRead(&again5, wf2) && again5.researched == wide.researched && again5.paid[TOOL_MULTI][ITEM_THORIUM] == 77);
+    fclose(wf2);
+    // the campaign cannot get stuck: playing every sector as it opens reaches all sectors and all research
+    {
+        Progress all = {0};
+        bool ore[ITEM_COUNT] = {0};
+        for (bool moved = true; moved;) {
+            moved = false;
+            for (int s = 0; s < SECTOR_COUNT; s++) {
+                if ((all.captured >> s & 1) || !sectorUnlocked(&all, s)) continue;
+                all.captured |= 1u << s;
+                moved = true;
+                char path[64];
+                snprintf(path, sizeof path, "romfs/tiles%d.bin", s);
+                FILE *f = fopen(path, "rb");
+                static uint8_t t[MAX_SIDE * MAX_SIDE];
+                size_t n = fread(t, 1, sizeof t, f);
+                fclose(f);
+                for (size_t i = 0; i < n; i++) ore[t[i] & 0x3f] = true;
+            }
+            bool have[ITEM_COUNT];
+            for (int i = 0; i < ITEM_COUNT; i++) have[i] = ore[i];
+            have[ITEM_TITANIUM] = ore[ITEM_TITANIUM] && (all.researched >> TOOL_PDRILL & 1);
+            have[ITEM_THORIUM] = ore[ITEM_THORIUM] && (all.researched >> TOOL_LDRILL & 1);
+            have[ITEM_GRAPHITE] = have[ITEM_COAL] && (all.researched >> TOOL_PRESS & 1);
+            have[ITEM_METAGLASS] = have[ITEM_SAND] && have[ITEM_LEAD] && (all.researched >> TOOL_KILN & 1);
+            have[ITEM_SILICON] = have[ITEM_SAND] && have[ITEM_COAL] && (all.researched >> TOOL_SMELTER & 1);
+            for (int tool = 0; tool < TOOL_COUNT; tool++) {
+                if ((all.researched >> tool & 1) || !researchOpen(&all, tool)) continue;
+                bool can = true;
+                for (int i = 1; i < ITEM_COUNT; i++) can = can && (!RESEARCH[tool].cost[i] || have[i]);
+                if (can) { all.researched |= 1ull << tool; moved = true; }
+            }
+        }
+        for (int s = 0; s < SECTOR_COUNT; s++)
+            if (!(all.captured >> s & 1))
+                printf("unreachable sector %s (after %x, blocks missing %llx)\n", SECTORS[s].name, SECTORS[s].after & ~all.captured,
+                       (unsigned long long)(SECTORS[s].blocks & ~all.researched));
+        for (int tool = 0; tool < TOOL_COUNT; tool++)
+            if (!(all.researched >> tool & 1))
+                printf("unreachable research %s (parent %d, sector %d)\n", BLOCKS[tool].name, RESEARCH[tool].parent, RESEARCH[tool].sector);
+        assert(all.captured == (1u << SECTOR_COUNT) - 1 && all.researched == (1ull << TOOL_COUNT) - 1);
     }
     puts("all tests passed");
     return 0;

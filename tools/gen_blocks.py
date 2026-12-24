@@ -15,9 +15,10 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "copper-wall-large", "scatter", "scorch", "graphite-press", "pneumatic-drill",
          "power-node", "combustion-generator", "mender",
          "mechanical-pump", "conduit", "liquid-router", "liquid-junction", "steam-generator", "kiln", "silicon-smelter",
-         "hail", "salvo", "ground-factory"]
-ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium"]     # ids 1..9
-SECTORS = ["groundZero", "frozenForest", "crateredBattleground", "biomassFacility", "stainedMountains", "fungalPass"]
+         "hail", "salvo", "ground-factory",
+         "laser-drill", "titanium-wall", "titanium-wall-large", "thorium-wall", "thorium-wall-large", "arc", "lancer", "ripple", "fuse", "air-factory", "additive-reconstructor", "multiplicative-reconstructor"]
+ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium"]     # ids 1..10
+SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
 def amounts(stacks):
     got = {s["item"]: s["amount"] for s in stacks}
     assert set(got) <= set(ITEMS), got
@@ -163,12 +164,48 @@ for name, block, items in (("HAIL", hail, ("graphite", "silicon")), ("SALVO", sa
         out.append(f"    {{ITEM_{item.upper()}, {int(a['ammoMultiplier'])}, {round(block['reload'] / a['reloadMultiplier'])}, "
                    f"(float){a['speed'] / 8:g}, (float){damage:g}, (float){max(a['splashDamageRadius'], 0) / 8:g}}},")
     out.append("};")
-factory = blocks["ground-factory"]
-plan = next(p for p in factory["plans"] if p["unit"] == "dagger")
-out.append(f"#define FACTORY_TIME {int(plan['time'])}")
-out.append(f"#define FACTORY_POWER ((float){power_use(factory):g})")
-for stack in plan["requirements"]:
-    out.append(f"#define FACTORY_{stack['item'].upper()} {stack['amount']}")
+laser, ripple, fuse, arc, lancer = (blocks[n] for n in ("laser-drill", "ripple", "fuse", "arc", "lancer"))
+out.append(f"#define LDRILL_TIME {int(laser['drillTime'])}")
+out.append(f"#define LDRILL_WATER ((float){water_use(laser):.7f})")
+out.append(f"#define LDRILL_LIQUID ((float){laser['liquidCapacity']:g})")
+for key, block in (("ARC", arc), ("LANCER", lancer), ("RIPPLE", ripple), ("FUSE", fuse)):
+    out.append(f"#define {key}_RELOAD {int(block['reload'])}")
+    out.append(f"#define {key}_RANGE ((float){block['range'] / 8:g})")
+    if key in ("ARC", "LANCER"):
+        out.append(f"#define {key}_POWER ((float){power_use(block):g})")
+        out.append(f"#define {key}_DAMAGE ((float){block['shootType']['damage']:g})")
+    else:
+        out.append(f"#define {key}_MAX_AMMO {block['maxAmmo']}")
+for name, block, items in (("RIPPLE", ripple, ("graphite", "silicon")), ("FUSE", fuse, ("titanium", "thorium"))):
+    types = dict(block["ammoTypes"])
+    out.append(f"#define {name}_AMMOS {len(items)}")
+    out.append(f"static const AmmoDef {name}_AMMO[{len(items)}] = {{")
+    for item in items:
+        a = types[item]
+        damage = a["splashDamage"] if name == "RIPPLE" else a["damage"]
+        out.append(f"    {{ITEM_{item.upper()}, {int(a['ammoMultiplier'])}, {round(block['reload'] / a.get('reloadMultiplier', 1))}, "
+                   f"(float){max(a['speed'] / 8, 0.1):g}, (float){damage:g}, (float){max(a['splashDamageRadius'], 0) / 8:g}}},")
+    out.append("};")
+# what the factories and reconstructors need: unit made, unit taken, ticks, power, up to three items
+out.append("typedef struct { int from, to, ticks; float power; int item[3], amount[3]; } UnitPlan;")
+plans = []
+def plan_of(block, source, unit, ticks, stacks):
+    b = blocks[block]
+    items = [(f"ITEM_{s['item'].upper()}", s["amount"]) for s in stacks] + [("ITEM_NONE", 0)] * 3
+    plans.append(f"    {{{source}, {unit}, {ticks}, (float){power_use(b):g}, {{{', '.join(i for i, _ in items[:3])}}}, "
+                 f"{{{', '.join(str(n) for _, n in items[:3])}}}}},")
+def made(block, unit): return next(p for p in blocks[block]["plans"] if p["unit"] == unit)
+def upgrade(block): return next(c["items"] for c in blocks[block]["consumers"] if c["class"] == "ConsumeItems")
+plan_of("ground-factory", "-1", "UNIT_DAGGER", int(made("ground-factory", "dagger")["time"]), made("ground-factory", "dagger")["requirements"])
+plan_of("air-factory", "-1", "UNIT_FLARE", int(made("air-factory", "flare")["time"]), made("air-factory", "flare")["requirements"])
+for block, pairs in (("additive-reconstructor", (("DAGGER", "MACE"), ("FLARE", "HORIZON"))),
+                     ("multiplicative-reconstructor", (("MACE", "FORTRESS"), ("HORIZON", "ZENITH")))):
+    for source, unit in pairs:
+        plan_of(block, f"UNIT_{source}", f"UNIT_{unit}", int(blocks[block]["constructTime"]), upgrade(block))
+out.append(f"#define PLAN_COUNT {len(plans)}")
+out.append("static const UnitPlan PLANS[PLAN_COUNT] = {     // ground, air, then two per reconstructor")
+out += plans
+out.append("};")
 # research cost and parent of each block, from the game's tech tree
 tree = {}
 def walk(node, parent):

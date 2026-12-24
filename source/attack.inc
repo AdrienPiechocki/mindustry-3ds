@@ -106,7 +106,8 @@ static void tickFoes(Game *g) {
             float d = hypotf(g->drone.x - cx, g->drone.y - cy);
             if (d < best) { best = d; target = -2; ax = g->drone.x; ay = g->drone.y; }
         }
-        for (int a = 0; ground && a < g->allyCount; a++) {
+        for (int a = 0; a < g->allyCount; a++) {
+            if (unitFlies(g->allies[a].type) ? !air : !ground) continue;
             float d = hypotf(g->allies[a].x - cx, g->allies[a].y - cy);
             if (d < best) { best = d; target = -3; ax = g->allies[a].x; ay = g->allies[a].y; }
         }
@@ -126,20 +127,43 @@ static void tickFoes(Game *g) {
     }
 }
 
-// Ground factory: silicon and lead become daggers.
+// Factories make units, reconstructors turn one of yours into a stronger one.
+int factoryPlan(const Game *g, const Defense *d) {
+    int kind = g->kind[d->y * g->w + d->x];
+    if (kind == CELL_FACTORY) return 0;
+    if (kind == CELL_AIR) return 1;
+    int first = kind == CELL_ADDITIVE ? 2 : 4;           // ground line, else the air one if only that is waiting
+    for (int i = 0; i < g->allyCount; i++)
+        if (g->allies[i].type == PLANS[first].from) return first;
+    for (int i = 0; i < g->allyCount; i++)
+        if (g->allies[i].type == PLANS[first + 1].from) return first + 1;
+    return first;
+}
+
 static void tickFactories(Game *g) {
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
-        int cell = d->y * g->w + d->x;
-        if (g->kind[cell] != CELL_FACTORY || g->todo[cell]) continue;
-        if (d->ammo < FACTORY_SILICON || d->from < FACTORY_LEAD || g->allyCount >= MAX_ALLIES) continue;
+        int cell = d->y * g->w + d->x, kind = g->kind[cell];
+        if (!isFactory(kind) || g->todo[cell]) continue;
+        const UnitPlan *p = &PLANS[factoryPlan(g, d)];
+        if (d->ammo < p->amount[0] || d->from < p->amount[1] || d->next < p->amount[2]) continue;
+        int old = -1;
+        if (p->from >= 0) {
+            for (int k = 0; k < g->allyCount && old < 0; k++)
+                if (g->allies[k].type == p->from) old = k;
+            if (old < 0) continue;
+        } else if (g->allyCount >= MAX_ALLIES) continue;
         d->progress += d->angle * SECTORS[g->sector].unitSpeed;       // angle: share of the power
-        if (d->progress < FACTORY_TIME) continue;
+        if (d->progress < p->ticks) continue;
         d->progress = 0;
-        d->ammo -= FACTORY_SILICON;
-        d->from -= FACTORY_LEAD;
-        g->allies[g->allyCount++] = (Unit){.type = UNIT_DAGGER, .hp = UNITS[UNIT_DAGGER].hp,
-            .x = d->x + 1.5f, .y = d->y - 0.5f, .angle = -1.5708f};
+        d->ammo -= p->amount[0];
+        d->from -= p->amount[1];
+        d->next -= p->amount[2];
+        Unit made = {.type = p->to, .hp = UNITS[p->to].hp, .angle = -1.5708f};
+        made.x = d->x + gameSize(kind - 1) * 0.5f;
+        made.y = d->y + 1 - gameSize(kind - 1) * 0.5f;
+        if (old >= 0) { made.x = g->allies[old].x; made.y = g->allies[old].y; g->allies[old] = made; }
+        else g->allies[g->allyCount++] = made;
         g->allyDirty = true;
     }
 }
@@ -176,9 +200,9 @@ static void findAllyPaths(Game *g) {
 static void tickAllies(Game *g) {
     g->allyAge++;
     if (g->allyCount && g->allyDirty && g->allyAge >= 30) { findAllyPaths(g); g->allyDirty = false; g->allyAge = 0; }
-    const UnitStats *s = &UNITS[UNIT_DAGGER];
     for (int i = 0; i < g->allyCount; i++) {
         Unit *u = &g->allies[i];
+        const UnitStats *s = &UNITS[u->type];
         if (u->hp <= 0) { *u = g->allies[--g->allyCount]; i--; continue; }
         // what to shoot: an enemy unit first, else a building
         Unit building, *target = NULL;
@@ -192,7 +216,13 @@ static void tickAllies(Game *g) {
         bool move = !target || best > s->range * 0.7f;
         int cx = (int)u->x, cy = (int)u->y;
         float tx = u->x, ty = u->y;
-        if (move && inside(g, cx, cy)) {
+        if (move && unitFlies(u->type)) {                // straight to the nearest enemy core
+            float nearest = 1e9f;
+            for (int c = 0; c < g->coreCount; c++) {
+                float d = hypotf(g->cores[c][0] - u->x, g->cores[c][1] - u->y);
+                if (d < nearest) { nearest = d; tx = g->cores[c][0]; ty = g->cores[c][1]; }
+            }
+        } else if (move && inside(g, cx, cy)) {
             uint32_t low = g->allyDist[cy * g->w + cx];
             int bx = cx, by = cy;
             for (int d = 0; d < 4; d++) {
@@ -212,7 +242,7 @@ static void tickAllies(Game *g) {
         if (u->reload > 0) { u->reload--; continue; }
         if (!target) continue;
         u->angle = atan2f(target->y - u->y, target->x - u->x);
-        shoot(g, u->x, u->y, target->x, target->y, DUO_BULLET_SPEED, s->damage, -1, false, false);
+        shoot(g, u->x, u->y, target->x, target->y, s->shot, s->damage, -1, false, false);
         u->reload = s->reload;
     }
 }

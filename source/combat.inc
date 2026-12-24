@@ -6,7 +6,8 @@ static const UnitStats UNITS[UNIT_TYPES] = { UNIT_STATS_TABLE };
 bool unitFlies(int type) { return UNITS[type].flags & 1; }
 static bool unitSails(int type) { return UNITS[type].flags & 2; }
 bool isTurret(int kind) {
-    return kind == CELL_DUO || kind == CELL_SCATTER || kind == CELL_SCORCH || kind == CELL_HAIL || kind == CELL_SALVO;
+    return kind == CELL_DUO || kind == CELL_SCATTER || kind == CELL_SCORCH || kind == CELL_HAIL || kind == CELL_SALVO
+        || kind == CELL_ARC || kind == CELL_LANCER || kind == CELL_RIPPLE || kind == CELL_FUSE;
 }
 
 static float maxHealth(int kind) {
@@ -253,7 +254,8 @@ static void hurtUnit(Unit *u, float damage) {
 #include "attack.inc"
 
 static void land(Game *g, const Bullet *b) {
-    const AmmoDef *a = &HAIL_AMMO[-b->flak - 1];
+    int shell = -b->flak - 1;                          // hail shells first, then ripple ones
+    const AmmoDef *a = shell < HAIL_AMMOS ? &HAIL_AMMO[shell] : &RIPPLE_AMMO[shell - HAIL_AMMOS];
     for (int i = 0; i < g->unitCount; i++)
         if (!unitFlies(g->units[i].type) && hypotf(g->units[i].x - b->x, g->units[i].y - b->y) <= a->radius + 0.5f)
             hurtUnit(&g->units[i], a->damage);
@@ -268,7 +270,67 @@ static void burst(Game *g, const Bullet *b) {
             hurtUnit(&g->units[i], f->splash);
 }
 
+// Turrets fed by power or by the heavier ammunition. Arc, lancer and fuse hit at once.
+static void tickHeavy(Game *g, Defense *t, int kind) {
+    float range = kind == CELL_ARC ? ARC_RANGE : kind == CELL_LANCER ? LANCER_RANGE
+                : kind == CELL_RIPPLE ? RIPPLE_RANGE : FUSE_RANGE;
+    float cx = t->x + gameSize(kind - 1) * 0.5f, cy = t->y + 1 - gameSize(kind - 1) * 0.5f;
+    bool powered = kind == CELL_ARC || kind == CELL_LANCER;
+    int full = kind == CELL_ARC ? ARC_RELOAD : kind == CELL_LANCER ? LANCER_RELOAD : 0;
+    if (t->progress > 0 && kind == CELL_FUSE) t->progress--;           // the shot stays visible
+    if (powered) { if (t->progress < full) t->progress += t->item / 1000.0f; }
+    else if (t->reload > 0) t->reload--;
+    float best = range;
+    Unit *target = NULL;
+    for (int i = 0; i < g->unitCount; i++) {
+        if (kind != CELL_FUSE && unitFlies(g->units[i].type)) continue;   // these only hit the ground
+        float d = hypotf(g->units[i].x - cx, g->units[i].y - cy);
+        if (d < best) { best = d; target = &g->units[i]; }
+    }
+    Unit building;
+    bool base = !target && nearestFoe(g, (int)(t - g->defenses), cx, cy, range, &building);
+    if (base) target = &building;
+    if (!target) return;
+    t->angle = atan2f(target->y - cy, target->x - cx);
+    const AmmoDef *a = kind == CELL_RIPPLE ? RIPPLE_AMMO : FUSE_AMMO;
+    if (!powered) {
+        while (t->item && a->item != t->item) a++;
+        if (t->reload || t->ammo <= 0) return;
+        t->ammo--;
+        t->reload = a->reload;
+    } else {
+        if (t->progress < full) return;
+        t->progress = 0;
+    }
+    if (kind == CELL_RIPPLE) {                             // four shells, a little apart
+        for (int n = 0; n < 4; n++) {
+            float ax = target->x + (n % 2 ? 0.8f : -0.8f), ay = target->y + (n / 2 ? 0.8f : -0.8f);
+            int before = g->bulletCount;
+            shoot(g, cx, cy, ax, ay, a->speed, 0, -1, false, false);
+            if (g->bulletCount == before) return;
+            g->bullets[before].flak = -1 - HAIL_AMMOS - (int)(a - RIPPLE_AMMO);
+            g->bullets[before].ttl = (int)(hypotf(ax - cx, ay - cy) / a->speed) + 1;
+        }
+        return;
+    }
+    float damage = kind == CELL_ARC ? ARC_DAMAGE : kind == CELL_LANCER ? LANCER_DAMAGE : a->damage;
+    if (kind == CELL_FUSE) { damage *= 3; t->progress = 6; }          // three blades
+    if (base) {
+        int foe = g->foeAt[(int)building.y * g->w + (int)building.x];
+        if (foe) hurtFoe(g, foe - 1, damage);
+    } else hurtUnit(target, damage);
+    if (kind != CELL_FUSE) {                                          // a flash along the way
+        int before = g->bulletCount;
+        shoot(g, cx, cy, target->x, target->y, 3.0f, 0, -1, true, false);
+        if (g->bulletCount > before) g->bullets[before].target = -1;  // only for show
+    }
+}
+
 static void tickTurret(Game *g, Defense *t, int kind) {
+    if (kind == CELL_ARC || kind == CELL_LANCER || kind == CELL_RIPPLE || kind == CELL_FUSE) {
+        tickHeavy(g, t, kind);
+        return;
+    }
     if (t->reload > 0) t->reload--;
     int at = t->y * g->w + t->x;                         // water makes turrets reload faster
     float use = kind == CELL_DUO ? DUO_COOLANT : kind == CELL_SCATTER ? SCATTER_COOLANT

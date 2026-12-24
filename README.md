@@ -15,13 +15,16 @@ restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). 
 - Cinq secteurs de survie, dont Stained Mountains (300×300) avec les Fortress, Horizon et Pulsar.
 - Les 28 secteurs de Serpulo sont dans la campagne (liste à faire défiler au stick), avec toutes les unités ennemies.
   Les bateaux restent sur l'eau. Les attaques se gagnent en détruisant tous les noyaux ennemis.
+- Arsenal de fin de campagne : foreuse laser et thorium, murs de titane et de thorium, Arc, Lancer, Ripple, Fuse,
+  usine aérienne, reconstructeurs (Dagger → Mace → Fortress, Flare → Horizon → Zenith).
 - Secteurs d'attaque, par exemple Fungal Pass : détruire les deux noyaux ennemis. L'usine terrestre (silicium, plomb, courant)
   produit des Daggers qui avancent seuls ; le drone et les tourelles tirent aussi sur la base.
 - L'eau accélère les foreuses et refroidit les tourelles. L'arbre de recherche défile avec le stick.
 - Arbre de recherche (coûts du jeu) et sauvegarde sur la carte SD (`/3ds/mindustry-3ds/`).
 
-Pas encore : autres liquides que l'eau, autres secteurs d'attaque et secteurs navals.
-Sur Fungal Pass, les tourelles ennemies ne manquent jamais de munitions et les Daggers ne se commandent pas.
+Pas encore : la planète Erekir, les autres liquides que l'eau, les unités navales alliées, plastanium, phase et surge.
+La foreuse laser marche sans courant, et les reconstructeurs transforment une unité à distance.
+Dans les attaques, les tourelles ennemies ne manquent jamais de munitions et tes unités ne se commandent pas.
 Écarts avec le jeu : un seul noyau par carte,
 les Nova ne soignent pas et les Atrax et Spiroct ne franchissent pas les murs.
 

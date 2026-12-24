@@ -7,6 +7,7 @@ static float liquidRoom(int kind) {
     case CELL_STEAM: return STEAM_LIQUID;
     case CELL_DRILL: return DRILL_LIQUID;
     case CELL_PDRILL: return PDRILL_LIQUID;
+    case CELL_LDRILL: return LDRILL_LIQUID;
     case CELL_DUO: case CELL_SCATTER: case CELL_SCORCH: case CELL_HAIL: case CELL_SALVO: return TURRET_LIQUID;
     default: return 0;
     }

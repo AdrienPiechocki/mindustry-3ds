@@ -10,7 +10,7 @@ import msav
 
 repo, out, names = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
 TILE = 16
-ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium"]      # ids 1..9
+ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium"]      # ids 1..10
 
 files = {p.stem: p for p in (repo / "core/assets-raw/sprites").rglob("*.png")}
 
@@ -96,6 +96,14 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_SALVO": [sprite("block-2"), sprite("salvo-preview" if "salvo-preview" in files else "salvo")],
        "SPR_JUNCTION": [sprite("junction")],
        "SPR_FACTORY": [sprite("ground-factory")],
+       "SPR_LDRILL": [sprite(k) for k in ("laser-drill", "laser-drill-rotator", "laser-drill-top")],
+       "SPR_TIWALL": [sprite("titanium-wall")], "SPR_TIBIG": [sprite("titanium-wall-large")],
+       "SPR_THWALL": [sprite("thorium-wall")], "SPR_THBIG": [sprite("thorium-wall-large")],
+       "SPR_ARC": [sprite("block-1"), sprite("arc")], "SPR_LANCER": [sprite("block-2"), sprite("lancer")],
+       "SPR_RIPPLE": [sprite("block-3"), sprite("ripple-preview" if "ripple-preview" in files else "ripple")],
+       "SPR_FUSE": [sprite("block-3"), sprite("fuse-preview" if "fuse-preview" in files else "fuse")],
+       "SPR_AIR": [sprite("air-factory")], "SPR_ADDITIVE": [sprite("additive-reconstructor")],
+       "SPR_MULTI": [sprite("multiplicative-reconstructor")],
        "SPR_BASE": [sprite(f"block-{k}") for k in (1, 2, 3, 4)],
        "SPR_UNIT": [sprite(k) for k in ("dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar") + MORE_UNITS],
        "SPR_LEGS": [sprite(f"{n}-base" if f"{n}-base" in files else n) for n in

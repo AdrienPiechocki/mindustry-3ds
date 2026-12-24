@@ -1,6 +1,6 @@
 // Power networks, combustion generators and menders. Included by game.c. GPL-3.0.
 static bool usesPower(int kind) { return kind == CELL_NODE || kind == CELL_GENERATOR || kind == CELL_MENDER
-    || kind == CELL_STEAM || kind == CELL_KILN || kind == CELL_SMELTER || kind == CELL_FACTORY; }
+    || kind == CELL_STEAM || kind == CELL_KILN || kind == CELL_SMELTER || kind == CELL_ARC || kind == CELL_LANCER || isFactory(kind); }
 static int gap(int a0, int a1, int b0, int b1) { return a0 > b1 ? a0 - b1 : b0 > a1 ? b0 - a1 : 0; }
 
 // As in the game: touching blocks share power, and a node reaches any power block around it.
@@ -75,16 +75,20 @@ static void tickPower(Game *g) {
                 supply[netOf[i]] += STEAM_POWER;
             }
         } else if (kind == CELL_MENDER) demand[netOf[i]] += MENDER_POWER;
-        else if (kind == CELL_FACTORY) demand[netOf[i]] += FACTORY_POWER;
+        else if (isFactory(kind)) demand[netOf[i]] += PLANS[factoryPlan(g, d)].power;
+        else if (kind == CELL_ARC) demand[netOf[i]] += ARC_POWER;
+        else if (kind == CELL_LANCER) demand[netOf[i]] += LANCER_POWER;
         else if (kind == CELL_KILN) demand[netOf[i]] += KILN_POWER;
         else if (kind == CELL_SMELTER) demand[netOf[i]] += SMELTER_POWER;
     }
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
         int kind = g->kind[d->y * g->w + d->x];
-        if (kind != CELL_MENDER && kind != CELL_KILN && kind != CELL_SMELTER && kind != CELL_FACTORY) continue;
+        if (kind != CELL_MENDER && kind != CELL_KILN && kind != CELL_SMELTER && kind != CELL_ARC && kind != CELL_LANCER
+            && !isFactory(kind)) continue;
         float share = netOf[i] >= 0 && demand[netOf[i]] > 0 ? supply[netOf[i]] / demand[netOf[i]] : 0;
         if (share > 1) share = 1;
+        if (kind == CELL_ARC || kind == CELL_LANCER) { d->item = (int)(share * 1000); continue; }   // angle is the aim
         if (kind != CELL_MENDER) { d->angle = share; continue; }
         d->item = share > 0;                                 // powered
         d->progress += share;

@@ -114,9 +114,10 @@ static void drawBuildings(C2D_SpriteSheet sheet, int camX, int camY, int frame) 
     }
     for (int i = 0; i < game.drillCount; i++) {
         const Drill *d = &game.drills[i];
-        const int *art = d->tool == TOOL_PDRILL ? SPR_PDRILL : SPR_DRILL;
+        const int *art = d->tool == TOOL_LDRILL ? SPR_LDRILL : d->tool == TOOL_PDRILL ? SPR_PDRILL : SPR_DRILL;
+        int size = gameSize(d->tool);
         if (!onScreen(d->x, d->y, camX, camY)) continue;
-        float cx = d->x * TILE + TILE - camX, cy = d->y * TILE - camY;
+        float cx = d->x * TILE + size * 8 - camX, cy = d->y * TILE + 16 - size * 8 - camY;
         bool working = d->stored < 10;
         sprite(sheet, art[0], cx, cy, 0, 0.55f, NULL);
         sprite(sheet, art[1], cx, cy, working ? (frame % 120) * (float)M_PI / 60 : 0, 0.65f, NULL);
@@ -149,7 +150,14 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
         float cx = d->x * TILE + size * 8 - camX, cy = d->y * TILE + 16 - size * 8 - camY;
         if (isTurret(kind)) {
             const int *art = kind == CELL_DUO ? SPR_DUO : kind == CELL_SCATTER ? SPR_SCATTER
-                           : kind == CELL_HAIL ? SPR_HAIL : kind == CELL_SALVO ? SPR_SALVO : SPR_SCORCH;
+                           : kind == CELL_HAIL ? SPR_HAIL : kind == CELL_SALVO ? SPR_SALVO : kind == CELL_ARC ? SPR_ARC
+                           : kind == CELL_LANCER ? SPR_LANCER : kind == CELL_RIPPLE ? SPR_RIPPLE
+                           : kind == CELL_FUSE ? SPR_FUSE : SPR_SCORCH;
+            if (kind == CELL_FUSE && d->progress > 0)
+                for (int k = -1; k <= 1; k++)
+                    C2D_DrawLine(cx, cy, C2D_Color32(255, 220, 140, 220),
+                                 cx + cosf(d->angle + k * 0.3f) * FUSE_RANGE * TILE,
+                                 cy + sinf(d->angle + k * 0.3f) * FUSE_RANGE * TILE, C2D_Color32(255, 220, 140, 40), 4, 0.77f);
             if (kind == CELL_SCORCH && d->progress > 0) {
                 u32 flame = C2D_Color32(255, 140, 50, 170), none = C2D_Color32(255, 200, 80, 40);
                 float reach = SCORCH_RANGE * TILE;
@@ -161,7 +169,13 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
             sprite(sheet, art[1], cx, cy, d->angle + (float)M_PI / 2, 0.65f, NULL);
             int wanted = kind == CELL_DUO || kind == CELL_SALVO ? ITEM_COPPER : kind == CELL_SCATTER ? ITEM_LEAD
                        : kind == CELL_HAIL ? ITEM_GRAPHITE : ITEM_COAL;
-            if (!d->ammo) sprite(sheet, SPR_ITEM[wanted - 1], cx + size * 5, cy - size * 5, 0, 0.7f, NULL);
+            if (kind == CELL_ARC || kind == CELL_LANCER) {      // red dot: no power
+                if (d->item <= 0) C2D_DrawCircleSolid(cx + size * 5, cy - size * 5, 0.7f, 2, C2D_Color32(240, 70, 70, 255));
+            } else {
+                if (kind == CELL_RIPPLE) wanted = ITEM_GRAPHITE;
+                if (kind == CELL_FUSE) wanted = ITEM_TITANIUM;
+                if (!d->ammo) sprite(sheet, SPR_ITEM[wanted - 1], cx + size * 5, cy - size * 5, 0, 0.7f, NULL);
+            }
         } else if (kind == CELL_CONDUIT) {
             bool flip;
             int shape = gameConduitShape(&game, d, &flip);
@@ -178,12 +192,14 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
                 sprite(sheet, SPR_ITEM[ITEM_COAL - 1], cx + 10, cy - 10, 0, 0.7f, NULL);
             if (kind == CELL_GENERATOR && !d->ammo && d->progress <= 0)
                 sprite(sheet, SPR_ITEM[ITEM_COAL - 1], cx + 5, cy - 5, 0, 0.7f, NULL);
-            if (kind == CELL_FACTORY) {                  // progress of the next dagger
-                C2D_DrawRectSolid(cx - 20, cy + 18, 0.75f, 40 * d->progress / FACTORY_TIME, 3, C2D_Color32(255, 211, 127, 255));
-                if (d->ammo < FACTORY_SILICON) sprite(sheet, SPR_ITEM[ITEM_SILICON - 1], cx - 6, cy - 18, 0, 0.75f, NULL);
-                if (d->from < FACTORY_LEAD) sprite(sheet, SPR_ITEM[ITEM_LEAD - 1], cx + 6, cy - 18, 0, 0.75f, NULL);
+            if (isFactory(kind)) {                       // progress, and what is missing
+                const UnitPlan *p = &PLANS[factoryPlan(&game, d)];
+                C2D_DrawRectSolid(cx - 20, cy + size * 8 - 6, 0.75f, 40 * d->progress / p->ticks, 3, C2D_Color32(255, 211, 127, 255));
+                int held[3] = {d->ammo, d->from, d->next};
+                for (int k = 0, x = -10; k < 3; k++)
+                    if (p->item[k] && held[k] < p->amount[k]) { sprite(sheet, SPR_ITEM[p->item[k] - 1], cx + x, cy - size * 6, 0, 0.75f, NULL); x += 10; }
             }
-            if ((kind == CELL_KILN || kind == CELL_SMELTER || kind == CELL_FACTORY) && d->angle <= 0)
+            if ((kind == CELL_KILN || kind == CELL_SMELTER || isFactory(kind)) && d->angle <= 0)
                 C2D_DrawCircleSolid(cx + 10, cy - 10, 0.7f, 2, C2D_Color32(240, 70, 70, 255));
             if (kind == CELL_STEAM && game.liquid[cell] < STEAM_WATER)
                 C2D_DrawCircleSolid(cx + 10, cy - 10, 0.7f, 3, C2D_Color32(80, 130, 240, 255));
@@ -279,7 +295,9 @@ static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, i
     static const int *const GHOST[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, &SPR_DUO[1], SPR_WALL, SPR_ROUTER,
         SPR_JUNCTION, SPR_BIGWALL, &SPR_SCATTER[1], &SPR_SCORCH[1], SPR_PRESS, SPR_PDRILL, SPR_NODE, SPR_GENERATOR, SPR_MENDER,
         SPR_PUMP, &SPR_CONDUIT[1], &SPR_LROUTER[1], SPR_LJUNCTION, SPR_STEAM, SPR_KILN, SPR_SMELTER,
-        &SPR_HAIL[1], &SPR_SALVO[1], SPR_FACTORY};
+        &SPR_HAIL[1], &SPR_SALVO[1], SPR_FACTORY,
+        SPR_LDRILL, SPR_TIWALL, SPR_TIBIG, SPR_THWALL, SPR_THBIG, &SPR_ARC[1], &SPR_LANCER[1], &SPR_RIPPLE[1], &SPR_FUSE[1],
+        SPR_AIR, SPR_ADDITIVE, SPR_MULTI};
     int size = gameSize(tool), ghost = *GHOST[tool];
     float px = x * TILE - camX, py = (y - size + 1) * TILE - camY, side = size * TILE;
     bool turn = (tool == TOOL_CONVEYOR || tool == TOOL_CONDUIT) && game.kind[y * game.w + x] == tool + 1;
@@ -332,10 +350,11 @@ static void pane(float x, float y, float w, float h) {
 #define PALETTE_ROWS 5
 #define B(tool) ((tool) + 1)
 static const int MENU[10][PALETTE_COLS * PALETTE_ROWS] = {
-    [0] = {B(TOOL_DUO), B(TOOL_SCATTER), B(TOOL_SCORCH), B(TOOL_HAIL), B(TOOL_SALVO)}, [1] = {B(TOOL_DRILL), B(TOOL_PDRILL)},
-    [2] = {B(TOOL_CONVEYOR), B(TOOL_JUNCTION), B(TOOL_ROUTER)}, [5] = {B(TOOL_WALL), B(TOOL_BIGWALL)}, [6] = {B(TOOL_PRESS), B(TOOL_SMELTER), B(TOOL_KILN)},
+    [0] = {B(TOOL_DUO), B(TOOL_SCATTER), B(TOOL_SCORCH), B(TOOL_HAIL), B(TOOL_SALVO),
+           B(TOOL_ARC), B(TOOL_LANCER), B(TOOL_RIPPLE), B(TOOL_FUSE)}, [1] = {B(TOOL_DRILL), B(TOOL_PDRILL), B(TOOL_LDRILL)},
+    [2] = {B(TOOL_CONVEYOR), B(TOOL_JUNCTION), B(TOOL_ROUTER)}, [5] = {B(TOOL_WALL), B(TOOL_BIGWALL), B(TOOL_TIWALL), B(TOOL_TIBIG), B(TOOL_THWALL), B(TOOL_THBIG)}, [6] = {B(TOOL_PRESS), B(TOOL_SMELTER), B(TOOL_KILN)},
     [3] = {B(TOOL_PUMP), B(TOOL_CONDUIT), B(TOOL_LJUNCTION), B(TOOL_LROUTER)},
-    [4] = {B(TOOL_NODE), B(TOOL_GENERATOR), B(TOOL_STEAM)}, [7] = {B(TOOL_FACTORY)}, [8] = {B(TOOL_MENDER)}};
+    [4] = {B(TOOL_NODE), B(TOOL_GENERATOR), B(TOOL_STEAM)}, [7] = {B(TOOL_FACTORY), B(TOOL_AIR), B(TOOL_ADDITIVE), B(TOOL_MULTI)}, [8] = {B(TOOL_MENDER)}};
 
 static int categoryOf(int tool) {
     for (int c = 0; c < 10; c++)
@@ -346,8 +365,10 @@ static int categoryOf(int tool) {
 static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy) {
     static const int *const ART[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, SPR_DUO, SPR_WALL, SPR_ROUTER,
         SPR_JUNCTION, SPR_BIGWALL, SPR_SCATTER, SPR_SCORCH, SPR_PRESS, SPR_PDRILL, SPR_NODE, SPR_GENERATOR, SPR_MENDER,
-        SPR_PUMP, SPR_CONDUIT, SPR_LROUTER, SPR_LJUNCTION, SPR_STEAM, SPR_KILN, SPR_SMELTER, SPR_HAIL, SPR_SALVO, SPR_FACTORY};
-    int layers = tool == TOOL_DRILL || tool == TOOL_PDRILL ? 3
+        SPR_PUMP, SPR_CONDUIT, SPR_LROUTER, SPR_LJUNCTION, SPR_STEAM, SPR_KILN, SPR_SMELTER, SPR_HAIL, SPR_SALVO, SPR_FACTORY,
+        SPR_LDRILL, SPR_TIWALL, SPR_TIBIG, SPR_THWALL, SPR_THBIG, SPR_ARC, SPR_LANCER, SPR_RIPPLE, SPR_FUSE,
+        SPR_AIR, SPR_ADDITIVE, SPR_MULTI};
+    int layers = isDrill(tool + 1) ? 3 : isTurret(tool + 1) && tool != TOOL_DUO ? 2
                : tool == TOOL_DUO || tool == TOOL_SCATTER || tool == TOOL_SCORCH
                || tool == TOOL_CONDUIT || tool == TOOL_LROUTER || tool == TOOL_HAIL || tool == TOOL_SALVO ? 2 : 1;
     for (int i = 0; i < layers; i++) sprite(sheet, ART[tool][i], cx, cy, 0, 0.6f + i * 0.02f, NULL);
@@ -356,7 +377,9 @@ static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy) {
 static const char *BLOCK_NAMES[TOOL_COUNT] = {"Convoyeur", "Foreuse méca.", "Duo", "Mur de cuivre", "Routeur",
     "Jonction", "Grand mur", "Scatter", "Scorch", "Presse graphite", "Foreuse pneu.",
     "Nœud électrique", "Générateur", "Réparateur",
-    "Pompe méca.", "Tuyau", "Routeur à eau", "Jonction à eau", "Gén. à vapeur", "Four", "Fonderie", "Hail", "Salvo", "Usine terrestre"};
+    "Pompe méca.", "Tuyau", "Routeur à eau", "Jonction à eau", "Gén. à vapeur", "Four", "Fonderie", "Hail", "Salvo", "Usine terrestre",
+    "Foreuse laser", "Mur de titane", "Grand mur titane", "Mur de thorium", "Grand mur thorium", "Arc", "Lancer",
+    "Ripple", "Fuse", "Usine aérienne", "Reconstr. additif", "Reconstr. multi."};
 
 // "85 [copper] 45 [lead]": each resource of a cost, red when there is not enough of it.
 static void drawCost(C2D_SpriteSheet sheet, float x, float y, const int *cost, const int *have, int perRow) {
@@ -379,7 +402,7 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     // wave panel, with pause and "next wave" buttons
     pane(2, 2, 144, 42);
     sprite(sheet, SPR_ICON[paused ? 0 : 1], 16, 23, 0, 0.6f, NULL);
-    if (SECTORS[game.sector].attack) snprintf(line, sizeof line, "Vague %d  Daggers %d", game.wave, game.allyCount);
+    if (SECTORS[game.sector].attack) snprintf(line, sizeof line, "Vague %d  Unités %d", game.wave, game.allyCount);
     else snprintf(line, sizeof line, "Vague %d/%d", game.wave, SECTORS[game.sector].lastWave);
     text(32, 7, 0.45f, ACCENT, line);
     int seconds = game.waveTimer / 60;
@@ -393,7 +416,7 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     int shown = 0;
     for (int i = 1; i < ITEM_COUNT; i++) {
         if (i != ITEM_COPPER && !game.inventory[i]) continue;
-        float x = 9 + (shown % 4) * 35, y = 55 + (shown / 4) * 11;
+        float x = 9 + (shown % 4) * 35, y = 53 + (shown / 4) * 10;
         sprite(sheet, SPR_ITEM[i - 1], x, y, 0, 0.6f, NULL);
         snprintf(line, sizeof line, "%d", game.inventory[i]);
         text(x + 5, y - 6, 0.36f, WHITE, line);
@@ -703,12 +726,12 @@ static void drawMainMenu(C2D_SpriteSheet sheet) {
 }
 
 // Laid out from the research data: one column per depth, one row per branch. It scrolls.
-#define NODE_SIZE 32
+#define NODE_SIZE 30
 #define TREE_HEIGHT 202                  // the buttons are below
 static int NODE[TOOL_COUNT][2], treeRows, treeScroll;
 
 static void placeNode(int tool, int depth) {
-    NODE[tool][0] = 48 + depth * 44;
+    NODE[tool][0] = 44 + depth * 38;
     NODE[tool][1] = 4 + treeRows * 36;
     bool child = false;
     for (int i = 0; i < TOOL_COUNT; i++) {

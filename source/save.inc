@@ -1,10 +1,12 @@
 // Saved games. Included by game.c. GPL-3.0.
-#define SAVE_MAGIC 0x3853444du     // "MDS8"
+#define SAVE_MAGIC 0x3953444du     // "MDS9"
+#define SAVE_V8 0x3853444du        // 10 items
 #define SAVE_V7 0x3753444du        // the same layout, older enemy type numbers
 #define SAVE_V6 0x3653444du        // no enemy base
 #define SAVE_V5 0x3553444du        // 9 items, 16-bit queue
 #define SAVE_V4 0x3453444du        // 7 items and no water
-#define PROGRESS_MAGIC 0x3450444du // "MDP4"
+#define PROGRESS_MAGIC 0x3550444du // "MDP5"
+#define PROGRESS_V4 0x3450444du    // 32 blocks at most
 #define PROGRESS_V3 0x3350444du    // 7 items
 #define PROGRESS_V2 0x3250444du    // the same without the block count, with 11 blocks
 
@@ -43,10 +45,10 @@ bool gameSave(const Game *g, FILE *f) {
 bool gameLoad(Game *g, FILE *f) {
     uint32_t head[6], want[6] = {SAVE_MAGIC, sizeof(Conveyor), sizeof(Drill), sizeof(Defense), sizeof(Unit), sizeof(Drone)};
     GET(head);
-    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6, v7 = head[0] == SAVE_V7;
-    if (v4 || v5 || v6 || v7) want[0] = head[0];
+    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6, v7 = head[0] == SAVE_V7, v8 = head[0] == SAVE_V8;
+    if (v4 || v5 || v6 || v7 || v8) want[0] = head[0];
     if (memcmp(head, want, sizeof head)) return false;
-    size_t items = (v4 ? 7 : v5 ? 9 : ITEM_COUNT) * sizeof(int);
+    size_t items = (v4 ? 7 : v5 || v6 || v7 ? (v5 ? 9 : 10) : v8 ? 10 : ITEM_COUNT) * sizeof(int);
     int w, h, sector;
     GET(w); GET(h); GET(sector);
     if (w != g->w || h != g->h || sector != g->sector) return false;
@@ -70,8 +72,9 @@ bool gameLoad(Game *g, FILE *f) {
     for (int i = 0; i < g->drillCount; i++) {
         Drill *d = &g->drills[i];
         GET(*d);
+        if (!inside(g, d->x, d->y - 2) && d->tool == TOOL_LDRILL) return false;
         if (!inside(g, d->x, d->y - 1) || !inside(g, d->x + 1, d->y)
-            || (d->tool != TOOL_DRILL && d->tool != TOOL_PDRILL)) return false;
+            || d->tool < 0 || d->tool >= TOOL_COUNT || !isDrill(d->tool + 1)) return false;
         occupy(g, d->x, d->y, d->tool + 1, i);
         GET(g->damage[d->y * g->w + d->x]);
     }
@@ -129,12 +132,13 @@ bool gameLoad(Game *g, FILE *f) {
 }
 bool gameSaveUsable(FILE *f) {
     uint32_t magic;
-    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_V7 || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
+    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_V8 || magic == SAVE_V7 || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
 }
 
 bool progressWrite(const Progress *p, FILE *f) {
     uint32_t magic = PROGRESS_MAGIC, tools = TOOL_COUNT, items = ITEM_COUNT;
-    PUT(magic); PUT(tools); PUT(items); PUT(p->captured); PUT(p->researched); PUT(p->reserve); PUT(p->paid);
+    uint32_t low = (uint32_t)p->researched, high = (uint32_t)(p->researched >> 32);
+    PUT(magic); PUT(tools); PUT(items); PUT(p->captured); PUT(low); PUT(high); PUT(p->reserve); PUT(p->paid);
     return true;
 }
 
@@ -142,13 +146,14 @@ bool progressRead(Progress *p, FILE *f) {
     static uint32_t data[2048];
     size_t got = fread(data, 1, sizeof data, f);
     memset(p, 0, sizeof *p);
-    if (got >= 12 && (data[0] == PROGRESS_MAGIC || data[0] == PROGRESS_V3 || data[0] == PROGRESS_V2)) {
-        size_t tools = data[0] == PROGRESS_V2 ? 11 : data[1], items = data[0] == PROGRESS_MAGIC ? data[2] : 7;
-        size_t at = data[0] == PROGRESS_MAGIC ? 3 : data[0] == PROGRESS_V3 ? 2 : 1;
-        if (tools > TOOL_COUNT || items > ITEM_COUNT || got != (at + 2 + items * (tools + 1)) * 4) return false;
+    bool wide = data[0] == PROGRESS_MAGIC, counted = wide || data[0] == PROGRESS_V4;   // item count in the file
+    if (got >= 12 && (counted || data[0] == PROGRESS_V3 || data[0] == PROGRESS_V2)) {
+        size_t tools = data[0] == PROGRESS_V2 ? 11 : data[1], items = counted ? data[2] : 7;
+        size_t at = counted ? 3 : data[0] == PROGRESS_V3 ? 2 : 1, words = wide ? 3 : 2;
+        if (tools > TOOL_COUNT || items > ITEM_COUNT || got != (at + words + items * (tools + 1)) * 4) return false;
         p->captured = data[at];
-        p->researched = data[at + 1];
-        const uint32_t *values = data + at + 2;
+        p->researched = data[at + 1] | (wide ? (uint64_t)data[at + 2] << 32 : 0);
+        const uint32_t *values = data + at + words;
         memcpy(p->reserve, values, items * 4);
         for (size_t t = 0; t < tools; t++) memcpy(p->paid[t], values + items * (t + 1), items * 4);
     } else if (got == 56) {                              // copper-only layout

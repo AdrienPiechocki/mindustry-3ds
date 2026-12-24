@@ -22,14 +22,14 @@
 #define DRONE_TRANSFER 27.5f
 
 static const int DX[4] = {1, 0, -1, 0}, DY[4] = {0, 1, 0, -1};
-static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0, 0, 0, 3};
+static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0, 0, 0, 3, 4};
 
 void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles) {
     memset(g, 0, sizeof *g);
     g->w = w; g->h = h; g->coreX = coreX; g->coreY = coreY; g->tiles = tiles;
     g->inventory[ITEM_COPPER] = 100;
     g->coreHealth = CORE_HEALTH;
-    g->unlocked = ~0u;
+    g->unlocked = ~0ull;
     g->building = -1;
     g->drone.mineCell = -1;
     g->drone = (Drone){.x = coreX + 2.5f, .y = coreY + 0.5f, .angle = -1.5708f, .hp = DRONE_HEALTH, .mineCell = -1};
@@ -46,7 +46,9 @@ bool gameAffordable(const int *inventory, int tool) {
 
 static int toolOf(int kind) { return kind - 1; }
 static int sizeOf(int kind) { return BLOCKS[kind - 1].size; }
-static bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL; }
+bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL || kind == CELL_LDRILL; }
+bool isFactory(int kind) { return kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_ADDITIVE || kind == CELL_MULTI; }
+static bool isDrillTool(int tool) { return isDrill(tool + 1); }
 
 static bool inside(const Game *g, int x, int y) { return x >= 0 && y >= 0 && x < g->w && y < g->h; }
 static bool isCore(const Game *g, int x, int y) {
@@ -64,10 +66,10 @@ static bool isFree(const Game *g, int x, int y, bool water) {
 
 // Which item a drill with this bottom-left tile would mine, and on how many tiles.
 static int drillOre(const Game *g, int x, int y, int tool, int *amount) {
-    int tier = tool == TOOL_PDRILL ? 3 : 2;              // only the pneumatic drill digs titanium
+    int tier = tool == TOOL_LDRILL ? 4 : tool == TOOL_PDRILL ? 3 : 2, size = gameSize(tool);   // thorium needs the laser drill
     int count[ITEM_COUNT] = {0}, best = ITEM_NONE;
-    for (int dy = -1; dy <= 0; dy++)
-        for (int dx = 0; dx <= 1; dx++)
+    for (int dy = 1 - size; dy <= 0; dy++)
+        for (int dx = 0; dx < size; dx++)
             if (inside(g, x + dx, y + dy)) count[g->tiles[(y + dy) * g->w + x + dx] & 0x3f]++;
     // sand and scrap only win when there is nothing better, as in the game
     for (int i = 1; i < ITEM_COUNT; i++) {
@@ -87,7 +89,7 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
         for (int dx = 0; dx < size; dx++)
             if (!isFree(g, x + dx, y + dy, tool == TOOL_PUMP)) return false;
     if (tool == TOOL_CONVEYOR) return g->conveyorCount < MAX_CONVEYORS;
-    if (tool == TOOL_DRILL || tool == TOOL_PDRILL)
+    if (isDrillTool(tool))
         return g->drillCount < MAX_DRILLS && drillOre(g, x, y, tool, &amount) != ITEM_NONE;
     return g->defenseCount < MAX_DEFENSES;
 }
@@ -168,7 +170,7 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
     if (tool == TOOL_CONVEYOR) {
         g->conveyors[g->conveyorCount] = (Conveyor){.x = x, .y = y, .dir = dir};
         occupy(g, x, y, CELL_CONVEYOR, g->conveyorCount++);
-    } else if (tool == TOOL_DRILL || tool == TOOL_PDRILL) {
+    } else if (isDrillTool(tool)) {
         Drill d = {.x = x, .y = y, .tool = tool};
         d.item = drillOre(g, x, y, tool, &d.ores);
         g->drills[g->drillCount] = d;
@@ -176,7 +178,7 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
     } else {
         g->defenses[g->defenseCount] = (Defense){.x = x, .y = y, .angle = -1.5708f};
         if (tool == TOOL_CONDUIT) g->defenses[g->defenseCount].from = dir;
-        if (tool == TOOL_KILN || tool == TOOL_SMELTER || tool == TOOL_FACTORY) g->defenses[g->defenseCount].angle = 0;
+        if (tool == TOOL_KILN || tool == TOOL_SMELTER || isFactory(tool + 1)) g->defenses[g->defenseCount].angle = 0;
         occupy(g, x, y, tool + 1, g->defenseCount++);
     }
     queueBuild(g, y * g->w + x, tool);
@@ -285,8 +287,8 @@ static int footprint(const Game *g, int tool, int x, int y, int *cells) {
 }
 
 bool gameCanReplace(const Game *g, int tool, int x, int y) {
-    int cells[9], n = footprint(g, tool, x, y, cells), taken = 0, amount;
-    bool drill = tool == TOOL_DRILL || tool == TOOL_PDRILL;
+    int cells[25], n = footprint(g, tool, x, y, cells), taken = 0, amount;
+    bool drill = isDrillTool(tool);
     if (!n || g->state != STATE_PLAYING || !(g->unlocked >> tool & 1)) return false;
     for (int i = 0; i < n; i++) {
         if (tool == TOOL_PUMP ? !(g->tiles[cells[i]] & 0x40) : (g->tiles[cells[i]] & 0x80)) return false;
@@ -307,7 +309,7 @@ bool gameCanReplace(const Game *g, int tool, int x, int y) {
 
 bool gameReplace(Game *g, int tool, int x, int y, int dir) {
     if (gameCanReplace(g, tool, x, y)) {
-        int cells[9], n = footprint(g, tool, x, y, cells);
+        int cells[25], n = footprint(g, tool, x, y, cells);
         for (int i = 0; i < n; i++) erase(g, cells[i], true);
     }
     return gameBuild(g, tool, x, y, dir);
@@ -327,7 +329,7 @@ bool researchSpend(Progress *p, int tool, int *inventory) {
         if (give > 0) { inventory[i] -= give; p->paid[tool][i] += give; paid = true; }
         if (p->paid[tool][i] < RESEARCH[tool].cost[i]) done = false;
     }
-    if (done) p->researched |= 1u << tool;
+    if (done) p->researched |= 1ull << tool;
     return paid;
 }
 
@@ -360,12 +362,25 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
         }
         return false;
     }
-    if (kind == CELL_FACTORY) {                              // silicon in ammo, lead in from
+    if (isFactory(kind)) {                                   // up to three inputs: ammo, from, next
         Defense *k = &g->defenses[g->index[y * g->w + x]];
-        int *held = item == ITEM_SILICON ? &k->ammo : item == ITEM_LEAD ? &k->from : NULL;
-        if (!held || *held >= 2 * FACTORY_SILICON) return false;
-        (*held)++;
-        return true;
+        const UnitPlan *p = &PLANS[factoryPlan(g, k)];
+        int *held[3] = {&k->ammo, &k->from, &k->next};
+        for (int i = 0; i < 3; i++)
+            if (p->item[i] == item && *held[i] < 2 * p->amount[i]) { (*held[i])++; return true; }
+        return false;
+    }
+    if (kind == CELL_RIPPLE || kind == CELL_FUSE) {
+        Defense *t = &g->defenses[g->index[y * g->w + x]];
+        const AmmoDef *list = kind == CELL_RIPPLE ? RIPPLE_AMMO : FUSE_AMMO;
+        int max = kind == CELL_RIPPLE ? RIPPLE_MAX_AMMO : FUSE_MAX_AMMO;
+        for (int i = 0; i < 2; i++) {
+            if (list[i].item != item || (t->ammo && t->item != item) || t->ammo + list[i].multiplier > max) continue;
+            t->ammo += list[i].multiplier;
+            t->item = item;
+            return true;
+        }
+        return false;
     }
     if (kind == CELL_KILN || kind == CELL_SMELTER) {         // two inputs
         Defense *k = &g->defenses[g->index[y * g->w + x]];
@@ -566,11 +581,11 @@ void gameTick(Game *g) {
     for (int i = 0; i < g->drillCount; i++) {
         Drill *d = &g->drills[i];
         if (g->todo[d->y * g->w + d->x]) continue;
-        float need = d->tool == TOOL_PDRILL ? PDRILL_TIME + PDRILL_HARDNESS_TIME * HARDNESS[d->item]
-                                            : DRILL_TIME + DRILL_HARDNESS_TIME * HARDNESS[d->item];
+        float need = (d->tool == TOOL_LDRILL ? LDRILL_TIME : d->tool == TOOL_PDRILL ? PDRILL_TIME : DRILL_TIME)
+                   + DRILL_HARDNESS_TIME * HARDNESS[d->item];
         if (d->stored < DRILL_STORAGE) {
             // water speeds a drill up
-            float use = d->tool == TOOL_PDRILL ? PDRILL_WATER : DRILL_WATER, boost = 1;
+            float use = d->tool == TOOL_LDRILL ? LDRILL_WATER : d->tool == TOOL_PDRILL ? PDRILL_WATER : DRILL_WATER, boost = 1;
             int at = d->y * g->w + d->x;
             if (g->liquid[at] >= use) { g->liquid[at] -= use; boost = DRILL_BOOST; }
             d->progress += d->ores * boost;

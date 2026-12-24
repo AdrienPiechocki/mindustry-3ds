@@ -5,7 +5,10 @@
 #include <stdint.h>
 #include <stdio.h>
 
-enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM_GRAPHITE, ITEM_METAGLASS, ITEM_SILICON, ITEM_TITANIUM, ITEM_COUNT };
+enum { ITEM_NONE, ITEM_COPPER, ITEM_LEAD, ITEM_SAND, ITEM_COAL, ITEM_SCRAP, ITEM_GRAPHITE, ITEM_METAGLASS, ITEM_SILICON, ITEM_TITANIUM, ITEM_THORIUM, ITEM_COUNT };
+enum { UNIT_DAGGER, UNIT_MACE, UNIT_FLARE, UNIT_CRAWLER,
+       UNIT_ZENITH, UNIT_NOVA, UNIT_ATRAX, UNIT_SPIROCT,
+       UNIT_FORTRESS, UNIT_HORIZON, UNIT_PULSAR };     // the others follow, see gen_blocks.py
 #include "blocks_gen.h"
 #include "sectors_gen.h"
 
@@ -18,22 +21,23 @@ enum { TOOL_CONVEYOR, TOOL_DRILL, TOOL_DUO, TOOL_WALL, TOOL_ROUTER, TOOL_JUNCTIO
        TOOL_BIGWALL, TOOL_SCATTER, TOOL_SCORCH, TOOL_PRESS, TOOL_PDRILL,
        TOOL_NODE, TOOL_GENERATOR, TOOL_MENDER,
        TOOL_PUMP, TOOL_CONDUIT, TOOL_LROUTER, TOOL_LJUNCTION, TOOL_STEAM, TOOL_KILN, TOOL_SMELTER,
-       TOOL_HAIL, TOOL_SALVO, TOOL_FACTORY, TOOL_COUNT };
+       TOOL_HAIL, TOOL_SALVO, TOOL_FACTORY,
+       TOOL_LDRILL, TOOL_TIWALL, TOOL_TIBIG, TOOL_THWALL, TOOL_THBIG, TOOL_ARC, TOOL_LANCER, TOOL_RIPPLE, TOOL_FUSE,
+       TOOL_AIR, TOOL_ADDITIVE, TOOL_MULTI, TOOL_COUNT };
 enum { DIR_EAST, DIR_SOUTH, DIR_WEST, DIR_NORTH };   // screen directions
 enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, CELL_JUNCTION,
        CELL_BIGWALL, CELL_SCATTER, CELL_SCORCH, CELL_PRESS, CELL_PDRILL,
        CELL_NODE, CELL_GENERATOR, CELL_MENDER,
        CELL_PUMP, CELL_CONDUIT, CELL_LROUTER, CELL_LJUNCTION, CELL_STEAM, CELL_KILN, CELL_SMELTER,
-       CELL_HAIL, CELL_SALVO, CELL_FACTORY };   // always tool + 1
-enum { UNIT_DAGGER, UNIT_MACE, UNIT_FLARE, UNIT_CRAWLER,
-       UNIT_ZENITH, UNIT_NOVA, UNIT_ATRAX, UNIT_SPIROCT,
-       UNIT_FORTRESS, UNIT_HORIZON, UNIT_PULSAR };     // the others follow, see gen_blocks.py
+       CELL_HAIL, CELL_SALVO, CELL_FACTORY,
+       CELL_LDRILL, CELL_TIWALL, CELL_TIBIG, CELL_THWALL, CELL_THBIG, CELL_ARC, CELL_LANCER, CELL_RIPPLE, CELL_FUSE,
+       CELL_AIR, CELL_ADDITIVE, CELL_MULTI };   // always tool + 1
 enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 
 #define MAX_DEFENSES 2048
 #define MAX_FOES 16384
 #define MAX_CORES 32
-#define MAX_ALLIES 16
+#define MAX_ALLIES 32
 #define MAX_UNITS 384
 #define MAX_SPAWNS 32
 #define MAX_PENDING 4096
@@ -80,14 +84,15 @@ typedef struct {
 
 // Campaign progress, shared by every sector.
 typedef struct {
-    uint32_t captured, researched;     // one bit per sector, one per block
+    uint32_t captured;                 // one bit per sector
+    uint64_t researched;               // one bit per block
     int reserve[ITEM_COUNT];           // brought back from captured sectors
     int paid[TOOL_COUNT][ITEM_COUNT];  // partial research, as in the game
 } Progress;
 
 typedef struct {
     int w, h, coreX, coreY;
-    uint32_t unlocked;                 // blocks that may be built, one bit per tool
+    uint64_t unlocked;                 // blocks that may be built, one bit per tool
     const uint8_t *tiles;              // bit 7 solid, low bits item
     uint8_t kind[MAX_SIDE * MAX_SIDE];
     uint16_t index[MAX_SIDE * MAX_SIDE];
@@ -152,6 +157,9 @@ bool researchSpend(Progress *p, int tool, int *inventory);       // true if anyt
 bool sectorUnlocked(const Progress *p, int sector);
 bool unitFlies(int type);
 bool isTurret(int kind);
+bool isDrill(int kind);
+bool isFactory(int kind);
+int factoryPlan(const Game *g, const Defense *d);   // the PLANS entry it is working on
 bool powerLinked(const Game *g, const Defense *a, const Defense *b);    // wired together directly
 bool gameReady(const Game *g, int cell);             // false while still under construction
 void gameSetSpawn(Game *g, int x, int y);          // a single spawn point
