@@ -163,7 +163,8 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
             const int *art = kind == CELL_DUO ? SPR_DUO : kind == CELL_SCATTER ? SPR_SCATTER
                            : kind == CELL_HAIL ? SPR_HAIL : kind == CELL_SALVO ? SPR_SALVO : kind == CELL_ARC ? SPR_ARC
                            : kind == CELL_LANCER ? SPR_LANCER : kind == CELL_RIPPLE ? SPR_RIPPLE
-                           : kind == CELL_FUSE ? SPR_FUSE : SPR_SCORCH;
+                           : kind == CELL_FUSE ? SPR_FUSE : kind == CELL_WAVE ? SPR_WAVE : kind == CELL_TSUNAMI ? SPR_TSUNAMI : kind == CELL_PARALLAX ? SPR_PARALLAX : kind == CELL_SEGMENT ? SPR_SEGMENT : kind == CELL_SWARMER ? SPR_SWARMER : kind == CELL_CYCLONE ? SPR_CYCLONE : kind == CELL_SPECTRE ? SPR_SPECTRE : kind == CELL_MELTDOWN ? SPR_MELTDOWN : kind == CELL_FORESHADOW ? SPR_FORESHADOW
+                           : SPR_SCORCH;
             if (kind == CELL_FUSE && d->progress > 0)
                 for (int k = -1; k <= 1; k++)
                     C2D_DrawLine(cx, cy, C2D_Color32(255, 220, 140, 220),
@@ -180,11 +181,24 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
             sprite(sheet, art[1], cx, cy, d->angle + (float)M_PI / 2, 0.65f, NULL);
             int wanted = kind == CELL_DUO || kind == CELL_SALVO ? ITEM_COPPER : kind == CELL_SCATTER ? ITEM_LEAD
                        : kind == CELL_HAIL ? ITEM_GRAPHITE : ITEM_COAL;
-            if (kind == CELL_ARC || kind == CELL_LANCER) {      // red dot: no power
+            if (kind == CELL_MELTDOWN && d->ammo > 0) {
+                float reach = MELTDOWN_RANGE * TILE, bx = cx + cosf(d->angle) * reach, by = cy + sinf(d->angle) * reach;
+                C2D_DrawLine(cx, cy, C2D_Color32(236, 116, 88, 200), bx, by, C2D_Color32(236, 116, 88, 120), 9, 0.77f);
+                C2D_DrawLine(cx, cy, C2D_Color32(255, 255, 255, 230), bx, by, C2D_Color32(255, 255, 255, 150), 3, 0.78f);
+            }
+            if (kind == CELL_PARALLAX && d->progress > 0)
+                C2D_DrawLine(cx, cy, C2D_Color32(160, 190, 255, 200), cx + cosf(d->angle) * d->progress * TILE,
+                             cy + sinf(d->angle) * d->progress * TILE, C2D_Color32(160, 190, 255, 120), 3, 0.77f);
+            if (kind == CELL_WAVE || kind == CELL_TSUNAMI) {      // dry
+                if (game.liquid[cell] < 1) C2D_DrawCircleSolid(cx + size * 5, cy - size * 5, 0.7f, 3, C2D_Color32(80, 130, 240, 255));
+            } else if (kind == CELL_ARC || kind == CELL_LANCER || kind == CELL_PARALLAX || kind == CELL_SEGMENT || kind == CELL_MELTDOWN) {
                 if (d->item <= 0) C2D_DrawCircleSolid(cx + size * 5, cy - size * 5, 0.7f, 2, C2D_Color32(240, 70, 70, 255));
             } else {
                 if (kind == CELL_RIPPLE) wanted = ITEM_GRAPHITE;
                 if (kind == CELL_FUSE) wanted = ITEM_TITANIUM;
+                if (kind == CELL_SWARMER || kind == CELL_FORESHADOW) wanted = ITEM_SURGE;
+                if (kind == CELL_CYCLONE) wanted = ITEM_METAGLASS;
+                if (kind == CELL_SPECTRE) wanted = ITEM_GRAPHITE;
                 if (!d->ammo) sprite(sheet, SPR_ITEM[wanted - 1], cx + size * 5, cy - size * 5, 0, 0.7f, NULL);
             }
         } else if (kind == CELL_CONDUIT) {
@@ -197,8 +211,20 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
             if (full > 0.01f)
                 C2D_DrawRectSolid(cx - 4, cy - 4, 0.56f, 8, 8, game.fluid[cell] == FLUID_OIL ? C2D_Color32(49, 49, 49, 255) : C2D_Color32(89, 122, 232, (u8)(90 + 165 * (full > 1 ? 1 : full))));
             sprite(sheet, SPR_PIPE[shape], cx, cy, turn, 0.6f, NULL);
+        } else if (kind == CELL_DOOR || kind == CELL_BIGDOOR) {
+            const int *art = kind == CELL_DOOR ? SPR_DOOR : SPR_BIGDOOR;
+            sprite(sheet, art[d->item ? 1 : 0], cx, cy, 0, 0.55f, NULL);
+        } else if (kind == CELL_REPAIR || kind == CELL_REPAIRTURRET) {
+            const int *art = kind == CELL_REPAIR ? SPR_REPAIR : SPR_REPAIRTURRET;
+            sprite(sheet, art[0], cx, cy, 0, 0.55f, NULL);
+            sprite(sheet, art[1], cx, cy, d->angle + (float)M_PI / 2, 0.6f, NULL);
         } else {
             blockIcon(sheet, kind - 1, cx, cy);
+            if (kind == CELL_FORCE && !d->next && d->item > 0 && !game.todo[cell]) {      // its shield
+                C2D_DrawCircleSolid(cx, cy, 0.8f, FORCE_RADIUS * TILE, C2D_Color32(255, 211, 127, 30));
+            }
+            if ((isCrafter(kind) && d->angle <= 0) || ((kind >= CELL_MENDPRO && kind <= CELL_REPAIRTURRET) && d->item <= 0))
+                C2D_DrawCircleSolid(cx + size * 5, cy - size * 5, 0.7f, 2, C2D_Color32(240, 70, 70, 255));
             if (kind == CELL_PRESS && d->ammo < PRESS_COAL)
                 sprite(sheet, SPR_ITEM[ITEM_COAL - 1], cx + 10, cy - 10, 0, 0.7f, NULL);
             if (kind == CELL_GENERATOR && !d->ammo && d->progress <= 0)
@@ -414,7 +440,8 @@ static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, i
         &SPR_HAIL[1], &SPR_SALVO[1], SPR_FACTORY,
         SPR_LDRILL, SPR_TIWALL, SPR_TIBIG, SPR_THWALL, SPR_THBIG, &SPR_ARC[1], &SPR_LANCER[1], &SPR_RIPPLE[1], &SPR_FUSE[1],
         SPR_AIR, SPR_ADDITIVE, SPR_MULTI, SPR_TICONVEYOR, SPR_BRIDGE, SPR_SORTER, SPR_INVSORTER, SPR_OVERFLOW, SPR_UNDERFLOW,
-        SPR_DISTRIBUTOR, SPR_CONTAINER, SPR_VAULT, SPR_UNLOADER, SPR_BCONDUIT, SPR_BATTERY, SPR_BIGBATTERY, SPR_BIGNODE, SPR_SOLAR};
+        SPR_DISTRIBUTOR, SPR_CONTAINER, SPR_VAULT, SPR_UNLOADER, SPR_BCONDUIT, SPR_BATTERY, SPR_BIGBATTERY, SPR_BIGNODE, SPR_SOLAR,
+        &SPR_WAVE[1], &SPR_TSUNAMI[1], &SPR_PARALLAX[1], &SPR_SEGMENT[1], &SPR_SWARMER[1], &SPR_CYCLONE[1], &SPR_SPECTRE[1], &SPR_MELTDOWN[1], &SPR_FORESHADOW[1], SPR_MINE, SPR_DOOR, SPR_BIGDOOR, SPR_SCWALL, SPR_SCBIG, SPR_PLWALL, SPR_PLBIG, SPR_SUWALL, SPR_SUBIG, SPR_PHWALL, SPR_PHBIG, SPR_MENDPRO, SPR_OVERDRIVE, SPR_DOME, SPR_FORCE, &SPR_REPAIR[1], &SPR_REPAIRTURRET[1], SPR_EXTRACTOR, SPR_COMPRESSOR, SPR_SURGE, SPR_WEAVER};
     int size = gameSize(tool), ghost = *GHOST[tool];
     float px = x * TILE - camX, py = (y - size + 1) * TILE - camY, side = size * TILE;
     bool directed = isBelt(tool + 1) || tool == TOOL_CONDUIT;
@@ -469,12 +496,15 @@ static void pane(float x, float y, float w, float h) {
 #define B(tool) ((tool) + 1)
 static const int MENU[10][PALETTE_COLS * PALETTE_ROWS] = {
     [0] = {B(TOOL_DUO), B(TOOL_SCATTER), B(TOOL_SCORCH), B(TOOL_HAIL), B(TOOL_SALVO),
-           B(TOOL_ARC), B(TOOL_LANCER), B(TOOL_RIPPLE), B(TOOL_FUSE)}, [1] = {B(TOOL_DRILL), B(TOOL_PDRILL), B(TOOL_LDRILL)},
+           B(TOOL_ARC), B(TOOL_LANCER), B(TOOL_RIPPLE), B(TOOL_FUSE),
+           B(TOOL_WAVE), B(TOOL_TSUNAMI), B(TOOL_PARALLAX), B(TOOL_SEGMENT), B(TOOL_SWARMER), B(TOOL_CYCLONE), B(TOOL_SPECTRE), B(TOOL_MELTDOWN), B(TOOL_FORESHADOW)}, [1] = {B(TOOL_DRILL), B(TOOL_PDRILL), B(TOOL_LDRILL), B(TOOL_EXTRACTOR)},
     [2] = {B(TOOL_CONVEYOR), B(TOOL_TICONVEYOR), B(TOOL_JUNCTION), B(TOOL_BRIDGE), B(TOOL_ROUTER), B(TOOL_DISTRIBUTOR),
-           B(TOOL_SORTER), B(TOOL_INVSORTER), B(TOOL_OVERFLOW), B(TOOL_UNDERFLOW), B(TOOL_UNLOADER)}, [5] = {B(TOOL_WALL), B(TOOL_BIGWALL), B(TOOL_TIWALL), B(TOOL_TIBIG), B(TOOL_THWALL), B(TOOL_THBIG)}, [6] = {B(TOOL_PRESS), B(TOOL_SMELTER), B(TOOL_KILN)},
+           B(TOOL_SORTER), B(TOOL_INVSORTER), B(TOOL_OVERFLOW), B(TOOL_UNDERFLOW), B(TOOL_UNLOADER)}, [5] = {B(TOOL_WALL), B(TOOL_BIGWALL), B(TOOL_TIWALL), B(TOOL_TIBIG), B(TOOL_THWALL), B(TOOL_THBIG),
+           B(TOOL_DOOR), B(TOOL_BIGDOOR), B(TOOL_SCWALL), B(TOOL_SCBIG), B(TOOL_PLWALL), B(TOOL_PLBIG), B(TOOL_SUWALL), B(TOOL_SUBIG), B(TOOL_PHWALL), B(TOOL_PHBIG)}, [6] = {B(TOOL_PRESS), B(TOOL_SMELTER), B(TOOL_KILN), B(TOOL_COMPRESSOR), B(TOOL_SURGE), B(TOOL_WEAVER)},
     [3] = {B(TOOL_PUMP), B(TOOL_CONDUIT), B(TOOL_LJUNCTION), B(TOOL_LROUTER), B(TOOL_BCONDUIT)},
     [4] = {B(TOOL_NODE), B(TOOL_BIGNODE), B(TOOL_BATTERY), B(TOOL_BIGBATTERY), B(TOOL_GENERATOR), B(TOOL_STEAM),
-           B(TOOL_SOLAR)}, [7] = {B(TOOL_FACTORY), B(TOOL_AIR), B(TOOL_ADDITIVE), B(TOOL_MULTI)}, [8] = {B(TOOL_MENDER), B(TOOL_CONTAINER), B(TOOL_VAULT)}};
+           B(TOOL_SOLAR)}, [7] = {B(TOOL_FACTORY), B(TOOL_AIR), B(TOOL_ADDITIVE), B(TOOL_MULTI)}, [8] = {B(TOOL_MENDER), B(TOOL_MENDPRO), B(TOOL_OVERDRIVE), B(TOOL_DOME), B(TOOL_FORCE), B(TOOL_REPAIR),
+           B(TOOL_REPAIRTURRET), B(TOOL_MINE), B(TOOL_CONTAINER), B(TOOL_VAULT)}};
 
 static int categoryOf(int tool) {
     for (int c = 0; c < 10; c++)
@@ -490,10 +520,12 @@ static void drawBlock(C2D_SpriteSheet sheet, int tool, float cx, float cy, float
         SPR_LDRILL, SPR_TIWALL, SPR_TIBIG, SPR_THWALL, SPR_THBIG, SPR_ARC, SPR_LANCER, SPR_RIPPLE, SPR_FUSE,
         SPR_AIR, SPR_ADDITIVE, SPR_MULTI, SPR_TICONVEYOR, SPR_BRIDGE, SPR_SORTER, SPR_INVSORTER, SPR_OVERFLOW,
         SPR_UNDERFLOW, SPR_DISTRIBUTOR, SPR_CONTAINER, SPR_VAULT, SPR_UNLOADER, SPR_BCONDUIT, SPR_BATTERY, SPR_BIGBATTERY,
-        SPR_BIGNODE, SPR_SOLAR};
+        SPR_BIGNODE, SPR_SOLAR,
+        SPR_WAVE, SPR_TSUNAMI, SPR_PARALLAX, SPR_SEGMENT, SPR_SWARMER, SPR_CYCLONE, SPR_SPECTRE, SPR_MELTDOWN, SPR_FORESHADOW, SPR_MINE, SPR_DOOR, SPR_BIGDOOR, SPR_SCWALL, SPR_SCBIG, SPR_PLWALL, SPR_PLBIG, SPR_SUWALL, SPR_SUBIG, SPR_PHWALL, SPR_PHBIG, SPR_MENDPRO, SPR_OVERDRIVE, SPR_DOME, SPR_FORCE, SPR_REPAIR, SPR_REPAIRTURRET, SPR_EXTRACTOR, SPR_COMPRESSOR, SPR_SURGE, SPR_WEAVER};
     int layers = isDrill(tool + 1) ? 3 : isTurret(tool + 1) && tool != TOOL_DUO ? 2
                : tool == TOOL_DUO || tool == TOOL_SCATTER || tool == TOOL_SCORCH
-               || tool == TOOL_CONDUIT || tool == TOOL_LROUTER || tool == TOOL_HAIL || tool == TOOL_SALVO ? 2 : 1;
+               || tool == TOOL_CONDUIT || tool == TOOL_LROUTER || tool == TOOL_HAIL || tool == TOOL_SALVO
+               || tool == TOOL_REPAIR || tool == TOOL_REPAIRTURRET ? 2 : 1;
     float side = gameSize(tool) * TILE, scale = box && side > box ? box / side : 1;     // every layer alike
     for (int i = 0; i < layers; i++) {
         C2D_Image img = C2D_SpriteSheetGetImage(sheet, ART[tool][i]);
@@ -515,7 +547,8 @@ static const char *BLOCK_NAMES[2][TOOL_COUNT] = {{"Conveyor", "Mechanical Drill"
     "Laser Drill", "Titanium Wall", "Large Titanium Wall", "Thorium Wall", "Large Thorium Wall", "Arc", "Lancer",
     "Ripple", "Fuse", "Air Factory", "Additive Reconstr.", "Multiplic. Reconstr.",
     "Titanium Conveyor", "Bridge Conveyor", "Sorter", "Inverted Sorter", "Overflow Gate", "Underflow Gate", "Distributor",
-    "Container", "Vault", "Unloader", "Bridge Conduit", "Battery", "Large Battery", "Large Power Node", "Solar Panel"},
+    "Container", "Vault", "Unloader", "Bridge Conduit", "Battery", "Large Battery", "Large Power Node", "Solar Panel",
+    "Wave", "Tsunami", "Parallax", "Segment", "Swarmer", "Cyclone", "Spectre", "Meltdown", "Foreshadow", "Shock Mine", "Door", "Large Door", "Scrap Wall", "Large Scrap Wall", "Plastanium Wall", "Large Plastanium Wall", "Surge Wall", "Large Surge Wall", "Phase Wall", "Large Phase Wall", "Mend Projector", "Overdrive Projector", "Overdrive Dome", "Force Projector", "Repair Point", "Repair Turret", "Oil Extractor", "Plastanium Compressor", "Surge Smelter", "Phase Weaver"},
     {"Convoyeur", "Foreuse méca.", "Duo", "Mur de cuivre", "Routeur",
     "Jonction", "Grand mur", "Scatter", "Scorch", "Presse graphite", "Foreuse pneu.",
     "Nœud électrique", "Générateur", "Réparateur",
@@ -523,7 +556,8 @@ static const char *BLOCK_NAMES[2][TOOL_COUNT] = {{"Conveyor", "Mechanical Drill"
     "Foreuse laser", "Mur de titane", "Grand mur titane", "Mur de thorium", "Grand mur thorium", "Arc", "Lancer",
     "Ripple", "Fuse", "Usine aérienne", "Reconstr. additif", "Reconstr. multi.",
     "Convoyeur titane", "Pont", "Trieur", "Trieur inversé", "Trop-plein", "Sous-plein", "Distributeur",
-    "Conteneur", "Coffre-fort", "Déchargeur", "Pont à eau", "Batterie", "Grande batterie", "Grand nœud", "Panneau solaire"}};
+    "Conteneur", "Coffre-fort", "Déchargeur", "Pont à eau", "Batterie", "Grande batterie", "Grand nœud", "Panneau solaire",
+    "Vague", "Tsunami", "Parallaxe", "Segment", "Essaim", "Cyclone", "Spectre", "Fusion", "Présage", "Mine à arcs", "Porte", "Grande porte", "Mur de ferraille", "Grand mur ferraille", "Mur de plastanium", "Grand mur plastanium", "Mur superchargé", "Grand mur superchargé", "Mur phasé", "Grand mur phasé", "Projecteur soin", "Accélérateur", "Dôme accélérateur", "Champ de force", "Point de réparation", "Tourelle réparation", "Extracteur pétrole", "Compresseur plastanium", "Fonderie alliage", "Tisseuse de phase"}};
 
 
 // "85 [copper] 45 [lead]": each resource of a cost, red when there is not enough of it.
@@ -546,6 +580,18 @@ static void drawCost(C2D_SpriteSheet sheet, float x, float y, const int *cost, c
 static bool bitsNone(const Bits *b) {
     for (int i = 0; i < TOOL_WORDS; i++) if (b->word[i]) return false;
     return true;
+}
+
+// The side grid holds twelve blocks: a longer category shows eleven at a time.
+static int countOf(int category) {
+    int n = 0;
+    while (MENU[category][n]) n++;
+    return n;
+}
+static int perPage(int category) { return countOf(category) > 12 ? 11 : 12; }
+static int pageOf(int category, int tool) {
+    for (int i = 0; MENU[category][i]; i++) if (MENU[category][i] == B(tool)) return i / perPage(category);
+    return 0;
 }
 
 static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
@@ -599,11 +645,13 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
     pane(PANEL_X, GRID_Y, 4 * CELL + 2, 150);
     pane(CAT_X, GRID_Y, 2 * CELL, 150);
     int category = categoryOf(tool);
-    for (int i = 0; i < 12 && MENU[category][i]; i++) {
+    int page = pageOf(category, tool), per = perPage(category);
+    if (per < 12) text(PANEL_X + 2 + 3 * CELL + 6, GRID_Y + 2 + 2 * CELL + 4, 0.55f, ACCENT, "»");
+    for (int i = 0; i < per && MENU[category][page * per + i]; i++) {
         float x = PANEL_X + 2 + (i % 4) * CELL, y = GRID_Y + 2 + (i / 4) * CELL;
-        if (!(bitHas(&game.unlocked, MENU[category][i] - 1))) continue;
-        blockThumb(sheet, MENU[category][i] - 1, x + CELL / 2, y + CELL / 2, CELL - 4);
-        if (MENU[category][i] == B(tool)) frameRect(x, y, CELL, CELL, ACCENT);
+        if (!(bitHas(&game.unlocked, MENU[category][page * per + i] - 1))) continue;
+        blockThumb(sheet, MENU[category][page * per + i] - 1, x + CELL / 2, y + CELL / 2, CELL - 4);
+        if (MENU[category][page * per + i] == B(tool)) frameRect(x, y, CELL, CELL, ACCENT);
     }
     if (bitsNone(&game.unlocked)) text(PANEL_X + 8, GRID_Y + 40, 0.42f, ACCENT, L("No block yet:\nopen the tech\ntree below.", "Aucun bloc :\nouvre l'arbre\nci-dessous."));
     for (int i = 0; i < 10; i++) {
@@ -626,11 +674,18 @@ static void drawMenu(C2D_SpriteSheet sheet, int tool, int dir, bool paused) {
 static int menuBlockAt(int px, int py, int tool) {
     if (px < PANEL_X + 2 || px >= CAT_X || py < GRID_Y + 2 || py >= GRID_Y + 2 + 3 * CELL) return -1;
     int i = (py - GRID_Y - 2) / CELL * 4 + (px - PANEL_X - 2) / CELL, c = categoryOf(tool);
-    int block = MENU[c][i] - 1;
+    if (i >= perPage(c)) return -1;
+    int block = MENU[c][pageOf(c, tool) * perPage(c) + i] - 1;
     return block >= 0 && (bitHas(&game.unlocked, block)) ? block : -1;
 }
 
 static bool touchMenu(int px, int py, int *tool, int *dir, bool *paused) {
+    int c = categoryOf(*tool);                            // the square that turns the page
+    if (perPage(c) < 12 && px >= PANEL_X + 2 + 3 * CELL && px < CAT_X && py >= GRID_Y + 2 + 2 * CELL && py < GRID_Y + 2 + 3 * CELL) {
+        int next = (pageOf(c, *tool) + 1) * perPage(c);
+        *tool = MENU[c][next < countOf(c) ? next : 0] - 1;
+        return true;
+    }
     if (py < 44 && px < 40) { *paused = !*paused; return true; }
     if (py < 44 && px > 108 && px < PANEL_X) { if (!*paused) gameCallWave(&game); return true; }
     if (px >= PANEL_X && py >= 46 && py < GRID_Y) { *dir = (*dir + 1) % 4; return true; }
@@ -735,6 +790,7 @@ static void touchPalette(int px, int py, int *tool, int *tab, bool *erasing, boo
 static bool isWindow(int x, int y) {
     if (x < 0 || y < 0 || x >= game.w || y >= game.h) return false;
     int kind = game.kind[y * game.w + x];
+    if (kind == CELL_DOOR || kind == CELL_BIGDOOR) return false;
     return gameConfigurable(&game, x, y) || kind == CELL_CONTAINER || kind == CELL_VAULT;
 }
 
@@ -742,10 +798,10 @@ static void drawPicker(C2D_SpriteSheet sheet, int cell) {
     int x = cell % game.w, y = cell / game.w, kind = game.kind[cell];
     const Defense *d = &game.defenses[game.index[cell]];
     bool choose = gameConfigurable(&game, x, y);
-    pane(PICK_X, PICK_Y, 240, 108);
+    pane(PICK_X, PICK_Y, 240, 128);
     text(PICK_X + 10, PICK_Y + 6, 0.43f, ACCENT, BLOCK_NAMES[settings.french][kind - 1]);
     for (int item = 1; item <= ITEM_COUNT; item++) {
-        float cx = PICK_X + 20 + (item - 1) % 6 * 40, cy = PICK_Y + 38 + (item - 1) / 6 * 42;
+        float cx = PICK_X + 20 + (item - 1) % 6 * 40, cy = PICK_Y + 36 + (item - 1) / 6 * 34;
         if (item == ITEM_COUNT) {
             if (choose) text(cx - 6, cy - 9, 0.55f, C2D_Color32(240, 90, 90, 255), "X");     // no item
         } else {
@@ -763,8 +819,8 @@ static void drawPicker(C2D_SpriteSheet sheet, int cell) {
 // A touch while the window is open: pick an item, or close it.
 static int touchPicker(int px, int py, int cell) {
     int x = cell % game.w, y = cell / game.w;
-    int column = (px - PICK_X) / 40, row = (py - PICK_Y - 18) / 42;
-    if (!gameConfigurable(&game, x, y) || px < PICK_X || py < PICK_Y + 18 || column > 5 || row > 1) return -1;
+    int column = (px - PICK_X) / 40, row = (py - PICK_Y - 19) / 34;
+    if (!gameConfigurable(&game, x, y) || px < PICK_X || py < PICK_Y + 19 || column > 5 || row > 2) return -1;
     int item = row * 6 + column + 1;
     if (item > ITEM_COUNT) return cell;
     gameConfigure(&game, x, y, item == ITEM_COUNT ? 0 : item);
@@ -1411,7 +1467,10 @@ int main(void) {
                     tx = tx < 0 ? 0 : tx > mapW - 3 ? mapW - 3 : tx;
                     ty = ty < 2 ? 2 : ty > mapH - 1 ? mapH - 1 : ty;
                     int px = (int)(wx / TILE), py = (int)(wy / TILE);       // the tile under the stylus
-                    if (fresh && !erasing && isWindow(px, py)) {             // look into it
+                    int under = px >= 0 && py >= 0 && px < game.w && py < game.h ? game.kind[py * game.w + px] : CELL_EMPTY;
+                    if (fresh && !erasing && (under == CELL_DOOR || under == CELL_BIGDOOR)) {
+                        gameConfigure(&game, px, py, !game.defenses[game.index[py * game.w + px]].item);
+                    } else if (fresh && !erasing && isWindow(px, py)) {             // look into it
                         window = game.index[py * game.w + px];
                         window = game.defenses[window].y * game.w + game.defenses[window].x;
                     } else if (fresh) { startX = tx; startY = ty; drawing = true; }

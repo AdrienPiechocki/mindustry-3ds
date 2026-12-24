@@ -18,7 +18,8 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "hail", "salvo", "ground-factory",
          "laser-drill", "titanium-wall", "titanium-wall-large", "thorium-wall", "thorium-wall-large", "arc", "lancer", "ripple", "fuse", "air-factory", "additive-reconstructor", "multiplicative-reconstructor",
          "titanium-conveyor", "bridge-conveyor", "sorter", "inverted-sorter", "overflow-gate", "underflow-gate", "distributor",
-         "container", "vault", "unloader", "bridge-conduit", "battery", "battery-large", "power-node-large", "solar-panel"]
+         "container", "vault", "unloader", "bridge-conduit", "battery", "battery-large", "power-node-large", "solar-panel",
+         "wave", "tsunami", "parallax", "segment", "swarmer", "cyclone", "spectre", "meltdown", "foreshadow", "shock-mine", "door", "door-large", "scrap-wall", "scrap-wall-large", "plastanium-wall", "plastanium-wall-large", "surge-wall", "surge-wall-large", "phase-wall", "phase-wall-large", "mend-projector", "overdrive-projector", "overdrive-dome", "force-projector", "repair-point", "repair-turret", "oil-extractor", "plastanium-compressor", "surge-smelter", "phase-weaver"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy"]     # ids 1..13
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
 def amounts(stacks):
@@ -246,5 +247,86 @@ for n in NAMES:
     out.append(f'    {{{amounts(node["requirements"])}, {NAMES.index(parent) if parent else -1}, '
                f'{need[0] if need else -1}}},  // {n}')
 out.append("};")
+# the heavier turrets: what they burn and fire
+def cooling(n):
+    use = next((c["amount"] for c in blocks[n]["consumers"] if c["class"] in ("ConsumeCoolant", "ConsumeLiquid")), 0)
+    return use, use * blocks[n].get("coolantMultiplier", 1) * 0.4
+for key, name in (("SWARMER", "swarmer"), ("CYCLONE", "cyclone"), ("SPECTRE", "spectre"), ("MELTDOWN", "meltdown"), ("FORESHADOW", "foreshadow")):
+    use, more = cooling(name)
+    out.append(f"#define {key}_COOLANT ((float){use:.7f})")
+    out.append(f"#define {key}_COOLING ((float){more:.6f})")
+for key, name in (("WAVE", "wave"), ("TSUNAMI", "tsunami"), ("PARALLAX", "parallax"), ("SEGMENT", "segment"), ("SWARMER", "swarmer"),
+                  ("CYCLONE", "cyclone"), ("SPECTRE", "spectre"), ("MELTDOWN", "meltdown"), ("FORESHADOW", "foreshadow")):
+    b = blocks[name]
+    out.append(f"#define {key}_RANGE ((float){b['range'] / 8:g})")
+    out.append(f"#define {key}_RELOAD {round(b.get('reload') or 1)}")
+    if "maxAmmo" in b: out.append(f"#define {key}_MAX_AMMO {b['maxAmmo']}")
+for key, name in (("PARALLAX", "parallax"), ("SEGMENT", "segment"), ("MELTDOWN", "meltdown"), ("FORESHADOW", "foreshadow")):
+    out.append(f"#define {key}_POWER ((float){power_use(blocks[name]):g})")
+out.append(f"#define PARALLAX_DAMAGE ((float){blocks['parallax']['damage']:g})")
+out.append(f"#define SEGMENT_DAMAGE ((float){blocks['segment']['bulletDamage']:g})")
+out.append(f"#define MELTDOWN_DAMAGE ((float){blocks['meltdown']['shootType']['damage']:g})")
+out.append(f"#define MELTDOWN_DURATION {int(blocks['meltdown']['shootDuration'])}")
+out.append(f"#define FORESHADOW_DAMAGE ((float){dict(blocks['foreshadow']['ammoTypes'])['surge-alloy']['damage']:g})")
+out.append(f"#define FORESHADOW_AMMO_PER_SHOT {blocks['foreshadow']['ammoPerShot']}")
+out.append(f"#define SWARMER_SHOTS {blocks['swarmer']['shoot']['shots']}")
+# item, units per item, ticks between shots, speed, direct and splash damage, radius, homing, fragments and their damage, pierced
+out.append("typedef struct { int item, multiplier, reload; float speed, damage, splash, radius, homing; int frags; float fragDamage; int pierce; } ShellDef;")
+for name, items in (("swarmer", ("surge-alloy",)), ("cyclone", ("metaglass", "plastanium", "surge-alloy")), ("spectre", ("graphite", "thorium"))):
+    types, key = dict(blocks[name]["ammoTypes"]), name.upper()
+    out.append(f"#define {key}_AMMOS {len(items)}")
+    out.append(f"static const ShellDef {key}_AMMO[{len(items)}] = {{")
+    for item in items:
+        a = types[item]
+        frags = a.get("fragBullets", 0) if a.get("fragBullet") else 0
+        out.append(f"    {{ITEM_{item.upper().replace('-ALLOY', '')}, {int(a['ammoMultiplier'])}, {max(1, round(blocks[name]['reload'] / a.get('reloadMultiplier', 1)))}, "
+                   f"(float){a['speed'] / 8:g}, (float){a['damage']:g}, (float){max(a.get('splashDamage', 0), 0):g}, "
+                   f"(float){max(a.get('splashDamageRadius', 0), 0) / 8:g}, (float){a.get('homingPower', 0):g}, "
+                   f"{frags}, (float){(a.get('fragBullet') or {}).get('damage', 0) if frags else 0:g}, {max(a.get('pierceCap', 1), 1)}}},")
+    out.append("};")
+# walls with a trick, mines and projectors
+sw, ph, mine = blocks["surge-wall"], blocks["phase-wall"], blocks["shock-mine"]
+out.append(f"#define SURGE_LIGHTNING_CHANCE ((float){sw['lightningChance']:g})")
+out.append(f"#define SURGE_LIGHTNING_DAMAGE ((float){sw['lightningDamage']:g})")
+out.append(f"#define PHASE_DEFLECT ((float){ph['chanceDeflect']:g})")
+out.append(f"#define MINE_DAMAGE ((float){mine['damage'] * mine['tendrils']:g})")
+out.append(f"#define MINE_COOLDOWN {int(mine['cooldown'])}")
+for key, name in (("MENDPRO", "mend-projector"), ("OVERDRIVE", "overdrive-projector"), ("DOME", "overdrive-dome")):
+    b = blocks[name]
+    out.append(f"#define {key}_RANGE ((float){b['range'] / 8:g})")
+    out.append(f"#define {key}_POWER ((float){power_use(b):g})")
+    if "speedBoost" in b:
+        out.append(f"#define {key}_BOOST {round(b['speedBoost'] * 100 - 100)}     // percent")
+        out.append(f"#define {key}_PHASE {round(b['speedBoostPhase'] * 100)}")
+        out.append(f"#define {key}_USE {int(b['useTime'])}")
+mp = blocks["mend-projector"]
+out.append(f"#define MENDPRO_RELOAD {int(mp['reload'])}")
+out.append(f"#define MENDPRO_HEAL ((float){mp['healPercent'] / 100:g})")
+out.append(f"#define MENDPRO_USE {int(mp['useTime'])}")
+fp = blocks["force-projector"]
+out.append(f"#define FORCE_RADIUS ((float){fp['radius'] / 8:g})")
+out.append(f"#define FORCE_HEALTH ((float){fp['shieldHealth']:g})")
+out.append(f"#define FORCE_POWER ((float){power_use(fp):g})")
+for key, name in (("POINT", "repair-point"), ("REPAIRTURRET", "repair-turret")):
+    b = blocks[name]
+    out.append(f"#define {key}_RANGE ((float){b['repairRadius'] / 8:g})")
+    out.append(f"#define {key}_SPEED ((float){b['repairSpeed']:g})")
+    out.append(f"#define {key}_POWER ((float){b['powerUse']:g})")
+# factories with several inputs, or a liquid
+extractor, press2 = blocks["oil-extractor"], blocks["plastanium-compressor"]
+out.append(f"#define EXTRACTOR_RATE ((float){extractor['pumpAmount']:g})")
+out.append(f"#define EXTRACTOR_WATER ((float){next(c['amount'] for c in extractor['consumers'] if c['class'] == 'ConsumeLiquid'):g})")
+out.append(f"#define EXTRACTOR_LIQUID ((float){extractor['liquidCapacity']:g})")
+out.append(f"#define COMPRESSOR_OIL ((float){next(c['amount'] for c in press2['consumers'] if c['class'] == 'ConsumeLiquid'):g})")
+out.append(f"#define COMPRESSOR_LIQUID ((float){press2['liquidCapacity']:g})")
+for key, name in (("WAVE", "wave"), ("TSUNAMI", "tsunami")):
+    out.append(f"#define {key}_LIQUID ((float){blocks[name]['liquidCapacity']:g})")
+for key, name in (("COMPRESSOR", "plastanium-compressor"), ("SURGE", "surge-smelter"), ("WEAVER", "phase-weaver"), ("EXTRACTOR", "oil-extractor")):
+    b = blocks[name]
+    stacks = next(c["items"] for c in b["consumers"] if c["class"] == "ConsumeItems")
+    out.append(f"#define {key}_POWER ((float){power_use(b):g})")
+    if "craftTime" in b: out.append(f"#define {key}_TIME {int(b['craftTime'])}")
+    pairs = [(f"ITEM_{s['item'].upper()}", s["amount"]) for s in stacks] + [("ITEM_NONE", 0)] * 4
+    out.append(f"static const int {key}_IN[4] = {{{', '.join(i for i, _ in pairs[:4])}}}, {key}_NEED[4] = {{{', '.join(str(n) for _, n in pairs[:4])}}};")
 (root / "source/blocks_gen.h").write_text("\n".join(out) + "\n")
 print("\n".join(out))

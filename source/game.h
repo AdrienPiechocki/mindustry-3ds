@@ -37,6 +37,7 @@ enum { TOOL_CONVEYOR, TOOL_DRILL, TOOL_DUO, TOOL_WALL, TOOL_ROUTER, TOOL_JUNCTIO
        TOOL_AIR, TOOL_ADDITIVE, TOOL_MULTI,
        TOOL_TICONVEYOR, TOOL_BRIDGE, TOOL_SORTER, TOOL_INVSORTER, TOOL_OVERFLOW, TOOL_UNDERFLOW, TOOL_DISTRIBUTOR,
        TOOL_CONTAINER, TOOL_VAULT, TOOL_UNLOADER, TOOL_BCONDUIT, TOOL_BATTERY, TOOL_BIGBATTERY, TOOL_BIGNODE, TOOL_SOLAR,
+       TOOL_WAVE, TOOL_TSUNAMI, TOOL_PARALLAX, TOOL_SEGMENT, TOOL_SWARMER, TOOL_CYCLONE, TOOL_SPECTRE, TOOL_MELTDOWN, TOOL_FORESHADOW, TOOL_MINE, TOOL_DOOR, TOOL_BIGDOOR, TOOL_SCWALL, TOOL_SCBIG, TOOL_PLWALL, TOOL_PLBIG, TOOL_SUWALL, TOOL_SUBIG, TOOL_PHWALL, TOOL_PHBIG, TOOL_MENDPRO, TOOL_OVERDRIVE, TOOL_DOME, TOOL_FORCE, TOOL_REPAIR, TOOL_REPAIRTURRET, TOOL_EXTRACTOR, TOOL_COMPRESSOR, TOOL_SURGE, TOOL_WEAVER,
        TOOL_COUNT };
 enum { DIR_EAST, DIR_SOUTH, DIR_WEST, DIR_NORTH };   // screen directions
 enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, CELL_JUNCTION,
@@ -47,7 +48,8 @@ enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, 
        CELL_LDRILL, CELL_TIWALL, CELL_TIBIG, CELL_THWALL, CELL_THBIG, CELL_ARC, CELL_LANCER, CELL_RIPPLE, CELL_FUSE,
        CELL_AIR, CELL_ADDITIVE, CELL_MULTI,
        CELL_TICONVEYOR, CELL_BRIDGE, CELL_SORTER, CELL_INVSORTER, CELL_OVERFLOW, CELL_UNDERFLOW, CELL_DISTRIBUTOR,
-       CELL_CONTAINER, CELL_VAULT, CELL_UNLOADER, CELL_BCONDUIT, CELL_BATTERY, CELL_BIGBATTERY, CELL_BIGNODE, CELL_SOLAR };   // always tool + 1
+       CELL_CONTAINER, CELL_VAULT, CELL_UNLOADER, CELL_BCONDUIT, CELL_BATTERY, CELL_BIGBATTERY, CELL_BIGNODE, CELL_SOLAR,
+       CELL_WAVE, CELL_TSUNAMI, CELL_PARALLAX, CELL_SEGMENT, CELL_SWARMER, CELL_CYCLONE, CELL_SPECTRE, CELL_MELTDOWN, CELL_FORESHADOW, CELL_MINE, CELL_DOOR, CELL_BIGDOOR, CELL_SCWALL, CELL_SCBIG, CELL_PLWALL, CELL_PLBIG, CELL_SUWALL, CELL_SUBIG, CELL_PHWALL, CELL_PHBIG, CELL_MENDPRO, CELL_OVERDRIVE, CELL_DOME, CELL_FORCE, CELL_REPAIR, CELL_REPAIRTURRET, CELL_EXTRACTOR, CELL_COMPRESSOR, CELL_SURGE, CELL_WEAVER };   // always tool + 1
 enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 
 #define MAX_DEFENSES 2048
@@ -79,7 +81,8 @@ typedef struct {
 // The wave effects of the game, numbered as in gen_sectors.py.
 enum { STATUS_NONE, STATUS_BOSS, STATUS_FAST, STATUS_SLOW, STATUS_OVERDRIVE, STATUS_OVERCLOCK };
 typedef struct { int type, reload; float x, y, hp, angle, vx, vy; int effect; } Unit;   // position and speed in tiles
-typedef struct { float x, y, vx, vy, damage; int ttl, target; bool enemy, flame; int flak; float homing; } Bullet;  // flak: 1 + FLAK index, -1 - HAIL_AMMO index
+typedef struct { float x, y, vx, vy, damage; int ttl, target; bool enemy, flame; int flak; float homing;
+                 float splash, radius, fragDamage; int frags, pierce; } Bullet;    // flak: 1 + FLAK index, -1 - HAIL_AMMO index; then heavy shells
 
 // An enemy building, with its bottom-left tile.
 enum { FOE_OTHER, FOE_WALL, FOE_CORE, FOE_MEND, FOE_SHIELD, FOE_REPAIR, FOE_BIGREPAIR, FOE_FACTORY,
@@ -144,6 +147,8 @@ typedef struct {
     float damage[MAX_SIDE * MAX_SIDE]; // taken by the building anchored on this tile
     float liquid[MAX_SIDE * MAX_SIDE]; // liquid held by the building anchored on this tile
     uint8_t fluid[MAX_SIDE * MAX_SIDE];    // FLUID_: which liquid
+    uint8_t boost[MAX_SIDE * MAX_SIDE];    // overdrive, percent more; never saved
+    int boostClock;
     uint32_t dist[MAX_SIDE * MAX_SIDE];// walking cost to the core
     int spawn[MAX_SPAWNS][2], spawnCount, sector;
     int wave, waveTimer, state, pathAge;
@@ -215,6 +220,7 @@ void gameConfigure(Game *g, int x, int y, int item);
 int gameStored(const Game *g, const Defense *d, int item);   // what a container or vault holds
 int gameBridgeEnd(const Game *g, const Defense *d);          // the tile a bridge leads to, or -1
 bool isDrill(int kind);
+bool isCrafter(int kind);                    // the factories fed through held
 bool isFactory(int kind);
 int factoryPlan(const Game *g, const Defense *d);   // the PLANS entry it is working on
 bool powerLinked(const Game *g, const Defense *a, const Defense *b);    // wired together directly

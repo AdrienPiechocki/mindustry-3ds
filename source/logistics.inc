@@ -18,11 +18,17 @@ static void store(Defense *d, int item, int count) { d->held[item] = count; }
 bool gameConfigurable(const Game *g, int x, int y) {
     if (!inside(g, x, y)) return false;
     int kind = g->kind[y * g->w + x];
-    return isSorter(kind) || kind == CELL_UNLOADER;
+    return isSorter(kind) || kind == CELL_UNLOADER || kind == CELL_DOOR || kind == CELL_BIGDOOR;
 }
 
 void gameConfigure(Game *g, int x, int y, int item) {
-    if (gameConfigurable(g, x, y) && item >= 0 && item < ITEM_COUNT) g->defenses[g->index[y * g->w + x]].ammo = item;
+    if (!gameConfigurable(g, x, y) || item < 0 || item >= ITEM_COUNT) return;
+    int kind = g->kind[y * g->w + x];
+    Defense *d = &g->defenses[g->index[y * g->w + x]];
+    if (kind == CELL_DOOR || kind == CELL_BIGDOOR) {      // a door is opened (1) or shut (0)
+        d->item = item != 0;
+        g->pathDirty = g->allyDirty = true;
+    } else d->ammo = item;
 }
 
 // Whether a bridge of this kind could reach from one tile to the other: straight, four tiles at most.

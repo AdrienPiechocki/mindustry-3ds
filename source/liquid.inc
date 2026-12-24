@@ -9,6 +9,11 @@ static float liquidRoom(int kind) {
     case CELL_DRILL: return DRILL_LIQUID;
     case CELL_PDRILL: return PDRILL_LIQUID;
     case CELL_LDRILL: return LDRILL_LIQUID;
+    case CELL_EXTRACTOR: return EXTRACTOR_LIQUID;
+    case CELL_COMPRESSOR: return COMPRESSOR_LIQUID;
+    case CELL_WAVE: return WAVE_LIQUID;
+    case CELL_TSUNAMI: return TSUNAMI_LIQUID;
+    case CELL_SWARMER: case CELL_CYCLONE: case CELL_SPECTRE: case CELL_MELTDOWN: case CELL_FORESHADOW: case CELL_FORCE:
     case CELL_DUO: case CELL_SCATTER: case CELL_SCORCH: case CELL_HAIL: case CELL_SALVO: return TURRET_LIQUID;
     default: return 0;
     }
@@ -19,6 +24,8 @@ static float liquidRoom(int kind) {
 // Whether a block takes this liquid: pipes take any, the rest what they burn or cool with.
 static bool takes(int kind, int fluid) {
     if (kind == CELL_CONDUIT || kind == CELL_LROUTER || kind == CELL_BCONDUIT) return true;
+    if (kind == CELL_WAVE || kind == CELL_TSUNAMI) return true;
+    if (kind == CELL_COMPRESSOR) return fluid == FLUID_OIL;
     return fluid == FLUID_WATER;
 }
 
@@ -33,6 +40,12 @@ static void pour(Game *g, int from, int x, int y, int dir, bool level) {
     if (kind == CELL_CONDUIT && g->defenses[g->index[cell]].from == (dir + 2) % 4) return;   // head on
     int to = anchor(g, cell);
     float room = liquidRoom(kind);
+    if (kind == CELL_EXTRACTOR) {                          // its water is kept apart from its oil
+        Defense *e = &g->defenses[g->index[cell]];
+        float in = g->liquid[from] < 2 - e->held[0] / 100.0f ? g->liquid[from] : 2 - e->held[0] / 100.0f;
+        if (g->fluid[from] == FLUID_WATER && in >= 0.01f) { e->held[0] += (int)(in * 100); g->liquid[from] -= (int)(in * 100) / 100.0f; }
+        return;
+    }
     int fluid = g->fluid[from];
     if (to == from || room <= 0 || !takes(g->kind[to], fluid)) return;
     if (g->liquid[to] > 0.001f && g->fluid[to] != fluid) return;   // one liquid at a time
@@ -58,7 +71,7 @@ static void tickLiquids(Game *g) {
         if (g->todo[cell]) continue;
         if (kind == CELL_PUMP) {
             g->fluid[cell] = g->tiles[cell] & TILE_OIL ? FLUID_OIL : FLUID_WATER;
-            g->liquid[cell] += PUMP_RATE;
+            g->liquid[cell] += PUMP_RATE * boostOf(g, cell);
             if (g->liquid[cell] > PUMP_LIQUID) g->liquid[cell] = PUMP_LIQUID;
         }
         if (g->liquid[cell] <= 0) continue;

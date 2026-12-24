@@ -78,9 +78,9 @@ static void runSearch(Game *g, int budget) {
             int n = y * g->w + x, tile = g->tiles[n];
             if (kind == 2 ? (tile & 0x80) != 0 : kind == 3 ? legsBlocked(g, x, y) : isWall(tile)) continue;
             uint32_t extra;
-            if (kind == 1) extra = (isDeep(tile) ? 6000 : 0) + (!solidKind(g->kind[n]) ? 0 :
+            if (kind == 1) extra = (isDeep(tile) ? 6000 : 0) + (!solidAt(g, n) ? 0 :
                                    BLOCKS[toolOf(g->kind[n])].priority == -3 ? 24 : 8);
-            else if (kind == 3) extra = (isDeep(tile) ? 6000 : 0) + (isWall(tile) || solidKind(g->kind[n]) ? 5 : 0);
+            else if (kind == 3) extra = (isDeep(tile) ? 6000 : 0) + (isWall(tile) || solidAt(g, n) ? 5 : 0);
             else extra = !g->foeAt[n] ? 0 : g->foes[g->foeAt[n] - 1].type == FOE_WALL ? 24 : 8;
             if (cost + 1 + extra < found[n]) { found[n] = cost + 1 + extra; openPush(found[n], n); }
         }

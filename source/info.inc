@@ -83,7 +83,33 @@ static void powerLine(float y, bool makes, float perTick) {
 static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
     char line[96];
     int kind = tool + 1;
-    if (isTurret(kind)) {
+    if (kind >= CELL_WAVE && kind <= CELL_FORESHADOW) {      // the later turrets
+        static const float REACH[9] = {WAVE_RANGE, TSUNAMI_RANGE, PARALLAX_RANGE, SEGMENT_RANGE, SWARMER_RANGE,
+                                       CYCLONE_RANGE, SPECTRE_RANGE, MELTDOWN_RANGE, FORESHADOW_RANGE};
+        snprintf(line, sizeof line, L("Range: %d tiles", "Portée : %d cases"), (int)(REACH[kind - CELL_WAVE] + 0.5f));
+        text(14, y, 0.4f, WHITE, line);
+        y += 15;
+        if (kind == CELL_WAVE || kind == CELL_TSUNAMI) text(14, y, 0.4f, GRAY, L("Fed with water or oil. Pushes enemies back.", "Alimentée en eau ou pétrole. Repousse les ennemis."));
+        else if (kind == CELL_PARALLAX) { text(14, y, 0.4f, GRAY, L("Targets: air", "Cibles : air")); powerLine(y + 15, false, PARALLAX_POWER); }
+        else if (kind == CELL_SEGMENT) { text(14, y, 0.4f, GRAY, L("Shoots enemy bullets down.", "Détruit les tirs ennemis.")); powerLine(y + 15, false, SEGMENT_POWER); }
+        else if (kind == CELL_MELTDOWN) powerLine(y, false, MELTDOWN_POWER);
+        else {
+            const ShellDef *a = kind == CELL_SWARMER ? SWARMER_AMMO : kind == CELL_CYCLONE ? CYCLONE_AMMO : SPECTRE_AMMO;
+            int count = kind == CELL_SWARMER ? SWARMER_AMMOS : kind == CELL_CYCLONE ? CYCLONE_AMMOS : SPECTRE_AMMOS;
+            float x = 14;
+            text(x, y, 0.4f, GRAY, L("Damage:", "Dégâts :"));
+            x += 58;
+            for (int i = 0; kind != CELL_FORESHADOW && i < count; i++) {
+                snprintf(line, sizeof line, "%g", a[i].damage + a[i].splash);
+                x = amount(sheet, x, y, a[i].item, line);
+            }
+            if (kind == CELL_FORESHADOW) {
+                snprintf(line, sizeof line, "%g", FORESHADOW_DAMAGE);
+                amount(sheet, x, y, ITEM_SURGE, line);
+                powerLine(y + 15, false, FORESHADOW_POWER);
+            }
+        }
+    } else if (isTurret(kind)) {
         float range = kind == CELL_DUO ? DUO_RANGE : kind == CELL_SCATTER ? SCATTER_RANGE : kind == CELL_SCORCH ? SCORCH_RANGE
                     : kind == CELL_HAIL ? HAIL_RANGE : kind == CELL_SALVO ? SALVO_RANGE : kind == CELL_ARC ? ARC_RANGE
                     : kind == CELL_LANCER ? LANCER_RANGE : kind == CELL_RIPPLE ? RIPPLE_RANGE : FUSE_RANGE;
@@ -118,6 +144,27 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
         text(14, y, 0.4f, WHITE, line);
     } else if (kind == CELL_PRESS) {
         recipe(sheet, y, (int[]){ITEM_COAL}, (int[]){PRESS_COAL}, 1, ITEM_GRAPHITE, PRESS_TIME);
+    } else if (kind == CELL_COMPRESSOR) {
+        recipe(sheet, y, COMPRESSOR_IN, COMPRESSOR_NEED, 1, ITEM_PLASTANIUM, COMPRESSOR_TIME);
+        text(14, y + 15, 0.4f, GRAY, L("Also needs oil (pump on tar, or extractor).", "Demande aussi du pétrole (pompe sur goudron ou extracteur)."));
+        powerLine(y + 30, false, COMPRESSOR_POWER);
+    } else if (kind == CELL_SURGE) {
+        recipe(sheet, y, SURGE_IN, SURGE_NEED, 4, ITEM_SURGE, SURGE_TIME);
+        powerLine(y + 15, false, SURGE_POWER);
+    } else if (kind == CELL_WEAVER) {
+        recipe(sheet, y, WEAVER_IN, WEAVER_NEED, 2, ITEM_PHASE, WEAVER_TIME);
+        powerLine(y + 15, false, WEAVER_POWER);
+    } else if (kind == CELL_EXTRACTOR) {
+        text(14, y, 0.4f, WHITE, L("Makes oil from sand and water. Place it on sand.", "Tire du pétrole du sable avec de l'eau. À poser sur du sable."));
+        powerLine(y + 15, false, EXTRACTOR_POWER);
+    } else if (kind == CELL_DOOR || kind == CELL_BIGDOOR) {
+        text(14, y, 0.4f, WHITE, L("In build mode, touch it to open or shut it.", "En mode build, la toucher pour l'ouvrir ou la fermer."));
+    } else if (kind >= CELL_MENDPRO && kind <= CELL_REPAIRTURRET) {
+        static const float REACH[6] = {MENDPRO_RANGE, OVERDRIVE_RANGE, DOME_RANGE, FORCE_RADIUS, POINT_RANGE, REPAIRTURRET_RANGE};
+        static const float USE[6] = {MENDPRO_POWER, OVERDRIVE_POWER, DOME_POWER, FORCE_POWER, POINT_POWER, REPAIRTURRET_POWER};
+        snprintf(line, sizeof line, L("Range: %d tiles", "Portée : %d cases"), (int)(REACH[kind - CELL_MENDPRO] + 0.5f));
+        text(14, y, 0.4f, WHITE, line);
+        powerLine(y + 15, false, USE[kind - CELL_MENDPRO]);
     } else if (kind == CELL_KILN) {
         recipe(sheet, y, (int[]){ITEM_LEAD, ITEM_SAND}, (int[]){KILN_LEAD, KILN_SAND}, 2, ITEM_METAGLASS, KILN_TIME);
         powerLine(y + 15, false, KILN_POWER);

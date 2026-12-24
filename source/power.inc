@@ -1,7 +1,27 @@
 // Power networks, combustion generators and menders. Included by game.c. GPL-3.0.
+// What the newer blocks draw.
+static float powerUse(int kind) {
+    switch (kind) {
+    case CELL_PARALLAX: return PARALLAX_POWER;
+    case CELL_SEGMENT: return SEGMENT_POWER;
+    case CELL_MELTDOWN: return MELTDOWN_POWER;
+    case CELL_FORESHADOW: return FORESHADOW_POWER;
+    case CELL_MENDPRO: return MENDPRO_POWER;
+    case CELL_OVERDRIVE: return OVERDRIVE_POWER;
+    case CELL_DOME: return DOME_POWER;
+    case CELL_FORCE: return FORCE_POWER;
+    case CELL_REPAIR: return POINT_POWER;
+    case CELL_REPAIRTURRET: return REPAIRTURRET_POWER;
+    case CELL_EXTRACTOR: return EXTRACTOR_POWER;
+    case CELL_COMPRESSOR: return COMPRESSOR_POWER;
+    case CELL_SURGE: return SURGE_POWER;
+    case CELL_WEAVER: return WEAVER_POWER;
+    default: return 0;
+    }
+}
 static bool usesPower(int kind) { return kind == CELL_NODE || kind == CELL_GENERATOR || kind == CELL_MENDER
     || kind == CELL_STEAM || kind == CELL_KILN || kind == CELL_SMELTER || kind == CELL_ARC || kind == CELL_LANCER || isFactory(kind)
-    || kind == CELL_BATTERY || kind == CELL_BIGBATTERY || kind == CELL_BIGNODE || kind == CELL_SOLAR; }
+    || kind == CELL_BATTERY || kind == CELL_BIGBATTERY || kind == CELL_BIGNODE || kind == CELL_SOLAR || powerUse(kind) > 0; }
 static float nodeRange(int kind) { return kind == CELL_NODE ? NODE_RANGE : kind == CELL_BIGNODE ? BIG_NODE_RANGE : 0; }
 static int gap(int a0, int a1, int b0, int b1) { return a0 > b1 ? a0 - b1 : b0 > a1 ? b0 - a1 : 0; }
 
@@ -84,6 +104,7 @@ static void tickPower(Game *g) {
         else if (kind == CELL_LANCER) demand[netOf[i]] += LANCER_POWER;
         else if (kind == CELL_KILN) demand[netOf[i]] += KILN_POWER;
         else if (kind == CELL_SMELTER) demand[netOf[i]] += SMELTER_POWER;
+        else demand[netOf[i]] += powerUse(kind);
     }
     // batteries take what is left over, and make up what is missing; progress is what each holds
     for (int i = 0; i < g->defenseCount; i++) {
@@ -106,10 +127,11 @@ static void tickPower(Game *g) {
         Defense *d = &g->defenses[i];
         int kind = g->kind[d->y * g->w + d->x];
         if (kind != CELL_MENDER && kind != CELL_KILN && kind != CELL_SMELTER && kind != CELL_ARC && kind != CELL_LANCER
-            && !isFactory(kind)) continue;
+            && !isFactory(kind) && powerUse(kind) <= 0) continue;
         float share = netOf[i] >= 0 && demand[netOf[i]] > 0 ? supply[netOf[i]] / demand[netOf[i]] : 0;
         if (share > 1) share = 1;
         if (kind == CELL_ARC || kind == CELL_LANCER) { d->item = (int)(share * 1000); continue; }   // angle is the aim
+        if (powerUse(kind) > 0 && !isCrafter(kind)) { d->item = (int)(share * 1000); continue; }
         if (kind != CELL_MENDER) { d->angle = share; continue; }
         d->item = share > 0;                                 // powered
         d->progress += share;

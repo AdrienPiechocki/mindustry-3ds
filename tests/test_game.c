@@ -44,6 +44,7 @@ static void testSounds(void) {
 
 static void testRules(void);
 static void testLogistics(void);
+static void testWorks(void);
 static void loadMakers(int sector);
 static void flat(int w, int h) {                 // an empty map with the core on the left
     static uint8_t ground[64 * 64];
@@ -703,7 +704,7 @@ int main(void) {
                 static uint8_t t[MAX_SIDE * MAX_SIDE];
                 size_t n = fread(t, 1, sizeof t, f);
                 fclose(f);
-                for (size_t i = 0; i < n; i++) ore[t[i] & 0x3f] = true;
+                for (size_t i = 0; i < n; i++) ore[t[i] & TILE_ITEM] = true;
             }
             bool have[ITEM_COUNT];
             for (int i = 0; i < ITEM_COUNT; i++) have[i] = ore[i];
@@ -712,6 +713,9 @@ int main(void) {
             have[ITEM_GRAPHITE] = have[ITEM_COAL] && bitHas(&all.researched, TOOL_PRESS);
             have[ITEM_METAGLASS] = have[ITEM_SAND] && have[ITEM_LEAD] && bitHas(&all.researched, TOOL_KILN);
             have[ITEM_SILICON] = have[ITEM_SAND] && have[ITEM_COAL] && bitHas(&all.researched, TOOL_SMELTER);
+            have[ITEM_PLASTANIUM] = have[ITEM_TITANIUM] && bitHas(&all.researched, TOOL_COMPRESSOR);
+            have[ITEM_SURGE] = have[ITEM_TITANIUM] && have[ITEM_SILICON] && bitHas(&all.researched, TOOL_SURGE);
+            have[ITEM_PHASE] = have[ITEM_THORIUM] && have[ITEM_SAND] && bitHas(&all.researched, TOOL_WEAVER);
             for (int tool = 0; tool < TOOL_COUNT; tool++) {
                 if (bitHas(&all.researched, tool) || !researchOpen(&all, tool)) continue;
                 bool can = true;
@@ -874,6 +878,7 @@ int main(void) {
     testRules();
     testSounds();
     testLogistics();
+    testWorks();
     puts("all tests passed");
     return 0;
 }
@@ -1036,6 +1041,143 @@ static void testLogistics(void) {
     fclose(f);
     assert(g.kind[20 * 64 + 20] == CELL_TICONVEYOR && g.kind[20 * 64 + 21] == CELL_CONVEYOR);
     assert(held(30, 30, ITEM_THORIUM) == 999 && gameBridgeEnd(&g, at(10, 10)) == 10 * 64 + 14);
+}
+
+static Unit *enemy(int type, float x, float y) {
+    Unit *u = &g.units[g.unitCount++];
+    *u = (Unit){.type = type, .x = x, .y = y, .hp = unitHealth(type, 0)};
+    return u;
+}
+static void powerAt(int x, int y) {                   // a big battery, kept full
+    build(TOOL_BIGBATTERY, x, y, 0);
+    at(x, y)->progress = BIG_BATTERY_CAPACITY;
+}
+
+static void testWorks(void) {
+    // plastanium: oil from a tar pool, titanium and power
+    field();
+    static uint8_t tar[64 * 64];
+    memset(tar, 0, sizeof tar);
+    tar[40 * 64 + 10] = 0x60 | 0x80;
+    g.tiles = tar;
+    build(TOOL_PUMP, 10, 40, 0);
+    build(TOOL_COMPRESSOR, 11, 40, 0);
+    powerAt(13, 40);
+    at(11, 40)->held[ITEM_TITANIUM] = 20;
+    build(TOOL_CONTAINER, 11, 42, 0);
+    run(60 * 20);
+    assert(g.fluid[40 * 64 + 11] == FLUID_OIL && held(11, 42, ITEM_PLASTANIUM) >= 5);
+
+    // a surge smelter and a phase weaver, fed by belts and handing out on every side
+    field();
+    build(TOOL_SURGE, 20, 20, 0);
+    powerAt(23, 20);
+    for (int i = 0; i < 4; i++) at(20, 20)->held[SURGE_IN[i]] = SURGE_NEED[i];
+    build(TOOL_CONTAINER, 18, 20, 0);
+    build(TOOL_WEAVER, 30, 20, 0);
+    powerAt(32, 20);
+    for (int i = 0; i < 2; i++) at(30, 20)->held[WEAVER_IN[i]] = WEAVER_NEED[i];
+    build(TOOL_CONTAINER, 28, 20, 0);
+    run(60 * 5);
+    assert(held(18, 20, ITEM_SURGE) == 1 && held(28, 20, ITEM_PHASE) == 1);
+
+    // the shell turrets take their ammunition and hit
+    int shells[] = {TOOL_SWARMER, TOOL_CYCLONE, TOOL_SPECTRE, TOOL_FORESHADOW};
+    int item[] = {ITEM_SURGE, ITEM_METAGLASS, ITEM_THORIUM, ITEM_SURGE};
+    for (int i = 0; i < 4; i++) {
+        field();
+        build(shells[i], 30, 30, 0);
+        at(30, 30)->ammo = 20; at(30, 30)->held[0] = item[i];
+        if (shells[i] == TOOL_FORESHADOW) powerAt(34, 30);
+        Unit *u = enemy(UNIT_FORTRESS, 40.5f, 29.5f);
+        u->reload = 100000;                             // it would wreck the battery
+        float had = u->hp;
+        for (int t = 0; t < 60 * 6 && g.unitCount; t++) { g.units[0].x = 40.5f; g.units[0].y = 29.5f; gameTick(&g); }
+        fprintf(stderr, "turret %d: %g of %g left, power %d progress %g angle %g ammo %d\n", shells[i], g.unitCount ? g.units[0].hp : 0.0, had, at(30, 30)->item, at(30, 30)->progress, at(30, 30)->angle, at(30, 30)->ammo);
+        assert(!g.unitCount || g.units[0].hp < had - 100);
+    }
+
+    // meltdown charges and burns a line; parallax drags a flyer in; a wave of water pushes
+    field();
+    build(TOOL_MELTDOWN, 30, 30, 0);
+    powerAt(34, 30);
+    powerAt(26, 30);
+    enemy(UNIT_FORTRESS, 40.5f, 28.5f);
+    for (int t = 0; t < 60 * 8 && g.unitCount; t++) { g.units[0].x = 40.5f; g.units[0].y = 28.5f; g.units[0].reload = 100; gameTick(&g); }
+    assert(!g.unitCount);
+    field();
+    build(TOOL_PARALLAX, 30, 30, 0);
+    powerAt(32, 30);
+    enemy(UNIT_FLARE, 50.5f, 29.5f)->reload = 10000;
+    run(60);
+    assert(!g.unitCount || g.units[0].hp < unitHealth(UNIT_FLARE, 0));
+    field();
+    build(TOOL_WAVE, 30, 30, 0);
+    g.liquid[30 * 64 + 30] = WAVE_LIQUID; g.fluid[30 * 64 + 30] = FLUID_WATER;
+    enemy(UNIT_DAGGER, 38.5f, 29.5f)->reload = 10000;
+    run(60);
+    assert(g.liquid[30 * 64 + 30] < WAVE_LIQUID);
+
+    // a force projector stops enemy shots, segment too
+    field();
+    build(TOOL_FORCE, 30, 30, 0);
+    powerAt(33, 30);
+    run(30);
+    assert(at(30, 30)->item > 0);
+    g.bullets[g.bulletCount++] = (Bullet){.x = 31.5f, .y = 26, .vy = 0.1f, .damage = 100, .ttl = 100, .enemy = true, .target = -1};
+    run(2);
+    assert(!g.bulletCount && at(30, 30)->progress > 90);
+    field();
+    build(TOOL_SEGMENT, 30, 30, 0);
+    powerAt(32, 30);
+    run(2);
+    g.bullets[g.bulletCount++] = (Bullet){.x = 36, .y = 29, .vx = -0.01f, .damage = 20, .ttl = 100, .enemy = true, .target = -1};
+    run(30);
+    assert(!g.bulletCount);
+
+    // doors: shut they block, open they do not; a mine shocks what walks on it
+    field();
+    build(TOOL_DOOR, 30, 30, 0);
+    assert(gameConfigurable(&g, 30, 30));
+    gameConfigure(&g, 30, 30, 1);
+    assert(at(30, 30)->item == 1);
+    build(TOOL_MINE, 40, 40, 0);
+    enemy(UNIT_DAGGER, 40.5f, 40.5f)->reload = 10000;
+    float had = g.units[0].hp;
+    run(1);
+    assert(!g.unitCount || g.units[0].hp < had - 50);
+
+    // overdrive speeds a drill up; repair points heal your drone
+    field();
+    static uint8_t ore[64 * 64];
+    memset(ore, 0, sizeof ore);
+    for (int y = 19; y <= 20; y++) for (int x = 20; x <= 21; x++) ore[y * 64 + x] = ITEM_COPPER;
+    g.tiles = ore;
+    build(TOOL_DRILL, 20, 20, 0);
+    build(TOOL_OVERDRIVE, 23, 20, 0);
+    powerAt(25, 20);
+    run(90);
+    assert(g.boost[20 * 64 + 20] == OVERDRIVE_BOOST);
+    field();
+    build(TOOL_REPAIR, 12, 12, 0);
+    powerAt(13, 12);
+    g.drone.x = 14; g.drone.y = 14; g.drone.hp = 50;
+    run(120);
+    assert(g.drone.hp > 90);
+
+    // saving keeps liquids apart and what crafters hold
+    field();
+    build(TOOL_CONDUIT, 20, 20, 0);
+    g.liquid[20 * 64 + 20] = 3; g.fluid[20 * 64 + 20] = FLUID_OIL;
+    build(TOOL_SURGE, 30, 30, 0);
+    at(30, 30)->held[ITEM_LEAD] = 7;
+    FILE *f = tmpfile();
+    assert(gameSave(&g, f));
+    rewind(f);
+    field();
+    assert(gameLoad(&g, f));
+    fclose(f);
+    assert(g.fluid[20 * 64 + 20] == FLUID_OIL && at(30, 30)->held[ITEM_LEAD] == 7);
 }
 
 static void testRules(void) {

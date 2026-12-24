@@ -70,6 +70,16 @@ Réglages : « Effacer toute la sauvegarde » (deux touches) repart de zéro.
 
 Écarts : un conteneur collé au noyau n'agrandit pas sa capacité, et le pont garde un peu moins d'objets en route.
 
+## Tourelles, défenses et matériaux avancés
+- Tourelles : Vague, Tsunami, Parallaxe, Segment, Essaim, Cyclone, Spectre, Fusion et Présage.
+- Défenses : portes (les toucher en mode build), murs de ferraille, plastanium, superchargés et phasés, mine à arcs.
+- Projecteurs : soin, accélérateur et dôme, champ de force ; point et tourelle de réparation.
+- Matériaux : extracteur de pétrole, compresseur à plastanium, fonderie d'alliage, tisseuse de phase.
+  Le pétrole vient d'une pompe posée sur du goudron ou d'un extracteur posé sur du sable.
+
+Écarts : Vague et Tsunami ne font que repousser (ni ralentissement ni flaques) ; l'Essaim ne prend que l'alliage
+superchargé (pas de pyratite ni de composé explosif) ; l'extracteur rend selon le sable couvert.
+
 ## Fiches des blocs
 Toucher le nom du bloc choisi (le « ? » en haut à droite du menu) affiche sa fiche sur l'écran du haut, le jeu
 en pause : description du jeu, vie, taille, coût, portée, munitions, recettes, courant. Dans l'arbre

@@ -17,7 +17,8 @@ static const Effect EFFECTS[] = {
 float unitHealth(int type, int effect) { return UNITS[type].hp * EFFECTS[effect].health; }
 bool isTurret(int kind) {
     return kind == CELL_DUO || kind == CELL_SCATTER || kind == CELL_SCORCH || kind == CELL_HAIL || kind == CELL_SALVO
-        || kind == CELL_ARC || kind == CELL_LANCER || kind == CELL_RIPPLE || kind == CELL_FUSE;
+        || kind == CELL_ARC || kind == CELL_LANCER || kind == CELL_RIPPLE || kind == CELL_FUSE
+        || (kind >= CELL_WAVE && kind <= CELL_FORESHADOW);
 }
 
 static float maxHealth(int kind) {
@@ -199,8 +200,6 @@ static void findWaterPaths(Game *g) {
 }
 
 // Transport lines lie under the bullets and can be walked over.
-static bool solidKind(int kind) { return kind != CELL_EMPTY && BLOCKS[toolOf(kind)].solid; }
-
 // As in the game: a unit in reach first, else the building of highest priority, the closest of those.
 // Returns a cell, -1 for nothing, -2 for the drone, -3 - n for one of your units.
 static int pickTarget(const Game *g, float x, float y, float range, bool air, bool ground, float *ax, float *ay) {
@@ -223,7 +222,7 @@ static int pickTarget(const Game *g, float x, float y, float range, bool air, bo
         return g->coreY * g->w + g->coreX;
     }
     #define CONSIDER(bx, by, kind) do { float d = hypotf((bx) + 0.5f - x, (by) + 0.5f - y); \
-        if (d < range) { int p = BLOCKS[toolOf(kind)].priority; \
+        if (d < range && (kind) != CELL_MINE) { int p = BLOCKS[toolOf(kind)].priority; \
             if (p > priority || (p == priority && d < best)) { priority = p; best = d; \
                 target = (by) * g->w + (bx); *ax = (bx) + 0.5f; *ay = (by) + 0.5f; } } } while (0)
     for (int i = 0; i < g->defenseCount; i++)
@@ -242,7 +241,7 @@ static void intercept(const Game *g, float x, float y, float *ax, float *ay, int
         int cx = (int)(x + dx / len * t), cy = (int)(y + dy / len * t);
         if (!inside(g, cx, cy)) return;
         int cell = cy * g->w + cx;
-        if (!isCore(g, cx, cy) && !solidKind(g->kind[cell])) continue;
+        if (!isCore(g, cx, cy) && !solidAt(g, cell)) continue;
         *target = isCore(g, cx, cy) ? g->coreY * g->w + g->coreX : anchor(g, cell);
         *ax = cx + 0.5f; *ay = cy + 0.5f;
         return;
@@ -270,7 +269,7 @@ static void shoot(Game *g, float x, float y, float tx, float ty, float speed, fl
     if (len < 0.01f) len = 0.01f;
     int ttl = enemy ? (int)(len / speed) + 1 : (int)(DUO_RANGE / speed);
     g->bullets[g->bulletCount++] = (Bullet){x, y, dx / len * speed, dy / len * speed, damage, ttl,
-                                            target, enemy, flame, 0, 0};
+                                            target, enemy, flame, 0, 0, 0, 0, 0, 0, 0};
 }
 
 static void hurtBuilding(Game *g, int cell, float damage) {
@@ -358,7 +357,7 @@ static void tickUnit(Game *g, Unit *u) {
                 if (away > 1) { bx = (int)(u->x + (tx - u->x) / away); by = (int)(u->y + (ty - u->y) / away); }
             }
             // blocked by a building (legs step over them): shoot it
-            if (inside(g, bx, by) && (isCore(g, bx, by) || (!legs && solidKind(g->kind[by * g->w + bx])))) move = false;
+            if (inside(g, bx, by) && (isCore(g, bx, by) || (!legs && solidAt(g, by * g->w + bx)))) move = false;
         }
     }
     u->vx = u->vy = 0;
@@ -422,6 +421,17 @@ static void burst(Game *g, const Bullet *b) {
 
 // The line of each turret in FOE_TURRETS, which holds how it turns and how much it scatters.
 static const FoeTurret *turretOf(int kind) {
+    switch (kind) {                                       // the newer ones, in the table's order
+    case CELL_WAVE: return &FOE_TURRETS[5];
+    case CELL_SWARMER: return &FOE_TURRETS[8];
+    case CELL_CYCLONE: return &FOE_TURRETS[9];
+    case CELL_SPECTRE: return &FOE_TURRETS[12];
+    case CELL_MELTDOWN: return &FOE_TURRETS[13];
+    case CELL_FORESHADOW: return &FOE_TURRETS[14];
+    case CELL_PARALLAX: return &FOE_TURRETS[15];
+    case CELL_SEGMENT: return &FOE_TURRETS[16];
+    case CELL_TSUNAMI: return &FOE_TURRETS[17];
+    }
     return &FOE_TURRETS[kind == CELL_DUO ? 0 : kind == CELL_SCATTER ? 1 : kind == CELL_SCORCH ? 2 : kind == CELL_HAIL ? 3
                         : kind == CELL_ARC ? 4 : kind == CELL_LANCER ? 6 : kind == CELL_SALVO ? 7
                         : kind == CELL_RIPPLE ? 10 : 11];
@@ -495,7 +505,13 @@ static const AmmoDef *ammoList(int kind, int *count, int *max) {
     return SALVO_AMMO;
 }
 
+#include "turrets.inc"
+
 static void tickTurret(Game *g, Defense *t, int kind) {
+    if (kind >= CELL_WAVE && kind <= CELL_FORESHADOW) {
+        tickBig(g, t, kind);
+        return;
+    }
     if (kind == CELL_ARC || kind == CELL_LANCER || kind == CELL_RIPPLE || kind == CELL_FUSE) {
         tickHeavy(g, t, kind);
         return;
@@ -656,7 +672,7 @@ static void tickDrone(Game *g) {
     }
     d->mineCell = target;
     if (target < 0) { d->mineTimer = 0; return; }
-    int item = g->tiles[target] & 0x3f;
+    int item = g->tiles[target] & TILE_ITEM;
     if (d->carried && d->carriedItem != item) d->carried = 0;
     if (!near && d->carried >= DRONE_CAPACITY) { d->mineCell = -1; d->mineTimer = 0; return; }
     d->mineTimer += DRONE_MINE_SPEED * 2;             // in halves, to keep it an integer
@@ -683,8 +699,13 @@ static void tickCombat(Game *g) {
     }
     for (int i = 0; i < g->defenseCount; i++) {
         int cell = g->defenses[i].y * g->w + g->defenses[i].x, kind = g->kind[cell];
-        if (isTurret(kind) && !g->todo[cell])
-            tickTurret(g, &g->defenses[i], kind);
+        if (g->todo[cell]) continue;
+        if (kind == CELL_MINE && tickMine(g, &g->defenses[i])) { i--; continue; }
+        if (isTurret(kind)) {                             // overdrive: reloads go by faster
+            Defense *t = &g->defenses[i];
+            if (t->reload > 0 && g->boost[cell] && scatterBy(g, 0.5f) + 0.5f < g->boost[cell] / 100.0f) t->reload--;
+            tickTurret(g, t, kind);
+        }
     }
 
     tickFactories(g);
@@ -695,6 +716,11 @@ static void tickCombat(Game *g) {
         b->x += b->vx; b->y += b->vy;
         bool done = --b->ttl <= 0;
         if (b->enemy) {
+            if (b->damage > 0 && absorbed(g, b)) {         // stopped by a force projector
+                g->bullets[i--] = g->bullets[--g->bulletCount];
+                continue;
+            }
+            if (done && b->target >= 0 && !wallTakes(g, b)) continue;
             if (done && b->target >= 0) hurtBuilding(g, b->target, b->damage);
             if (done && b->target == -2 && !g->drone.respawn && hypotf(g->drone.x - b->x, g->drone.y - b->y) < 1.5f) {
                 g->drone.hp -= b->damage;
@@ -702,7 +728,7 @@ static void tickCombat(Game *g) {
             }
             if (done && b->target == -3) hitAlly(g, b->x, b->y, b->damage);
         } else {
-            float harm = b->flak > 0 ? FLAK[b->flak - 1].damage + FLAK[b->flak - 1].splash : b->damage;
+            float harm = b->flak > 0 ? FLAK[b->flak - 1].damage + FLAK[b->flak - 1].splash : b->damage + b->splash;
             if (b->flak < 0) harm = -b->flak - 1 < HAIL_AMMOS ? HAIL_AMMO[-b->flak - 1].damage
                                                              : RIPPLE_AMMO[-b->flak - 1 - HAIL_AMMOS].damage;
             if (shielded(g, b->x, b->y, harm)) {             // stopped: no burst, no blast
@@ -738,6 +764,11 @@ static void tickCombat(Game *g) {
                     unitDied(g, &dead);
                 }
                 done = true;
+                if (b->pierce > 0 && b->ttl > 3) {         // goes on past this one
+                    b->pierce--;
+                    done = false;
+                    b->x += b->vx * 3; b->y += b->vy * 3; b->ttl -= 3;
+                }
                 break;
             }
             // enemy buildings stop shots too
@@ -749,6 +780,7 @@ static void tickCombat(Game *g) {
         if (done) {
             Bullet gone = *b;                                // fragments are added to the list
             g->bullets[i--] = g->bullets[--g->bulletCount];
+            if (!gone.enemy && !gone.flak && (gone.radius > 0 || gone.frags)) shellBurst(g, &gone);
             if (gone.flak > 0) burst(g, &gone);
             if (gone.flak < 0) land(g, &gone);               // dead units are removed next tick
         }
