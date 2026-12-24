@@ -1,5 +1,6 @@
 // Saved games. Included by game.c. GPL-3.0.
-#define SAVE_MAGIC 0x4653444du     // "MDSF"
+#define SAVE_MAGIC 0x4753444du     // "MDSG"
+#define SAVE_VF 0x4653444du        // factories counted their inputs in three fields
 #define SAVE_VE 0x4553444du        // 13 kinds of items
 #define SAVE_VD 0x4453444du        // 10 kinds of items, one liquid
 #define SAVE_VC 0x4353444du        // one kind of conveyor
@@ -63,12 +64,13 @@ bool gameSave(const Game *g, FILE *f) {
 bool gameLoad(Game *g, FILE *f) {
     uint32_t head[6], want[6] = {SAVE_MAGIC, sizeof(Conveyor), sizeof(Drill), sizeof(Defense), sizeof(Unit), sizeof(Drone)};
     GET(head);
-    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6, v7 = head[0] == SAVE_V7, v8 = head[0] == SAVE_V8, v9 = head[0] == SAVE_V9, va = head[0] == SAVE_VA, vb = head[0] == SAVE_VB, vc = head[0] == SAVE_VC, vd = head[0] == SAVE_VD, ve = head[0] == SAVE_VE, latest = head[0] == SAVE_MAGIC;
+    bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6, v7 = head[0] == SAVE_V7, v8 = head[0] == SAVE_V8, v9 = head[0] == SAVE_V9, va = head[0] == SAVE_VA, vb = head[0] == SAVE_VB, vc = head[0] == SAVE_VC, vd = head[0] == SAVE_VD, ve = head[0] == SAVE_VE, vf = head[0] == SAVE_VF, latest = head[0] == SAVE_MAGIC || vf;
     bool old = v4 || v5 || v6 || v7 || v8 || v9 || va || vb;     // units without effects
     size_t unit = old ? sizeof(Unit) - sizeof(int) : sizeof(Unit);
     // Defense ends with one count per item, from MDSE on
     size_t defense = latest ? sizeof(Defense) : offsetof(Defense, held) + (ve ? 14 * sizeof(uint16_t) : 0);
     if (!latest) { want[0] = head[0]; want[3] = defense; want[4] = unit; }
+    if (vf) want[0] = head[0];                                   // same layout, another magic
     if (!(latest || old || vc || vd || ve)) return false;
     if (memcmp(head, want, sizeof head)) return false;
     size_t items = (v4 ? 7 : v5 || v6 || v7 ? (v5 ? 9 : 10) : v8 ? 10 : latest ? ITEM_COUNT : ve ? 14 : 11) * sizeof(int);
@@ -175,6 +177,16 @@ bool gameLoad(Game *g, FILE *f) {
         if (latest || ve) GET(g->fluid[cell]);
     }
     for (int i = 0; i < g->drillCount; i++) g->fluid[g->drills[i].y * g->w + g->drills[i].x] = FLUID_WATER;
+    for (int i = 0; head[0] != SAVE_MAGIC && i < g->defenseCount; i++) {
+        Defense *d = &g->defenses[i];
+        int kind = g->kind[d->y * g->w + d->x];
+        if (!isFactory(kind)) continue;
+        int had[3] = {d->ammo, d->from, d->next};
+        d->ammo = 0;                                     // the first unit, as before
+        const UnitPlan *p = &PLANS[factoryPlan(g, d)];
+        for (int k = 0; k < 3; k++) if (p->item[k]) d->held[p->item[k]] = had[k];
+        d->from = d->next = 0;
+    }
     g->bulletCount = 0;
     g->search = 0;
     g->pathKnown = g->allyKnown = g->legKnown = false;
@@ -183,7 +195,7 @@ bool gameLoad(Game *g, FILE *f) {
 }
 bool gameSaveUsable(FILE *f) {
     uint32_t magic;
-    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_VE || magic == SAVE_VD || magic == SAVE_VC || magic == SAVE_VB || magic == SAVE_VA || magic == SAVE_V9 || magic == SAVE_V8 || magic == SAVE_V7 || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
+    return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_VF || magic == SAVE_VE || magic == SAVE_VD || magic == SAVE_VC || magic == SAVE_VB || magic == SAVE_VA || magic == SAVE_V9 || magic == SAVE_V8 || magic == SAVE_V7 || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
 }
 
 bool progressWrite(const Progress *p, FILE *f) {

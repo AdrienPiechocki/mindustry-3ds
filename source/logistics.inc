@@ -8,6 +8,7 @@ static bool isStore(int kind) { return kind == CELL_CONTAINER || kind == CELL_VA
 static bool isBridge(int kind) { return kind == CELL_BRIDGE || kind == CELL_BCONDUIT || kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT; }
 static int bridgeRange(int kind) { return kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT ? PHASE_RANGE : BRIDGE_RANGE; }
 static bool isSorter(int kind) { return kind == CELL_SORTER || kind == CELL_INVSORTER; }
+int factoryChoices(int kind) { return kind == CELL_FACTORY ? GROUND_PLANS : kind == CELL_AIR ? AIR_PLANS : kind == CELL_NAVAL ? NAVAL_PLANS : 0; }
 
 int gameStored(const Game *g, const Defense *d, int item) {
     (void)g;
@@ -19,11 +20,13 @@ static void store(Defense *d, int item, int count) { d->held[item] = count; }
 bool gameConfigurable(const Game *g, int x, int y) {
     if (!inside(g, x, y)) return false;
     int kind = g->kind[y * g->w + x];
-    return isSorter(kind) || kind == CELL_UNLOADER || kind == CELL_DOOR || kind == CELL_BIGDOOR;
+    return isSorter(kind) || kind == CELL_UNLOADER || kind == CELL_DOOR || kind == CELL_BIGDOOR
+        || kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_NAVAL;    // which unit to make
 }
 
 void gameConfigure(Game *g, int x, int y, int item) {
     if (!gameConfigurable(g, x, y) || item < 0 || item >= ITEM_COUNT) return;
+    if (isFactory(g->kind[y * g->w + x]) && item >= factoryChoices(g->kind[y * g->w + x])) return;
     int kind = g->kind[y * g->w + x];
     Defense *d = &g->defenses[g->index[y * g->w + x]];
     if (kind == CELL_DOOR || kind == CELL_BIGDOOR) {      // a door is opened (1) or shut (0)

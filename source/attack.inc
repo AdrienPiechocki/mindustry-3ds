@@ -140,13 +140,15 @@ static void tickFoes(Game *g) {
 // Factories make units, reconstructors turn one of yours into a stronger one.
 int factoryPlan(const Game *g, const Defense *d) {
     int kind = g->kind[d->y * g->w + d->x];
-    if (kind == CELL_FACTORY) return 0;
-    if (kind == CELL_AIR) return 1;
-    int first = kind == CELL_ADDITIVE ? 2 : 4;           // ground line, else the air one if only that is waiting
-    for (int i = 0; i < g->allyCount; i++)
-        if (g->allies[i].type == PLANS[first].from) return first;
-    for (int i = 0; i < g->allyCount; i++)
-        if (g->allies[i].type == PLANS[first + 1].from) return first + 1;
+    if (factoryChoices(kind))                             // the one it was set to
+        return (kind == CELL_FACTORY ? GROUND_PLAN : kind == CELL_AIR ? AIR_PLAN : NAVAL_PLAN) + d->ammo % factoryChoices(kind);
+    int first = kind == CELL_ADDITIVE ? ADDITIVE_PLAN : kind == CELL_MULTI ? MULTIPLICATIVE_PLAN
+              : kind == CELL_EXPONENTIAL ? EXPONENTIAL_PLAN : TETRATIVE_PLAN;
+    int count = kind == CELL_ADDITIVE ? ADDITIVE_PLANS : kind == CELL_MULTI ? MULTIPLICATIVE_PLANS
+              : kind == CELL_EXPONENTIAL ? EXPONENTIAL_PLANS : TETRATIVE_PLANS;
+    for (int p = first; p < first + count; p++)           // the first upgrade a unit of yours is waiting for
+        for (int i = 0; i < g->allyCount; i++)
+            if (g->allies[i].type == PLANS[p].from) return p;
     return first;
 }
 
@@ -159,19 +161,22 @@ static void tickFactories(Game *g) {
         int alike = 0;
         for (int k = 0; k < g->allyCount; k++) alike += g->allies[k].type == p->to;
         if (alike >= UNIT_CAP) continue;
-        if (d->ammo < p->amount[0] || d->from < p->amount[1] || d->next < p->amount[2]) continue;
+        bool ready = d->angle > 0;
+        for (int k = 0; k < 4; k++) if (p->amount[k] && d->held[p->item[k]] < p->amount[k]) ready = false;
+        if (!ready) continue;
         int old = -1;
         if (p->from >= 0) {
             for (int k = 0; k < g->allyCount && old < 0; k++)
                 if (g->allies[k].type == p->from) old = k;
             if (old < 0) continue;
         } else if (g->allyCount >= MAX_ALLIES) continue;
+        float use = p->liquid * d->angle;                               // the big ones drink cryofluid
+        if (use > 0 && (g->fluid[cell] != FLUID_CRYO || g->liquid[cell] < use)) continue;
+        if (use > 0) g->liquid[cell] -= use;
         d->progress += d->angle * SECTORS[g->sector].unitSpeed;       // angle: share of the power
         if (d->progress < p->ticks) continue;
         d->progress = 0;
-        d->ammo -= p->amount[0];
-        d->from -= p->amount[1];
-        d->next -= p->amount[2];
+        for (int k = 0; k < 4; k++) if (p->amount[k]) d->held[p->item[k]] -= p->amount[k];
         Unit made = {.type = p->to, .hp = UNITS[p->to].hp, .angle = -1.5708f};
         made.x = d->x + gameSize(kind - 1) * 0.5f;
         made.y = d->y + 1 - gameSize(kind - 1) * 0.5f;
@@ -181,6 +186,8 @@ static void tickFactories(Game *g) {
         g->allyDirty = true;
     }
 }
+
+#include "allies.inc"
 
 static void tickAllies(Game *g) {
     for (int i = 0; i < g->allyCount; i++) {
@@ -200,6 +207,8 @@ static void tickAllies(Game *g) {
             if (d < best) { best = d; target = &g->units[k]; }
         }
         if (!target && nearestFoe(g, MAX_DEFENSES + 1 + i, u->x, u->y, s->range, &building)) target = &building;
+        if (u->type == UNIT_MONO) { mineAway(g, u); continue; }
+        if (helps(u->type) && !g->rally && assist(g, u, target != NULL)) continue;
         // march until something is in reach, then close in a little
         float gather = hypotf(g->rallyX - u->x, g->rallyY - u->y);
         bool move = g->rally ? gather > 3 : !target || best > s->range * 0.7f;
@@ -221,16 +230,11 @@ static void tickAllies(Game *g) {
             }
             if ((bx != cx || by != cy) && !g->foeAt[by * g->w + bx]) { tx = bx + 0.5f; ty = by + 0.5f; }
         }
-        float dx = tx - u->x, dy = ty - u->y, len = hypotf(dx, dy);
-        u->vx = u->vy = 0;
-        if (len > 0.01f) {
-            float step = len < s->speed ? len : s->speed;
-            u->vx = dx / len * step; u->vy = dy / len * step;
-            u->x += u->vx; u->y += u->vy;
-            u->angle = atan2f(dy, dx);
-        }
+        if (move && unitSails(u->type) && g->rally) { tx = g->rallyX; ty = g->rallyY; }
+        else if (move && unitSails(u->type) && target) { tx = target->x; ty = target->y; }
+        steer(g, u, tx, ty);
         if (u->reload > 0) { u->reload--; continue; }
-        if (!target) continue;
+        if (!target || s->damage <= 0) continue;
         u->angle = atan2f(target->y - u->y, target->x - u->x);
         shoot(g, u->x, u->y, target->x, target->y, s->shot, s->damage, -1, false, false);
         u->reload = s->reload;

@@ -46,6 +46,7 @@ static void testRules(void);
 static void testLogistics(void);
 static void testWorks(void);
 static void testIndustry(void);
+static void testUnits(void);
 static void loadMakers(int sector);
 static void flat(int w, int h) {                 // an empty map with the core on the left
     static uint8_t ground[64 * 64];
@@ -586,7 +587,7 @@ int main(void) {
             for (int i = 0; i < g.defenseCount; i++) {
                 Defense *d = &g.defenses[i];
                 int kind = g.kind[d->y * g.w + d->x];
-                if (kind == CELL_FACTORY) { d->ammo = 2 * PLANS[0].amount[0]; d->from = 2 * PLANS[0].amount[1]; }
+                if (kind == CELL_FACTORY) for (int k = 0; k < 2; k++) d->held[PLANS[0].item[k]] = 2 * PLANS[0].amount[k];
                 if (kind == CELL_GENERATOR) d->ammo = 10;
                 g.damage[d->y * g.w + d->x] = 0;
             }
@@ -675,7 +676,7 @@ int main(void) {
     gameBuild(&g, TOOL_NODE, 14, 20, 0);
     for (int k = 0; k < 4; k++) gameBuild(&g, TOOL_GENERATOR, 13 + k, 22, 0);
     g.allies[g.allyCount++] = (Unit){.type = UNIT_DAGGER, .hp = 150, .x = 8, .y = 8};
-    g.defenses[0].ammo = 80; g.defenses[0].from = 80;
+    g.defenses[0].held[ITEM_SILICON] = 80; g.defenses[0].held[ITEM_GRAPHITE] = 80;
     for (int k = 0; k < 900; k++) {
         for (int i = 2; i < g.defenseCount; i++) g.defenses[i].ammo = 5;
         gameTick(&g);
@@ -881,6 +882,7 @@ int main(void) {
     testLogistics();
     testWorks();
     testIndustry();
+    testUnits();
     puts("all tests passed");
     return 0;
 }
@@ -1263,6 +1265,72 @@ static void testIndustry(void) {
     assert(g.kind[30 * 64 + 30] == CELL_EMPTY && g.kind[30 * 64 + 36] == CELL_EMPTY);
 }
 
+static void testUnits(void) {
+    // every plan turns out its unit, from a factory that was set to it or a reconstructor fed the right one
+    static uint8_t sea[64 * 64];
+    for (int i = 0; i < PLAN_COUNT; i++) {
+        const UnitPlan *p = &PLANS[i];
+        int tool = i < AIR_PLAN ? TOOL_FACTORY : i < NAVAL_PLAN ? TOOL_AIR : i < ADDITIVE_PLAN ? TOOL_NAVAL
+                 : i < MULTIPLICATIVE_PLAN ? TOOL_ADDITIVE : i < EXPONENTIAL_PLAN ? TOOL_MULTI
+                 : i < TETRATIVE_PLAN ? TOOL_EXPONENTIAL : TOOL_TETRATIVE;
+        field();
+        for (int k = 1; k < ITEM_COUNT; k++) g.inventory[k] = 100000;
+        memset(sea, tool == TOOL_NAVAL ? 0x40 : 0, sizeof sea);
+        g.tiles = sea;
+        if (tool == TOOL_NAVAL) sea[30 * 64 + 20 + gameSize(tool)] = 0;     // ground for the power node
+        build(tool, 20, 30, 0);
+        powerAt(20 + gameSize(tool), 30);
+        Defense *d = at(20, 30);
+        if (factoryChoices(g.kind[30 * 64 + 20])) {
+            int first = tool == TOOL_FACTORY ? GROUND_PLAN : tool == TOOL_AIR ? AIR_PLAN : NAVAL_PLAN;
+            gameConfigure(&g, 20, 30, i - first);
+        } else {
+            g.allies[0] = (Unit){.type = p->from, .x = 40, .y = 40, .hp = 100};
+            g.allyCount = 1;
+        }
+        for (int k = 0; k < 4; k++) if (p->amount[k]) d->held[p->item[k]] = p->amount[k];
+        if (p->liquid > 0) g.fluid[30 * 64 + 20] = FLUID_CRYO;
+        int t = 0;
+        for (; t < p->ticks * 3 + 60; t++) {
+            if (p->liquid > 0) g.liquid[30 * 64 + 20] = 30;
+            at(20 + gameSize(tool), 30)->progress = BIG_BATTERY_CAPACITY;
+            for (int k = 0; k < g.defenseCount; k++) g.damage[g.defenses[k].y * 64 + g.defenses[k].x] = 0;
+            gameTick(&g);
+            if (g.allyCount && g.allies[0].type == p->to) break;
+        }
+        if (!(g.allyCount == 1 && g.allies[0].type == p->to)) fprintf(stderr, "plan %d made nothing: share %f progress %f held %d %d %d liquid %f allies %d todo %d\n", i, d->angle, d->progress, d->held[p->item[0]], d->held[p->item[1]], d->held[p->item[2]], g.liquid[30*64+20], g.allyCount, g.todo[30*64+20]);
+        assert(g.allyCount == 1 && g.allies[0].type == p->to);
+    }
+
+    // a mono brings ore home, a nova repairs, a ship keeps to the water
+    field();
+    static uint8_t ore[64 * 64];
+    memset(ore, 0, sizeof ore);
+    ore[10 * 64 + 10] = ITEM_COPPER;
+    g.tiles = ore;
+    int before = g.inventory[ITEM_COPPER];
+    g.allies[0] = (Unit){.type = UNIT_MONO, .x = 12, .y = 12, .hp = 100};
+    g.allyCount = 1;
+    run(60 * 60);
+    assert(g.inventory[ITEM_COPPER] >= before + 20);
+    field();
+    build(TOOL_WALL, 20, 20, 0);
+    g.damage[20 * 64 + 20] = 100;
+    g.allies[0] = (Unit){.type = UNIT_NOVA, .x = 26, .y = 20, .hp = 100};
+    g.allyCount = 1;
+    run(60 * 10);
+    assert(g.damage[20 * 64 + 20] == 0);
+    field();
+    memset(sea, 0, sizeof sea);
+    for (int x = 10; x < 30; x++) for (int y = 40; y < 43; y++) sea[y * 64 + x] = 0x40;
+    g.tiles = sea;
+    g.allies[0] = (Unit){.type = UNIT_RISSO, .x = 12, .y = 41, .hp = 280};
+    g.allyCount = 1;
+    g.rally = true; g.rallyX = 50; g.rallyY = 41;
+    run(60 * 20);
+    assert(g.allies[0].x > 25 && g.allies[0].x < 30 && sea[(int)g.allies[0].y * 64 + (int)g.allies[0].x] == 0x40);
+}
+
 static void testRules(void) {
     // Guardians: the effect of the wave makes them tougher, and every filtered group finds its spawn
     int guardians = 0, filtered = 0;
@@ -1332,7 +1400,7 @@ static void testRules(void) {
     flat(64, 32);
     assert(gameBuild(&g, TOOL_FACTORY, 30, 16, 0) && gameBuild(&g, TOOL_GENERATOR, 29, 16, 0));
     for (int i = 0; i < 4000; i++) {
-        g.defenses[0].ammo = 20; g.defenses[0].from = 20; g.defenses[1].ammo = 10;
+        g.defenses[0].held[ITEM_SILICON] = 20; g.defenses[0].held[ITEM_LEAD] = 20; g.defenses[1].ammo = 10;
         g.defenses[0].progress = 1e9f;
         gameTick(&g);
     }

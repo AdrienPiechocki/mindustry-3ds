@@ -455,7 +455,7 @@ static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, i
         SPR_AIR, SPR_ADDITIVE, SPR_MULTI, SPR_TICONVEYOR, SPR_BRIDGE, SPR_SORTER, SPR_INVSORTER, SPR_OVERFLOW, SPR_UNDERFLOW,
         SPR_DISTRIBUTOR, SPR_CONTAINER, SPR_VAULT, SPR_UNLOADER, SPR_BCONDUIT, SPR_BATTERY, SPR_BIGBATTERY, SPR_BIGNODE, SPR_SOLAR,
         &SPR_WAVE[1], &SPR_TSUNAMI[1], &SPR_PARALLAX[1], &SPR_SEGMENT[1], &SPR_SWARMER[1], &SPR_CYCLONE[1], &SPR_SPECTRE[1], &SPR_MELTDOWN[1], &SPR_FORESHADOW[1], SPR_MINE, SPR_DOOR, SPR_BIGDOOR, SPR_SCWALL, SPR_SCBIG, SPR_PLWALL, SPR_PLBIG, SPR_SUWALL, SPR_SUBIG, SPR_PHWALL, SPR_PHBIG, SPR_MENDPRO, SPR_OVERDRIVE, SPR_DOME, SPR_FORCE, &SPR_REPAIR[1], &SPR_REPAIRTURRET[1], SPR_EXTRACTOR, SPR_COMPRESSOR, SPR_SURGE, SPR_WEAVER,
-        SPR_PYRATITE, SPR_BLASTMIXER, SPR_CULTIVATOR, SPR_SPOREPRESS, SPR_CENTRIFUGE, SPR_MULTIPRESS, SPR_CRUCIBLE, SPR_PULVERIZER, SPR_MELTER, SPR_SEPARATOR, SPR_DISASSEMBLER, SPR_CRYOMIXER, SPR_INCINERATOR, SPR_RPUMP, SPR_IPUMP, SPR_WEXTRACTOR, SPR_LCONTAINER, SPR_LTANK, SPR_PCONDUIT, SPR_PLCONDUIT, SPR_PHCONDUIT, SPR_BLASTDRILL, SPR_PHBRIDGE, SPR_ARMORED, SPR_DIFF, SPR_RTG, SPR_REACTOR, SPR_IMPACT, SPR_BIGSOLAR, SPR_SURGETOWER, SPR_SCHUGE, SPR_SCGIANT};
+        SPR_PYRATITE, SPR_BLASTMIXER, SPR_CULTIVATOR, SPR_SPOREPRESS, SPR_CENTRIFUGE, SPR_MULTIPRESS, SPR_CRUCIBLE, SPR_PULVERIZER, SPR_MELTER, SPR_SEPARATOR, SPR_DISASSEMBLER, SPR_CRYOMIXER, SPR_INCINERATOR, SPR_RPUMP, SPR_IPUMP, SPR_WEXTRACTOR, SPR_LCONTAINER, SPR_LTANK, SPR_PCONDUIT, SPR_PLCONDUIT, SPR_PHCONDUIT, SPR_BLASTDRILL, SPR_PHBRIDGE, SPR_ARMORED, SPR_DIFF, SPR_RTG, SPR_REACTOR, SPR_IMPACT, SPR_BIGSOLAR, SPR_SURGETOWER, SPR_SCHUGE, SPR_SCGIANT, SPR_NAVAL, SPR_EXPONENTIAL, SPR_TETRATIVE};
     int size = gameSize(tool), ghost = *GHOST[tool];
     float px = x * TILE - camX, py = (y - size + 1) * TILE - camY, side = size * TILE;
     bool directed = isBelt(tool + 1) || tool == TOOL_CONDUIT || tool == TOOL_PCONDUIT || tool == TOOL_PLCONDUIT;
@@ -523,7 +523,8 @@ static const int MENU[10][PALETTE_COLS * PALETTE_ROWS] = {
            B(TOOL_RPUMP), B(TOOL_IPUMP), B(TOOL_PCONDUIT), B(TOOL_PLCONDUIT), B(TOOL_PHCONDUIT), B(TOOL_LCONTAINER), B(TOOL_LTANK)},
     [4] = {B(TOOL_NODE), B(TOOL_BIGNODE), B(TOOL_BATTERY), B(TOOL_BIGBATTERY), B(TOOL_GENERATOR), B(TOOL_STEAM),
            B(TOOL_SOLAR),
-           B(TOOL_BIGSOLAR), B(TOOL_SURGETOWER), B(TOOL_DIFF), B(TOOL_RTG), B(TOOL_REACTOR), B(TOOL_IMPACT)}, [7] = {B(TOOL_FACTORY), B(TOOL_AIR), B(TOOL_ADDITIVE), B(TOOL_MULTI)}, [8] = {B(TOOL_MENDER), B(TOOL_MENDPRO), B(TOOL_OVERDRIVE), B(TOOL_DOME), B(TOOL_FORCE), B(TOOL_REPAIR),
+           B(TOOL_BIGSOLAR), B(TOOL_SURGETOWER), B(TOOL_DIFF), B(TOOL_RTG), B(TOOL_REACTOR), B(TOOL_IMPACT)}, [7] = {B(TOOL_FACTORY), B(TOOL_AIR), B(TOOL_ADDITIVE), B(TOOL_MULTI),
+           B(TOOL_NAVAL), B(TOOL_EXPONENTIAL), B(TOOL_TETRATIVE)}, [8] = {B(TOOL_MENDER), B(TOOL_MENDPRO), B(TOOL_OVERDRIVE), B(TOOL_DOME), B(TOOL_FORCE), B(TOOL_REPAIR),
            B(TOOL_REPAIRTURRET), B(TOOL_MINE), B(TOOL_CONTAINER), B(TOOL_VAULT)}};
 
 static int categoryOf(int tool) {
@@ -542,7 +543,7 @@ static void drawBlock(C2D_SpriteSheet sheet, int tool, float cx, float cy, float
         SPR_UNDERFLOW, SPR_DISTRIBUTOR, SPR_CONTAINER, SPR_VAULT, SPR_UNLOADER, SPR_BCONDUIT, SPR_BATTERY, SPR_BIGBATTERY,
         SPR_BIGNODE, SPR_SOLAR,
         SPR_WAVE, SPR_TSUNAMI, SPR_PARALLAX, SPR_SEGMENT, SPR_SWARMER, SPR_CYCLONE, SPR_SPECTRE, SPR_MELTDOWN, SPR_FORESHADOW, SPR_MINE, SPR_DOOR, SPR_BIGDOOR, SPR_SCWALL, SPR_SCBIG, SPR_PLWALL, SPR_PLBIG, SPR_SUWALL, SPR_SUBIG, SPR_PHWALL, SPR_PHBIG, SPR_MENDPRO, SPR_OVERDRIVE, SPR_DOME, SPR_FORCE, SPR_REPAIR, SPR_REPAIRTURRET, SPR_EXTRACTOR, SPR_COMPRESSOR, SPR_SURGE, SPR_WEAVER,
-        SPR_PYRATITE, SPR_BLASTMIXER, SPR_CULTIVATOR, SPR_SPOREPRESS, SPR_CENTRIFUGE, SPR_MULTIPRESS, SPR_CRUCIBLE, SPR_PULVERIZER, SPR_MELTER, SPR_SEPARATOR, SPR_DISASSEMBLER, SPR_CRYOMIXER, SPR_INCINERATOR, SPR_RPUMP, SPR_IPUMP, SPR_WEXTRACTOR, SPR_LCONTAINER, SPR_LTANK, SPR_PCONDUIT, SPR_PLCONDUIT, SPR_PHCONDUIT, SPR_BLASTDRILL, SPR_PHBRIDGE, SPR_ARMORED, SPR_DIFF, SPR_RTG, SPR_REACTOR, SPR_IMPACT, SPR_BIGSOLAR, SPR_SURGETOWER, SPR_SCHUGE, SPR_SCGIANT};
+        SPR_PYRATITE, SPR_BLASTMIXER, SPR_CULTIVATOR, SPR_SPOREPRESS, SPR_CENTRIFUGE, SPR_MULTIPRESS, SPR_CRUCIBLE, SPR_PULVERIZER, SPR_MELTER, SPR_SEPARATOR, SPR_DISASSEMBLER, SPR_CRYOMIXER, SPR_INCINERATOR, SPR_RPUMP, SPR_IPUMP, SPR_WEXTRACTOR, SPR_LCONTAINER, SPR_LTANK, SPR_PCONDUIT, SPR_PLCONDUIT, SPR_PHCONDUIT, SPR_BLASTDRILL, SPR_PHBRIDGE, SPR_ARMORED, SPR_DIFF, SPR_RTG, SPR_REACTOR, SPR_IMPACT, SPR_BIGSOLAR, SPR_SURGETOWER, SPR_SCHUGE, SPR_SCGIANT, SPR_NAVAL, SPR_EXPONENTIAL, SPR_TETRATIVE};
     int layers = isDrill(tool + 1) ? 3 : isTurret(tool + 1) && tool != TOOL_DUO ? 2
                : tool == TOOL_DUO || tool == TOOL_SCATTER || tool == TOOL_SCORCH
                || tool == TOOL_CONDUIT || tool == TOOL_LROUTER || tool == TOOL_HAIL || tool == TOOL_SALVO
@@ -570,7 +571,7 @@ static const char *BLOCK_NAMES[2][TOOL_COUNT] = {{"Conveyor", "Mechanical Drill"
     "Titanium Conveyor", "Bridge Conveyor", "Sorter", "Inverted Sorter", "Overflow Gate", "Underflow Gate", "Distributor",
     "Container", "Vault", "Unloader", "Bridge Conduit", "Battery", "Large Battery", "Large Power Node", "Solar Panel",
     "Wave", "Tsunami", "Parallax", "Segment", "Swarmer", "Cyclone", "Spectre", "Meltdown", "Foreshadow", "Shock Mine", "Door", "Large Door", "Scrap Wall", "Large Scrap Wall", "Plastanium Wall", "Large Plastanium Wall", "Surge Wall", "Large Surge Wall", "Phase Wall", "Large Phase Wall", "Mend Projector", "Overdrive Projector", "Overdrive Dome", "Force Projector", "Repair Point", "Repair Turret", "Oil Extractor", "Plastanium Compressor", "Surge Smelter", "Phase Weaver",
-    "Pyratite Mixer", "Blast Mixer", "Cultivator", "Spore Press", "Coal Centrifuge", "Multi-Press", "Silicon Crucible", "Pulverizer", "Melter", "Separator", "Disassembler", "Cryofluid Mixer", "Incinerator", "Rotary Pump", "Impulse Pump", "Water Extractor", "Liquid Container", "Liquid Tank", "Pulse Conduit", "Plated Conduit", "Phase Conduit", "Airblast Drill", "Phase Conveyor", "Armored Conveyor", "Differential Generator", "RTG Generator", "Thorium Reactor", "Impact Reactor", "Large Solar Panel", "Surge Tower", "Huge Scrap Wall", "Gigantic Scrap Wall"},
+    "Pyratite Mixer", "Blast Mixer", "Cultivator", "Spore Press", "Coal Centrifuge", "Multi-Press", "Silicon Crucible", "Pulverizer", "Melter", "Separator", "Disassembler", "Cryofluid Mixer", "Incinerator", "Rotary Pump", "Impulse Pump", "Water Extractor", "Liquid Container", "Liquid Tank", "Pulse Conduit", "Plated Conduit", "Phase Conduit", "Airblast Drill", "Phase Conveyor", "Armored Conveyor", "Differential Generator", "RTG Generator", "Thorium Reactor", "Impact Reactor", "Large Solar Panel", "Surge Tower", "Huge Scrap Wall", "Gigantic Scrap Wall", "Naval Factory", "Exponential Reconstructor", "Tetrative Reconstructor"},
     {"Convoyeur", "Foreuse méca.", "Duo", "Mur de cuivre", "Routeur",
     "Jonction", "Grand mur", "Scatter", "Scorch", "Presse graphite", "Foreuse pneu.",
     "Nœud électrique", "Générateur", "Réparateur",
@@ -580,7 +581,7 @@ static const char *BLOCK_NAMES[2][TOOL_COUNT] = {{"Conveyor", "Mechanical Drill"
     "Convoyeur titane", "Pont", "Trieur", "Trieur inversé", "Trop-plein", "Sous-plein", "Distributeur",
     "Conteneur", "Coffre-fort", "Déchargeur", "Pont à eau", "Batterie", "Grande batterie", "Grand nœud", "Panneau solaire",
     "Vague", "Tsunami", "Parallaxe", "Segment", "Essaim", "Cyclone", "Spectre", "Fusion", "Présage", "Mine à arcs", "Porte", "Grande porte", "Mur de ferraille", "Grand mur ferraille", "Mur de plastanium", "Grand mur plastanium", "Mur superchargé", "Grand mur superchargé", "Mur phasé", "Grand mur phasé", "Projecteur soin", "Accélérateur", "Dôme accélérateur", "Champ de force", "Point de réparation", "Tourelle réparation", "Extracteur pétrole", "Compresseur plastanium", "Fonderie alliage", "Tisseuse de phase",
-    "Mélangeur pyratite", "Mélangeur explosif", "Cultivateur", "Presse à spores", "Centrifugeuse", "Presse multiple", "Creuset à silicium", "Pulvérisateur", "Fonderie scories", "Séparateur", "Désassembleur", "Mélangeur cryofluide", "Incinérateur", "Pompe rotative", "Pompe à impulsions", "Extracteur d'eau", "Conteneur liquide", "Réservoir", "Conduit à impulsions", "Conduit blindé", "Conduit phasé", "Foreuse à souffle", "Pont phasé", "Convoyeur blindé", "Générateur différentiel", "Générateur RTG", "Réacteur au thorium", "Réacteur à impact", "Grand panneau solaire", "Tour à surtension", "Très grand mur ferraille", "Mur ferraille géant"}};
+    "Mélangeur pyratite", "Mélangeur explosif", "Cultivateur", "Presse à spores", "Centrifugeuse", "Presse multiple", "Creuset à silicium", "Pulvérisateur", "Fonderie scories", "Séparateur", "Désassembleur", "Mélangeur cryofluide", "Incinérateur", "Pompe rotative", "Pompe à impulsions", "Extracteur d'eau", "Conteneur liquide", "Réservoir", "Conduit à impulsions", "Conduit blindé", "Conduit phasé", "Foreuse à souffle", "Pont phasé", "Convoyeur blindé", "Générateur différentiel", "Générateur RTG", "Réacteur au thorium", "Réacteur à impact", "Grand panneau solaire", "Tour à surtension", "Très grand mur ferraille", "Mur ferraille géant", "Usine navale", "Reconstructeur exponentiel", "Reconstructeur tétratif"}};
 
 
 // "85 [copper] 45 [lead]": each resource of a cost, red when there is not enough of it.
@@ -823,7 +824,14 @@ static void drawPicker(C2D_SpriteSheet sheet, int cell) {
     bool choose = gameConfigurable(&game, x, y);
     pane(PICK_X, PICK_Y, 240, 128);
     text(PICK_X + 10, PICK_Y + 6, 0.43f, ACCENT, BLOCK_NAMES[settings.french][kind - 1]);
-    for (int item = 1; item <= ITEM_COUNT; item++) {
+    for (int i = 0; i < factoryChoices(kind); i++) {        // a factory: which unit
+        const UnitPlan *p = &PLANS[factoryPlan(&game, d) - d->ammo % factoryChoices(kind) + i];
+        float cx = PICK_X + 40 + i * 70, cy = PICK_Y + 60;
+        sprite(sheet, SPR_UNIT[p->to], cx, cy, -(float)M_PI / 2, 0.7f, NULL);
+        text(cx - 22, cy + 22, 0.4f, WHITE, UNIT_NAME[p->to]);
+        if (d->ammo == i) frameRect(cx - 20, cy - 20, 40, 40, ACCENT);
+    }
+    for (int item = 1; !factoryChoices(kind) && item <= ITEM_COUNT; item++) {
         float cx = PICK_X + 20 + (item - 1) % 6 * 40, cy = PICK_Y + 36 + (item - 1) / 6 * 34;
         if (item == ITEM_COUNT) {
             if (choose) text(cx - 6, cy - 9, 0.55f, C2D_Color32(240, 90, 90, 255), "X");     // no item
@@ -844,6 +852,13 @@ static int touchPicker(int px, int py, int cell) {
     int x = cell % game.w, y = cell / game.w;
     int column = (px - PICK_X) / 40, row = (py - PICK_Y - 19) / 34;
     if (!gameConfigurable(&game, x, y) || px < PICK_X || py < PICK_Y + 19 || column > 5 || row > 2) return -1;
+    int choices = factoryChoices(game.kind[cell]);
+    if (choices) {
+        int i = (px - PICK_X - 5) / 70;
+        if (i >= choices) return cell;
+        gameConfigure(&game, x, y, i);
+        return -1;
+    }
     int item = row * 6 + column + 1;
     if (item > ITEM_COUNT) return cell;
     gameConfigure(&game, x, y, item == ITEM_COUNT ? 0 : item);

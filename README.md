@@ -90,6 +90,17 @@ Réglages : « Effacer toute la sauvegarde » (deux touches) repart de zéro.
 l'extracteur d'eau rendent pareil partout. Restent à faire : convoyeur au plastanium, catapulte à masse, générateur
 thermique, diode, logique.
 
+## Unités
+- Les 35 unités de Serpulo peuvent être produites : usines terrestre, aérienne et navale, puis les quatre
+  reconstructeurs. Les deux derniers demandent du cryofluide.
+- Dans une usine, toucher le bâtiment (en mode construction) pour choisir l'unité.
+- Le mono mine le cuivre et le plomb ; nova, pulsar, quasar, poly, méga et oct réparent les bâtiments ;
+  le poly aide aussi à construire. La touche de regroupement les fait suivre comme les autres.
+
+Écarts : un reconstructeur prend la première unité qui peut l'être, sans qu'on l'y amène ; les bateaux alliés
+vont en ligne droite en longeant la rive (pas de recherche de chemin) ; pas de capacités spéciales (boucliers,
+bombes, transport) ; toutes les unités sont disponibles dès que leur usine est recherchée.
+
 ## Fiches des blocs
 Toucher le nom du bloc choisi (le « ? » en haut à droite du menu) affiche sa fiche sur l'écran du haut, le jeu
 en pause : description du jeu, vie, taille, coût, portée, munitions, recettes, courant. Dans l'arbre

@@ -79,6 +79,23 @@ static void powerLine(float y, bool makes, float perTick) {
     text(14, y, 0.4f, ACCENT, line);
 }
 
+static const char *const UNIT_NAME[UNIT_TYPES] = {"Dagger", "Mace", "Flare", "Crawler", "Zenith", "Nova", "Atrax", "Spiroct",
+    "Fortress", "Horizon", "Pulsar", "Poly", "Mega", "Quad", "Oct", "Quasar", "Vela", "Corvus", "Antumbra", "Eclipse", "Scepter",
+    "Reign", "Arkyid", "Toxopid", "Risso", "Minke", "Bryde", "Sei", "Omura", "Retusa", "Oxynoe", "Cyerce", "Aegires", "Navanax",
+    "Mono"};
+
+static void planRange(int kind, int *first, int *count) {
+    switch (kind) {
+    case CELL_FACTORY: *first = GROUND_PLAN; *count = GROUND_PLANS; break;
+    case CELL_AIR: *first = AIR_PLAN; *count = AIR_PLANS; break;
+    case CELL_NAVAL: *first = NAVAL_PLAN; *count = NAVAL_PLANS; break;
+    case CELL_ADDITIVE: *first = ADDITIVE_PLAN; *count = ADDITIVE_PLANS; break;
+    case CELL_MULTI: *first = MULTIPLICATIVE_PLAN; *count = MULTIPLICATIVE_PLANS; break;
+    case CELL_EXPONENTIAL: *first = EXPONENTIAL_PLAN; *count = EXPONENTIAL_PLANS; break;
+    default: *first = TETRATIVE_PLAN; *count = TETRATIVE_PLANS; break;
+    }
+}
+
 // What the numbers of this block are, under its description.
 static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
     char line[96];
@@ -208,22 +225,46 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
         recipe(sheet, y, (int[]){ITEM_COAL, ITEM_SAND}, (int[]){SMELTER_COAL, SMELTER_SAND}, 2, ITEM_SILICON, SMELTER_TIME);
         powerLine(y + 15, false, SMELTER_POWER);
     } else if (isFactory(kind)) {
-        static const char *const MADE[PLAN_COUNT] = {"Dagger", "Flare", "Mace", "Horizon", "Fortress", "Zenith"};
-        int first = kind == CELL_FACTORY ? 0 : kind == CELL_AIR ? 1 : kind == CELL_ADDITIVE ? 2 : 4;
-        int count = first < 2 ? 1 : 2;
-        for (int i = first; i < first + count; i++, y += 15) {
-            const UnitPlan *p = &PLANS[i];
-            text(14, y, 0.4f, ACCENT, MADE[i]);
-            float x = 82;
-            for (int k = 0; k < 3; k++) {
+        int first, count;
+        planRange(kind, &first, &count);
+        const UnitPlan *p = &PLANS[first];
+        if (factoryChoices(kind)) {                          // each unit has its own price
+            for (int i = first; i < first + count; i++, y += 15) {
+                p = &PLANS[i];
+                text(14, y, 0.4f, ACCENT, UNIT_NAME[p->to]);
+                float x = 82;
+                for (int k = 0; k < 4; k++) {
+                    if (!p->amount[k]) continue;
+                    snprintf(line, sizeof line, "%d", p->amount[k]);
+                    x = amount(sheet, x, y, p->item[k], line);
+                }
+                snprintf(line, sizeof line, "%d s", p->ticks / 60);
+                text(x + 4, y, 0.4f, GRAY, line);
+            }
+        } else {                                             // one price for every upgrade
+            float x = 14;
+            for (int k = 0; k < 4; k++) {
                 if (!p->amount[k]) continue;
                 snprintf(line, sizeof line, "%d", p->amount[k]);
                 x = amount(sheet, x, y, p->item[k], line);
             }
             snprintf(line, sizeof line, "%d s", p->ticks / 60);
             text(x + 4, y, 0.4f, GRAY, line);
+            y += 15;
+            for (int i = first; i < first + count; i++) {
+                const UnitPlan *q = &PLANS[i];
+                int n = i - first;
+                snprintf(line, sizeof line, "%s > %s", UNIT_NAME[q->from], UNIT_NAME[q->to]);
+                text(14 + n % 2 * 150, y + n / 2 * 13, 0.36f, ACCENT, line);
+            }
+            y += (count + 1) / 2 * 13;
         }
-        powerLine(y, false, PLANS[first].power);
+        if (p->liquid > 0) {
+            snprintf(line, sizeof line, L("Uses cryofluid: %.0f/s", "Consomme du cryofluide : %.0f/s"), p->liquid * 60);
+            text(14, y, 0.4f, GRAY, line);
+            y += 15;
+        }
+        powerLine(y, false, p->power);
     } else if (isBelt(kind)) {
         snprintf(line, sizeof line, L("Carries %.1f items/s", "Transporte %.1f objets/s"), BLOCKS[tool].speed * 60 / 0.4f);
         text(14, y, 0.4f, WHITE, line);

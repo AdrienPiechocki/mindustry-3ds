@@ -10,6 +10,8 @@ static float liquidRoom(int kind) {
     case CELL_PHCONDUIT: return PHCONDUIT_LIQUID;
     case CELL_LCONTAINER: return LCONTAINER_LIQUID;
     case CELL_LTANK: return LTANK_LIQUID;
+    case CELL_EXPONENTIAL: return EXPONENTIAL_LIQUID;
+    case CELL_TETRATIVE: return TETRATIVE_LIQUID;
     case CELL_DIFF: return DIFF_LIQUID;
     case CELL_REACTOR: return REACTOR_LIQUID;
     case CELL_IMPACT: return IMPACT_LIQUID;
@@ -38,7 +40,8 @@ static bool takes(int kind, int fluid) {
     if (isConduit(kind) || isTank(kind) || isBridge(kind) || kind == CELL_WAVE || kind == CELL_TSUNAMI) return true;
     const Recipe *r = recipeOf(kind);
     if (r) return fluid == r->fluid;
-    if (kind == CELL_DIFF || kind == CELL_REACTOR || kind == CELL_IMPACT) return fluid == FLUID_CRYO;
+    if (kind == CELL_DIFF || kind == CELL_REACTOR || kind == CELL_IMPACT || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE)
+        return fluid == FLUID_CRYO;
     if (isTurret(kind) || kind == CELL_FORCE) return coolantOf(fluid) > 0;
     return fluid == FLUID_WATER;
 }

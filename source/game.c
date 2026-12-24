@@ -55,7 +55,12 @@ static bool isPipeTool(int tool) { return isConduit(tool + 1); }
 static bool isPump(int kind) { return kind == CELL_PUMP || kind == CELL_RPUMP || kind == CELL_IPUMP; }
 static bool isTank(int kind) { return kind == CELL_LROUTER || kind == CELL_LCONTAINER || kind == CELL_LTANK; }
 bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL || kind == CELL_LDRILL || kind == CELL_BLASTDRILL; }
-bool isFactory(int kind) { return kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_ADDITIVE || kind == CELL_MULTI; }
+bool isFactory(int kind) {
+    return kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_ADDITIVE || kind == CELL_MULTI
+        || kind == CELL_NAVAL || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE;
+}
+// Ships are built on the water.
+static bool onWater(int tool) { return tool == TOOL_PUMP || tool == TOOL_RPUMP || tool == TOOL_IPUMP || tool == TOOL_NAVAL; }
 static bool isDrillTool(int tool) { return isDrill(tool + 1); }
 
 static bool inside(const Game *g, int x, int y) { return x >= 0 && y >= 0 && x < g->w && y < g->h; }
@@ -106,7 +111,7 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
     int size = gameSize(tool), amount;
     for (int dy = 1 - size; dy <= 0; dy++)
         for (int dx = 0; dx < size; dx++)
-            if (!isFree(g, x + dx, y + dy, isPump(tool + 1))) return false;
+            if (!isFree(g, x + dx, y + dy, onWater(tool))) return false;
     if (isBeltTool(tool)) return g->conveyorCount < MAX_CONVEYORS;
     if (isDrillTool(tool))
         return g->drillCount < MAX_DRILLS && drillOre(g, x, y, tool, &amount) != ITEM_NONE;
@@ -366,7 +371,7 @@ bool gameCanReplace(const Game *g, int tool, int x, int y) {
     bool drill = isDrillTool(tool);
     if (!n || g->state != STATE_PLAYING || !bitHas(&g->unlocked, tool)) return false;
     for (int i = 0; i < n; i++) {
-        if (isPump(tool + 1) ? !(g->tiles[cells[i]] & 0x40) : (g->tiles[cells[i]] & 0x80)) return false;
+        if (tool == TOOL_NAVAL ? !SAILABLE(g->tiles[cells[i]]) : onWater(tool) ? !(g->tiles[cells[i]] & 0x40) : (g->tiles[cells[i]] & 0x80)) return false;
         if (g->foeAt[cells[i]]) return false;
         int kind = g->kind[cells[i]];
         if (kind == CELL_EMPTY) continue;
@@ -487,12 +492,11 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
         }
         return false;
     }
-    if (isFactory(kind)) {                                   // up to three inputs: ammo, from, next
+    if (isFactory(kind)) {                                   // counted in held, up to two units' worth
         Defense *k = &g->defenses[g->index[y * g->w + x]];
         const UnitPlan *p = &PLANS[factoryPlan(g, k)];
-        int *held[3] = {&k->ammo, &k->from, &k->next};
-        for (int i = 0; i < 3; i++)
-            if (p->item[i] == item && *held[i] < 2 * p->amount[i]) { (*held[i])++; return true; }
+        for (int i = 0; i < 4; i++)
+            if (p->item[i] == item && k->held[item] < 2 * p->amount[i]) { k->held[item]++; return true; }
         return false;
     }
     if (kind == CELL_RIPPLE || kind == CELL_FUSE) {
@@ -609,7 +613,8 @@ static bool feedsPipe(const Game *g, const Defense *d, int side) {
     int x = d->x + DX[side], y = d->y + DY[side];
     if (!inside(g, x, y)) return false;
     int cell = y * g->w + x, kind = g->kind[cell];
-    if (isPump(kind) || isTank(kind) || kind == CELL_LJUNCTION || isBridge(kind) || isCrafter(kind)) return true;
+    if (isPump(kind) || isTank(kind) || kind == CELL_LJUNCTION || isBridge(kind) || isCrafter(kind)
+        || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE) return true;
     return isConduit(kind) && g->defenses[g->index[cell]].from == (side + 2) % 4;
 }
 

@@ -20,7 +20,8 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "titanium-conveyor", "bridge-conveyor", "sorter", "inverted-sorter", "overflow-gate", "underflow-gate", "distributor",
          "container", "vault", "unloader", "bridge-conduit", "battery", "battery-large", "power-node-large", "solar-panel",
          "wave", "tsunami", "parallax", "segment", "swarmer", "cyclone", "spectre", "meltdown", "foreshadow", "shock-mine", "door", "door-large", "scrap-wall", "scrap-wall-large", "plastanium-wall", "plastanium-wall-large", "surge-wall", "surge-wall-large", "phase-wall", "phase-wall-large", "mend-projector", "overdrive-projector", "overdrive-dome", "force-projector", "repair-point", "repair-turret", "oil-extractor", "plastanium-compressor", "surge-smelter", "phase-weaver",
-         "pyratite-mixer", "blast-mixer", "cultivator", "spore-press", "coal-centrifuge", "multi-press", "silicon-crucible", "pulverizer", "melter", "separator", "disassembler", "cryofluid-mixer", "incinerator", "rotary-pump", "impulse-pump", "water-extractor", "liquid-container", "liquid-tank", "pulse-conduit", "plated-conduit", "phase-conduit", "blast-drill", "phase-conveyor", "armored-conveyor", "differential-generator", "rtg-generator", "thorium-reactor", "impact-reactor", "solar-panel-large", "surge-tower", "scrap-wall-huge", "scrap-wall-gigantic"]
+         "pyratite-mixer", "blast-mixer", "cultivator", "spore-press", "coal-centrifuge", "multi-press", "silicon-crucible", "pulverizer", "melter", "separator", "disassembler", "cryofluid-mixer", "incinerator", "rotary-pump", "impulse-pump", "water-extractor", "liquid-container", "liquid-tank", "pulse-conduit", "plated-conduit", "phase-conduit", "blast-drill", "phase-conveyor", "armored-conveyor", "differential-generator", "rtg-generator", "thorium-reactor", "impact-reactor", "solar-panel-large", "surge-tower", "scrap-wall-huge", "scrap-wall-gigantic",
+         "naval-factory", "exponential-reconstructor", "tetrative-reconstructor"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod"]     # ids 1..13
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
 SHORT = {"surge-alloy": "SURGE", "phase-fabric": "PHASE", "blast-compound": "BLAST", "spore-pod": "SPORE"}
@@ -211,26 +212,35 @@ out.append(f"#define BATTERY_CAPACITY ((float){capacity('battery'):g})")
 out.append(f"#define BIG_BATTERY_CAPACITY ((float){capacity('battery-large'):g})")
 out.append(f"#define BIG_NODE_RANGE ((float){blocks['power-node-large']['laserRange']:g})")
 out.append(f"#define SOLAR_POWER ((float){blocks['solar-panel']['powerProduction']:g})")
-# what the factories and reconstructors need: unit made, unit taken, ticks, power, up to three items
-out.append("typedef struct { int from, to, ticks; float power; int item[3], amount[3]; } UnitPlan;")
-plans = []
+# what the factories and reconstructors need: unit made, unit taken, ticks, power, liquid per tick, up to four items
+out.append("typedef struct { int from, to, ticks; float power, liquid; int item[4], amount[4]; } UnitPlan;")
+plans, ranges = [], {}
 def plan_of(block, source, unit, ticks, stacks):
     b = blocks[block]
-    items = [(f"ITEM_{ident(s['item'])}", s["amount"]) for s in stacks] + [("ITEM_NONE", 0)] * 3
-    plans.append(f"    {{{source}, {unit}, {ticks}, (float){power_use(b):g}, {{{', '.join(i for i, _ in items[:3])}}}, "
-                 f"{{{', '.join(str(n) for _, n in items[:3])}}}}},")
-def made(block, unit): return next(p for p in blocks[block]["plans"] if p["unit"] == unit)
+    items = [(f"ITEM_{ident(s['item'])}", s["amount"]) for s in stacks] + [("ITEM_NONE", 0)] * 4
+    liquid = next((c["amount"] for c in b["consumers"] if c["class"] == "ConsumeLiquid"), 0)
+    first, count = ranges.get(block, (len(plans), 0))
+    ranges[block] = (first, count + 1)
+    plans.append(f"    {{{source}, UNIT_{unit.upper()}, {ticks}, (float){power_use(b):g}, (float){liquid:g}, "
+                 f"{{{', '.join(i for i, _ in items[:4])}}}, {{{', '.join(str(n) for _, n in items[:4])}}}}},")
 def upgrade(block): return next(c["items"] for c in blocks[block]["consumers"] if c["class"] == "ConsumeItems")
-plan_of("ground-factory", "-1", "UNIT_DAGGER", int(made("ground-factory", "dagger")["time"]), made("ground-factory", "dagger")["requirements"])
-plan_of("air-factory", "-1", "UNIT_FLARE", int(made("air-factory", "flare")["time"]), made("air-factory", "flare")["requirements"])
-for block, pairs in (("additive-reconstructor", (("DAGGER", "MACE"), ("FLARE", "HORIZON"))),
-                     ("multiplicative-reconstructor", (("MACE", "FORTRESS"), ("HORIZON", "ZENITH")))):
-    for source, unit in pairs:
-        plan_of(block, f"UNIT_{source}", f"UNIT_{unit}", int(blocks[block]["constructTime"]), upgrade(block))
+FACTORIES = ["ground-factory", "air-factory", "naval-factory"]
+for block in FACTORIES:
+    for p in blocks[block]["plans"]:
+        plan_of(block, "-1", p["unit"], int(p["time"]), p["requirements"])
+RECONSTRUCTORS = ["additive-reconstructor", "multiplicative-reconstructor", "exponential-reconstructor", "tetrative-reconstructor"]
+for block in RECONSTRUCTORS:
+    for source, unit in blocks[block]["upgrades"]:
+        plan_of(block, f"UNIT_{source.upper()}", unit, int(blocks[block]["constructTime"]), upgrade(block))
 out.append(f"#define PLAN_COUNT {len(plans)}")
-out.append("static const UnitPlan PLANS[PLAN_COUNT] = {     // ground, air, then two per reconstructor")
+out.append("static const UnitPlan PLANS[PLAN_COUNT] = {     // the factories' choices, then each reconstructor's upgrades")
 out += plans
 out.append("};")
+for block in FACTORIES + RECONSTRUCTORS:
+    key = block.replace("-factory", "").replace("-reconstructor", "").upper()
+    out.append(f"#define {key}_PLAN {ranges[block][0]}")
+    out.append(f"#define {key}_PLANS {ranges[block][1]}")
+    out.append(f"#define {key}_LIQUID ((float){blocks[block].get('liquidCapacity', 0):g})")
 # research cost and parent of each block, from the game's tech tree
 tree = {}
 def walk(node, parent):
