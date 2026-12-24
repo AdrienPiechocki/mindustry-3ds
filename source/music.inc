@@ -40,7 +40,7 @@ static void musicFrame(int mode) {
         finale = true;
         track(BOSS[rand() % 4]);
     } else if (wanted && !audioPlaying()) {
-        bool dark = game.coreHealth < CORE_HEALTH * 0.85f || rand() % 100 < 10 + game.unitCount * 100 / 70;
+        bool dark = game.coreHealth < gameCoreMax(&game) * 0.85f || rand() % 100 < 10 + game.unitCount * 100 / 70;
         track(dark ? DARK[rand() % 4] : AMBIENT[rand() % 6]);
         silence = 0;
     }

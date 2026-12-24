@@ -110,6 +110,16 @@ quand on a capturé le secteur nommé le plus proche. Les cartes sont compressé
 python3 -I tools/numbered.py <Mindustry> <server-release.jar> . <dossier de travail>
 ```
 
+## Production et transferts entre secteurs
+- Un secteur capturé continue de produire : ce qui arrivait au noyau à la capture (par minute) s'ajoute à la
+  réserve de campagne à chaque tour, sauf s'il est attaqué.
+- Rampe de lancement (envoie 100 objets dans la réserve) et aire d'atterrissage (les fait revenir).
+- Noyaux Fondation et Épicentre, posés sur le noyau : plus de stockage, de santé et d'unités.
+- Catapulte électromagnétique, convoyeur au plastanium, accélérateur interplanétaire.
+
+Écarts : la réserve est commune à toute la campagne ; le noyau amélioré garde son emprise de 3×3 ;
+le convoyeur au plastanium est un convoyeur rapide, sans paquets.
+
 ## Fiches des blocs
 Toucher le nom du bloc choisi (le « ? » en haut à droite du menu) affiche sa fiche sur l'écran du haut, le jeu
 en pause : description du jeu, vie, taille, coût, portée, munitions, recettes, courant. Dans l'arbre

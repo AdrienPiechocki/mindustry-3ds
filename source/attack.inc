@@ -192,7 +192,7 @@ static void tickFactories(Game *g) {
         const UnitPlan *p = &PLANS[factoryPlan(g, d)];
         int alike = 0;
         for (int k = 0; k < g->allyCount; k++) alike += g->allies[k].type == p->to;
-        if (alike >= UNIT_CAP) continue;
+        if (alike >= UNIT_CAP * (g->coreLevel + 1)) continue;          // a bigger core holds more
         bool ready = d->angle > 0;
         for (int k = 0; k < 4; k++) if (p->amount[k] && d->held[p->item[k]] < p->amount[k]) ready = false;
         if (!ready) continue;

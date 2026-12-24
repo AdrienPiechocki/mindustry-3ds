@@ -59,6 +59,8 @@ bool gameSave(const Game *g, FILE *f) {
     PUT(g->tutorial); PUT(g->tutorialCount);
     PUT(g->lastWave); PUT(g->invaded);
     for (int i = 0; i < g->defenseCount; i++) PUT(g->fluid[g->defenses[i].y * g->w + g->defenses[i].x]);
+    // added later, and read only if there
+    PUT(g->coreLevel); PUT(g->accelerated); PUT(g->delivered); PUT(g->rate); PUT(g->rateClock);
     return true;
 }
 
@@ -188,6 +190,13 @@ bool gameLoad(Game *g, FILE *f) {
         for (int k = 0; k < 3; k++) if (p->item[k]) d->held[p->item[k]] = had[k];
         d->from = d->next = 0;
     }
+    g->coreLevel = g->rateClock = 0;
+    g->accelerated = false;
+    memset(g->delivered, 0, sizeof g->delivered);
+    memset(g->rate, 0, sizeof g->rate);
+    if (fread(&g->coreLevel, sizeof g->coreLevel, 1, f) == 1 && (unsigned)g->coreLevel <= 2) {
+        GET(g->accelerated); GET(g->delivered); GET(g->rate); GET(g->rateClock);
+    } else g->coreLevel = 0;
     g->bulletCount = 0;
     g->search = 0;
     g->pathKnown = g->allyKnown = g->legKnown = false;
@@ -204,19 +213,19 @@ bool progressWrite(const Progress *p, FILE *f) {
     uint32_t sectors = SECTOR_COUNT;
     PUT(magic); PUT(tools); PUT(items); PUT(sectors); PUT(p->captured); PUT(p->researched); PUT(p->reserve);
     for (int t = 0; t < TOOL_COUNT; t++) PUT(p->paid[t]);
-    PUT(p->contested); PUT(p->held); PUT(p->clock);
+    PUT(p->contested); PUT(p->held); PUT(p->clock); PUT(p->produce);
     return true;
 }
 
 bool progressRead(Progress *p, FILE *f) {
-    static uint32_t data[4096];
+    static uint32_t data[16384];
     size_t got = fread(data, 1, sizeof data, f);
     memset(p, 0, sizeof *p);
     if (got >= 16 && data[0] == PROGRESS_MAGIC) {        // magic, blocks, items, sectors, then the fields
         size_t tools = data[1], items = data[2], sectors = data[3];
         size_t held = (sectors + 1) / 2;                  // two to a word
         if (tools > TOOL_COUNT || items > ITEM_COUNT || sectors > SECTOR_COUNT
-            || got != (4 + 2 * TOOL_WORDS + items * (tools + 1) + TOOL_WORDS + held + 1) * 4) return false;
+            || got < (4 + 2 * TOOL_WORDS + items * (tools + 1) + TOOL_WORDS + held + 1) * 4) return false;
         const uint32_t *at = data + 4;
         memcpy(p->captured.word, at, TOOL_WORDS * 4);
         memcpy(p->researched.word, at + TOOL_WORDS, TOOL_WORDS * 4);
@@ -227,6 +236,9 @@ bool progressRead(Progress *p, FILE *f) {
         memcpy(p->contested.word, at, TOOL_WORDS * 4);
         memcpy(p->held, at + TOOL_WORDS, sectors * 2);
         p->clock = (int)at[TOOL_WORDS + held];
+        at += TOOL_WORDS + held + 1;                      // production, if saved: items kinds by sector
+        if (got >= (size_t)(at - data) * 4 + sectors * items * 2)
+            for (size_t s = 0; s < sectors; s++) memcpy(p->produce[s], (const uint16_t *)at + s * items, items * 2);
         return true;
     }
     bool v7 = data[0] == PROGRESS_V7, latest = v7 || data[0] == PROGRESS_V6;

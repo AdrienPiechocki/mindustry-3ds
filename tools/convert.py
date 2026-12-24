@@ -50,6 +50,10 @@ titanium += [flipped(f"titanium-conveyor-{t}-{k}") for t in (1, 2) for k in rang
 armored = [sprite(f"armored-conveyor-{t}-{k}") for t in range(5) for k in range(4)]
 armored += [flipped(f"armored-conveyor-{t}-{k}") for t in (1, 2) for k in range(4)]
 
+# the plastanium belt does not move: the same picture for every frame
+stacked = [sprite(f"plastanium-conveyor-{t if t < 3 else 0}") for t in range(5) for k in range(4)]
+stacked += [flipped(f"plastanium-conveyor-{t}") for t in (1, 2) for k in range(4)]
+
 # the picture of a block: some are only drawn in layers
 def first(name):
     return next(k for k in (f"{name}-preview", name, f"{name}-bottom", f"{name}-0-0", f"{name}1", f"{name}-top-0") if k in files)
@@ -183,6 +187,11 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_SCHUGE": [sprite(first("scrap-wall-huge1"))],
        "SPR_SCGIANT": [sprite(first("scrap-wall-gigantic"))],
        "SPR_NAVAL": [sprite(first("naval-factory"))],
+       "SPR_FOUNDATION": [sprite(first("core-foundation"))], "SPR_NUCLEUS": [sprite(first("core-nucleus"))],
+       "SPR_ADVPAD": [sprite(first("advanced-launch-pad"))], "SPR_LANDPAD": [sprite(first("landing-pad"))],
+       "SPR_ACCELERATOR": [sprite(first("interplanetary-accelerator"))], "SPR_MASSDRIVER": [sprite(first("mass-driver"))],
+       "SPR_STACK": [sprite(first("plastanium-conveyor"))],
+       "SPR_STACKBELT": stacked,
        "SPR_EXPONENTIAL": [sprite(first("exponential-reconstructor"))],
        "SPR_TETRATIVE": [sprite(first("tetrative-reconstructor"))],
        "SPR_PPIPE": [sprite(f"pulse-conduit-top-{t}") for t in range(5)] + [flipped(f"pulse-conduit-top-{t}") for t in (1, 2)],

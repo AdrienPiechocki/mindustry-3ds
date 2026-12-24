@@ -202,6 +202,22 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
              : kind == CELL_RTG ? L("Fed with thorium or phase fabric.", "Alimenté en thorium ou tissu de phase.")
              : kind == CELL_REACTOR ? L("Thorium. Explodes without cryofluid!", "Thorium. Explose sans cryofluide !")
              : L("Blast compound, cryofluid and power.", "Composé explosif, cryofluide et courant."));
+    } else if (kind == CELL_FOUNDATION || kind == CELL_NUCLEUS) {
+        snprintf(line, sizeof line, L("Place on your core. Holds %d of each.", "À poser sur le noyau. Stocke %d de chaque."), kind == CELL_NUCLEUS ? 13000 : 9000);
+        text(14, y, 0.4f, WHITE, line);
+    } else if (kind == CELL_ADVPAD) {
+        text(14, y, 0.4f, WHITE, L("Sends 100 items to the campaign reserve.", "Envoie 100 objets dans la réserve de campagne."));
+        text(14, y + 15, 0.4f, GRAY, L("Needs oil.", "Consomme du pétrole."));
+        powerLine(y + 30, false, ADVPAD_POWER);
+    } else if (kind == CELL_LANDPAD) {
+        text(14, y, 0.4f, WHITE, L("Brings 100 items back from the reserve.", "Fait revenir 100 objets de la réserve."));
+        text(14, y + 15, 0.4f, GRAY, L("Touch it to choose. Needs water.", "Toucher pour choisir. Consomme de l'eau."));
+    } else if (kind == CELL_MASSDRIVER) {
+        text(14, y, 0.4f, WHITE, L("Place the sender, then the receiver.", "Poser l'émetteur, puis le récepteur."));
+        powerLine(y + 15, false, DRIVER_POWER);
+    } else if (kind == CELL_ACCELERATOR) {
+        text(14, y, 0.4f, WHITE, L("Paid by the core and the reserve.", "Payé par le noyau et la réserve."));
+        powerLine(y + 15, false, ACCELERATOR_POWER);
     } else if (kind == CELL_BIGSOLAR) powerLine(y, true, BIGSOLAR_POWER);
     else if (kind == CELL_SURGETOWER) {
         snprintf(line, sizeof line, L("Range: %g tiles", "Portée : %g cases"), SURGETOWER_RANGE);

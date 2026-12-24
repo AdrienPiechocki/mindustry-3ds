@@ -54,6 +54,7 @@ static void testLogistics(void);
 static void testWorks(void);
 static void testIndustry(void);
 static void testUnits(void);
+static void testTransfers(void);
 static void loadMakers(int sector);
 static void flat(int w, int h) {                 // an empty map with the core on the left
     static uint8_t ground[64 * 64];
@@ -892,6 +893,7 @@ int main(void) {
     testWorks();
     testIndustry();
     testUnits();
+    testTransfers();
     puts("all tests passed");
     return 0;
 }
@@ -1338,6 +1340,65 @@ static void testUnits(void) {
     g.rally = true; g.rallyX = 50; g.rallyY = 41;
     run(60 * 20);
     assert(g.allies[0].x > 25 && g.allies[0].x < 30 && sea[(int)g.allies[0].y * 64 + (int)g.allies[0].x] == 0x40);
+}
+
+static void testTransfers(void) {
+    // the core grows: more room, more health, more units
+    field();
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 4000;
+    assert(!gameCanBuild(&g, TOOL_FOUNDATION, 20, 20));
+    assert(gameBuild(&g, TOOL_FOUNDATION, g.coreX - 1, g.coreY + 1, 0));
+    assert(g.coreLevel == 1 && gameCoreCapacity(&g) == 9000 && g.coreHealth == 3500);
+    assert(!gameCanBuild(&g, TOOL_FOUNDATION, g.coreX - 1, g.coreY + 1));
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 9000;
+    assert(gameBuild(&g, TOOL_NUCLEUS, g.coreX - 1, g.coreY + 1, 0) && g.coreLevel == 2);
+    FILE *f = tmpfile();
+    assert(gameSave(&g, f));
+    rewind(f);
+    g.coreLevel = 0;
+    assert(gameLoad(&g, f) && g.coreLevel == 2);
+    fclose(f);
+
+    // a launch pad sends a hundred, a landing pad brings them back
+    field();
+    source(10, 20, ITEM_LEAD);
+    fill(8, 20, ITEM_LEAD, 130);
+    build(TOOL_ADVPAD, 11, 21, 0);
+    powerAt(11, 24);
+    for (int t = 0; t < 60 * 60; t++) { g.liquid[21 * 64 + 11] = 40; g.fluid[21 * 64 + 11] = FLUID_OIL; at(11, 24)->progress = BIG_BATTERY_CAPACITY; gameTick(&g); }
+    assert(g.sent[ITEM_LEAD] == 100);
+    field();
+    build(TOOL_LANDPAD, 20, 30, 0);
+    build(TOOL_CONTAINER, 24, 30, 0);
+    gameConfigure(&g, 20, 30, ITEM_THORIUM);
+    g.stock[ITEM_THORIUM] = 250;
+    for (int t = 0; t < 60 * 60; t++) { g.liquid[30 * 64 + 20] = 3000; g.fluid[30 * 64 + 20] = FLUID_WATER; gameTick(&g); }
+    assert(g.taken[ITEM_THORIUM] == 200 && g.stock[ITEM_THORIUM] == 50 && held(24, 30, ITEM_THORIUM) == 200);
+
+    // mass drivers throw across the map
+    field();
+    source(10, 20, ITEM_LEAD);
+    fill(8, 20, ITEM_LEAD, 60);
+    build(TOOL_MASSDRIVER, 11, 21, 0);
+    build(TOOL_MASSDRIVER, 50, 21, 0);
+    build(TOOL_CONTAINER, 53, 21, 0);
+    powerAt(11, 24);
+    for (int t = 0; t < 60 * 60; t++) { at(11, 24)->progress = BIG_BATTERY_CAPACITY; gameTick(&g); }
+    assert(held(53, 21, ITEM_LEAD) >= 50);
+
+    // captured sectors keep feeding the reserve, unless under attack
+    static Progress p;
+    memset(&p, 0, sizeof p);
+    bitSet(&p.captured, 3); bitSet(&p.captured, 4); bitSet(&p.contested, 4);
+    p.produce[3][ITEM_COPPER] = 100; p.produce[4][ITEM_COPPER] = 50;
+    progressProduce(&p, -1);
+    assert(p.reserve[ITEM_COPPER] == 200);
+    f = tmpfile();
+    assert(progressWrite(&p, f));
+    rewind(f);
+    static Progress back;
+    assert(progressRead(&back, f) && back.produce[3][ITEM_COPPER] == 100 && back.reserve[ITEM_COPPER] == 200);
+    fclose(f);
 }
 
 static void testRules(void) {

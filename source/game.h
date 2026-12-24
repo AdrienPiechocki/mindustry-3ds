@@ -42,7 +42,7 @@ enum { TOOL_CONVEYOR, TOOL_DRILL, TOOL_DUO, TOOL_WALL, TOOL_ROUTER, TOOL_JUNCTIO
        TOOL_TICONVEYOR, TOOL_BRIDGE, TOOL_SORTER, TOOL_INVSORTER, TOOL_OVERFLOW, TOOL_UNDERFLOW, TOOL_DISTRIBUTOR,
        TOOL_CONTAINER, TOOL_VAULT, TOOL_UNLOADER, TOOL_BCONDUIT, TOOL_BATTERY, TOOL_BIGBATTERY, TOOL_BIGNODE, TOOL_SOLAR,
        TOOL_WAVE, TOOL_TSUNAMI, TOOL_PARALLAX, TOOL_SEGMENT, TOOL_SWARMER, TOOL_CYCLONE, TOOL_SPECTRE, TOOL_MELTDOWN, TOOL_FORESHADOW, TOOL_MINE, TOOL_DOOR, TOOL_BIGDOOR, TOOL_SCWALL, TOOL_SCBIG, TOOL_PLWALL, TOOL_PLBIG, TOOL_SUWALL, TOOL_SUBIG, TOOL_PHWALL, TOOL_PHBIG, TOOL_MENDPRO, TOOL_OVERDRIVE, TOOL_DOME, TOOL_FORCE, TOOL_REPAIR, TOOL_REPAIRTURRET, TOOL_EXTRACTOR, TOOL_COMPRESSOR, TOOL_SURGE, TOOL_WEAVER,
-       TOOL_PYRATITE, TOOL_BLASTMIXER, TOOL_CULTIVATOR, TOOL_SPOREPRESS, TOOL_CENTRIFUGE, TOOL_MULTIPRESS, TOOL_CRUCIBLE, TOOL_PULVERIZER, TOOL_MELTER, TOOL_SEPARATOR, TOOL_DISASSEMBLER, TOOL_CRYOMIXER, TOOL_INCINERATOR, TOOL_RPUMP, TOOL_IPUMP, TOOL_WEXTRACTOR, TOOL_LCONTAINER, TOOL_LTANK, TOOL_PCONDUIT, TOOL_PLCONDUIT, TOOL_PHCONDUIT, TOOL_BLASTDRILL, TOOL_PHBRIDGE, TOOL_ARMORED, TOOL_DIFF, TOOL_RTG, TOOL_REACTOR, TOOL_IMPACT, TOOL_BIGSOLAR, TOOL_SURGETOWER, TOOL_SCHUGE, TOOL_SCGIANT, TOOL_NAVAL, TOOL_EXPONENTIAL, TOOL_TETRATIVE,
+       TOOL_PYRATITE, TOOL_BLASTMIXER, TOOL_CULTIVATOR, TOOL_SPOREPRESS, TOOL_CENTRIFUGE, TOOL_MULTIPRESS, TOOL_CRUCIBLE, TOOL_PULVERIZER, TOOL_MELTER, TOOL_SEPARATOR, TOOL_DISASSEMBLER, TOOL_CRYOMIXER, TOOL_INCINERATOR, TOOL_RPUMP, TOOL_IPUMP, TOOL_WEXTRACTOR, TOOL_LCONTAINER, TOOL_LTANK, TOOL_PCONDUIT, TOOL_PLCONDUIT, TOOL_PHCONDUIT, TOOL_BLASTDRILL, TOOL_PHBRIDGE, TOOL_ARMORED, TOOL_DIFF, TOOL_RTG, TOOL_REACTOR, TOOL_IMPACT, TOOL_BIGSOLAR, TOOL_SURGETOWER, TOOL_SCHUGE, TOOL_SCGIANT, TOOL_NAVAL, TOOL_EXPONENTIAL, TOOL_TETRATIVE, TOOL_FOUNDATION, TOOL_NUCLEUS, TOOL_ADVPAD, TOOL_LANDPAD, TOOL_ACCELERATOR, TOOL_MASSDRIVER, TOOL_STACK,
        TOOL_COUNT };
 enum { DIR_EAST, DIR_SOUTH, DIR_WEST, DIR_NORTH };   // screen directions
 enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, CELL_JUNCTION,
@@ -55,7 +55,7 @@ enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, 
        CELL_TICONVEYOR, CELL_BRIDGE, CELL_SORTER, CELL_INVSORTER, CELL_OVERFLOW, CELL_UNDERFLOW, CELL_DISTRIBUTOR,
        CELL_CONTAINER, CELL_VAULT, CELL_UNLOADER, CELL_BCONDUIT, CELL_BATTERY, CELL_BIGBATTERY, CELL_BIGNODE, CELL_SOLAR,
        CELL_WAVE, CELL_TSUNAMI, CELL_PARALLAX, CELL_SEGMENT, CELL_SWARMER, CELL_CYCLONE, CELL_SPECTRE, CELL_MELTDOWN, CELL_FORESHADOW, CELL_MINE, CELL_DOOR, CELL_BIGDOOR, CELL_SCWALL, CELL_SCBIG, CELL_PLWALL, CELL_PLBIG, CELL_SUWALL, CELL_SUBIG, CELL_PHWALL, CELL_PHBIG, CELL_MENDPRO, CELL_OVERDRIVE, CELL_DOME, CELL_FORCE, CELL_REPAIR, CELL_REPAIRTURRET, CELL_EXTRACTOR, CELL_COMPRESSOR, CELL_SURGE, CELL_WEAVER,
-       CELL_PYRATITE, CELL_BLASTMIXER, CELL_CULTIVATOR, CELL_SPOREPRESS, CELL_CENTRIFUGE, CELL_MULTIPRESS, CELL_CRUCIBLE, CELL_PULVERIZER, CELL_MELTER, CELL_SEPARATOR, CELL_DISASSEMBLER, CELL_CRYOMIXER, CELL_INCINERATOR, CELL_RPUMP, CELL_IPUMP, CELL_WEXTRACTOR, CELL_LCONTAINER, CELL_LTANK, CELL_PCONDUIT, CELL_PLCONDUIT, CELL_PHCONDUIT, CELL_BLASTDRILL, CELL_PHBRIDGE, CELL_ARMORED, CELL_DIFF, CELL_RTG, CELL_REACTOR, CELL_IMPACT, CELL_BIGSOLAR, CELL_SURGETOWER, CELL_SCHUGE, CELL_SCGIANT, CELL_NAVAL, CELL_EXPONENTIAL, CELL_TETRATIVE };   // always tool + 1
+       CELL_PYRATITE, CELL_BLASTMIXER, CELL_CULTIVATOR, CELL_SPOREPRESS, CELL_CENTRIFUGE, CELL_MULTIPRESS, CELL_CRUCIBLE, CELL_PULVERIZER, CELL_MELTER, CELL_SEPARATOR, CELL_DISASSEMBLER, CELL_CRYOMIXER, CELL_INCINERATOR, CELL_RPUMP, CELL_IPUMP, CELL_WEXTRACTOR, CELL_LCONTAINER, CELL_LTANK, CELL_PCONDUIT, CELL_PLCONDUIT, CELL_PHCONDUIT, CELL_BLASTDRILL, CELL_PHBRIDGE, CELL_ARMORED, CELL_DIFF, CELL_RTG, CELL_REACTOR, CELL_IMPACT, CELL_BIGSOLAR, CELL_SURGETOWER, CELL_SCHUGE, CELL_SCGIANT, CELL_NAVAL, CELL_EXPONENTIAL, CELL_TETRATIVE, CELL_FOUNDATION, CELL_NUCLEUS, CELL_ADVPAD, CELL_LANDPAD, CELL_ACCELERATOR, CELL_MASSDRIVER, CELL_STACK };   // always tool + 1
 enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 
 #define MAX_DEFENSES 2048
@@ -125,6 +125,7 @@ typedef struct {
     Bits contested;                    // captured sectors under attack, one bit each
     uint16_t held[SECTOR_COUNT];       // turns since each sector was taken or defended
     int clock;                         // ticks played towards the next turn
+    uint16_t produce[SECTOR_COUNT][ITEM_COUNT];    // items a minute each captured sector yields
 } Progress;
 
 // Something that was heard this frame, at a place in tiles; x < 0: everywhere.
@@ -162,6 +163,11 @@ typedef struct {
     bool invaded;                      // defending a captured sector
     float healthScale, spawnScale, waveScale;          // difficulty
     float coreHealth;
+    // the core's upgrades, and what goes to and comes from the other sectors
+    int coreLevel, lastDriver;
+    bool accelerated;
+    int stock[ITEM_COUNT], sent[ITEM_COUNT], taken[ITEM_COUNT];    // the campaign reserve; launched; landed or spent
+    int delivered[ITEM_COUNT], rate[ITEM_COUNT], rateClock;        // items reaching the core, a minute
     bool pathDirty;
     bool timed;                        // construction takes time, done by the drone
     uint16_t todo[MAX_SIDE * MAX_SIDE];// ticks of work left on the block anchored here
@@ -228,6 +234,8 @@ int gameBridgeEnd(const Game *g, const Defense *d);          // the tile a bridg
 bool isDrill(int kind);
 bool isCrafter(int kind);                    // the factories fed through held
 bool isFactory(int kind);
+int gameCoreMax(const Game *g);
+int gameCoreCapacity(const Game *g);
 int factoryChoices(int kind);                       // how many units a factory can be set to make
 int factoryPlan(const Game *g, const Defense *d);   // the PLANS entry it is working on
 bool powerLinked(const Game *g, const Defense *a, const Defense *b);    // wired together directly
@@ -255,6 +263,7 @@ void gameSetDifficulty(Game *g, int level);            // 0 casual .. 4 eradicat
 void gameInvade(Game *g, int waves);                   // enemies come back to a captured sector
 // One turn: a sector may come under attack. eligible: sectors whose base is kept;
 // near[i]: the sectors around sector i, the uncaptured ones being enemy ground. Returns it, or -1.
+void progressProduce(Progress *p, int running);        // the captured sectors keep producing
 int progressTurn(Progress *p, const Bits *eligible, const Bits *near, uint32_t roll);
 void gameCommand(Game *g);             // your units: gather where the drone is, or attack again
 int gameConveyorShape(const Game *g, const Conveyor *c, bool *flip);
