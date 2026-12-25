@@ -182,6 +182,24 @@ static void tickFoes(Game *g) {
     }
 }
 
+static bool standsOn(const Game *g, const Defense *d, const Unit *u);
+
+static bool isReconstructor(int kind) {
+    return kind == CELL_ADDITIVE || kind == CELL_MULTI || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE
+        || kind == CELL_TANKREFAB || kind == CELL_MECHREFAB || kind == CELL_SHIPREFAB || kind == CELL_PRIMEREFAB;
+}
+
+static bool planBelongs(int kind, int p) {
+    int first = kind == CELL_ADDITIVE ? ADDITIVE_PLAN : kind == CELL_MULTI ? MULTIPLICATIVE_PLAN
+              : kind == CELL_EXPONENTIAL ? EXPONENTIAL_PLAN : kind == CELL_TETRATIVE ? TETRATIVE_PLAN
+              : kind == CELL_TANKREFAB ? TANKREFAB_PLAN : kind == CELL_MECHREFAB ? MECHREFAB_PLAN
+              : kind == CELL_SHIPREFAB ? SHIPREFAB_PLAN : PRIMEREFAB_PLAN;
+    int count = kind == CELL_ADDITIVE ? ADDITIVE_PLANS : kind == CELL_MULTI ? MULTIPLICATIVE_PLANS
+              : kind == CELL_EXPONENTIAL ? EXPONENTIAL_PLANS : kind == CELL_TETRATIVE ? TETRATIVE_PLANS
+              : kind == CELL_PRIMEREFAB ? PRIMEREFAB_PLANS : 1;
+    return p >= first && p < first + count;
+}
+
 // Factories make units, reconstructors turn one of yours into a stronger one.
 int factoryPlan(const Game *g, const Defense *d) {
     int kind = g->kind[d->y * g->w + d->x];
@@ -196,17 +214,40 @@ int factoryPlan(const Game *g, const Defense *d) {
     if (kind == CELL_PRIMEREFAB) {                        // whichever of its three a unit is waiting for
         for (int p = PRIMEREFAB_PLAN; p < PRIMEREFAB_PLAN + PRIMEREFAB_PLANS; p++)
             for (int i = 0; i < g->allyCount; i++)
-                if (g->allies[i].type == PLANS[p].from) return p;
+                if (g->allies[i].type == PLANS[p].from && standsOn(g, d, &g->allies[i])) return p;
         return PRIMEREFAB_PLAN;
     }
     int first = kind == CELL_ADDITIVE ? ADDITIVE_PLAN : kind == CELL_MULTI ? MULTIPLICATIVE_PLAN
               : kind == CELL_EXPONENTIAL ? EXPONENTIAL_PLAN : TETRATIVE_PLAN;
     int count = kind == CELL_ADDITIVE ? ADDITIVE_PLANS : kind == CELL_MULTI ? MULTIPLICATIVE_PLANS
               : kind == CELL_EXPONENTIAL ? EXPONENTIAL_PLANS : TETRATIVE_PLANS;
-    for (int p = first; p < first + count; p++)           // the first upgrade a unit of yours is waiting for
+    for (int p = first; p < first + count; p++)           // the first upgrade a unit on it is waiting for
         for (int i = 0; i < g->allyCount; i++)
-            if (g->allies[i].type == PLANS[p].from) return p;
+            if (g->allies[i].type == PLANS[p].from && standsOn(g, d, &g->allies[i])) return p;
     return first;
+}
+
+// Whether one of your units stands on a building, or just against it.
+static bool standsOn(const Game *g, const Defense *d, const Unit *u) {
+    int size = gameSize(g->kind[d->y * g->w + d->x] - 1);
+    return u->x >= d->x - 0.6f && u->x <= d->x + size + 0.6f && u->y >= d->y + 1 - size - 0.6f && u->y <= d->y + 1.6f;
+}
+
+// The reconstructor built against a factory that takes what it makes, or NULL.
+static const Defense *fedBy(const Game *g, const Defense *d, int type) {
+    int size = gameSize(g->kind[d->y * g->w + d->x] - 1);
+    for (int j = 0; j < 4 * size; j++) {
+        int side = j / size, along = j % size;
+        int x = side == 0 ? d->x + size : side == 2 ? d->x - 1 : d->x + along, y = side == 1 ? d->y + 1 : side == 3 ? d->y - size : d->y - along;
+        if (!inside(g, x, y)) continue;
+        int kind = g->kind[y * g->w + x];
+        if (!kind || !isReconstructor(kind)) continue;
+        const Defense *r = &g->defenses[g->index[y * g->w + x]];
+        if (!gameReady(g, r->y * g->w + r->x)) continue;
+        for (int p = 0; p < PLAN_COUNT; p++)
+            if (PLANS[p].from == type && planBelongs(kind, p)) return r;
+    }
+    return NULL;
 }
 
 static void tickFactories(Game *g) {
@@ -233,8 +274,8 @@ static void tickFactories(Game *g) {
         if (!ready) continue;
         int old = -1;
         if (p->from >= 0) {
-            for (int k = 0; k < g->allyCount && old < 0; k++)
-                if (g->allies[k].type == p->from) old = k;
+            for (int k = 0; k < g->allyCount && old < 0; k++)          // it has to be brought there
+                if (g->allies[k].type == p->from && standsOn(g, d, &g->allies[k])) old = k;
             if (old < 0) continue;
         } else if (g->allyCount >= MAX_ALLIES) continue;
         float use = p->liquid * d->angle;          // the big ones drink cryofluid, Erekir's hydrogen
@@ -247,10 +288,21 @@ static void tickFactories(Game *g) {
         Unit made = {.type = p->to, .hp = UNITS[p->to].hp, .angle = -1.5708f};
         made.x = d->x + gameSize(kind - 1) * 0.5f;
         made.y = d->y + 1 - gameSize(kind - 1) * 0.5f;
-        if (old >= 0) { made.x = g->allies[old].x; made.y = g->allies[old].y; g->allies[old] = made; }
-        else {
-            g->order[g->allyCount] = g->chosen[g->allyCount] = ORDER_NONE;
-            g->allies[g->allyCount++] = made;
+        if (old >= 0) {
+            made.x = g->allies[old].x; made.y = g->allies[old].y; g->allies[old] = made;
+            g->order[old] = ORDER_NONE;                        // done: it goes its way
+        } else {
+            int at = g->allyCount++;
+            const Defense *next = fedBy(g, d, made.type);
+            g->order[at] = g->chosen[at] = ORDER_NONE;
+            if (next) {                                        // straight into it, and it waits there
+                int across = gameSize(g->kind[next->y * g->w + next->x] - 1);
+                made.x = next->x + across * 0.5f;
+                made.y = next->y + 1 - across * 0.5f;
+                g->order[at] = ORDER_MOVE;
+                g->orderX[at] = made.x; g->orderY[at] = made.y;
+            }
+            g->allies[at] = made;
         }
         sound(g, SND_UNIT_CREATE, made.x, made.y);
         g->allyDirty = true;
@@ -336,7 +388,17 @@ static void tickAllies(Game *g) {
             }
             if ((bx != cx || by != cy) && !g->foeAt[by * g->w + bx]) { tx = bx + 0.5f; ty = by + 0.5f; }
         }
-        if (move && !order && unitSails(u->type) && target) { tx = target->x; ty = target->y; }
+        if (unitSails(u->type) && move && inside(g, cx, cy)) {
+            const uint16_t *way = shipWay(g, order, order ? ox : u->x, order ? oy : u->y);
+            uint16_t low = way ? way[cy * g->w + cx] : 0xffff;
+            int bx = cx, by = cy;
+            for (int d = 0; way && d < 4; d++) {
+                int x = cx + DX[d], y = cy + DY[d];
+                if (inside(g, x, y) && way[y * g->w + x] < low) { low = way[y * g->w + x]; bx = x; by = y; }
+            }
+            if (bx != cx || by != cy) { tx = bx + 0.5f; ty = by + 0.5f; }          // follow the channel
+            else if (!order && target) { tx = target->x; ty = target->y; }
+        }
         steer(g, u, tx, ty);
         if (u->reload > 0) { u->reload--; continue; }
         if (!target || s->damage <= 0) continue;

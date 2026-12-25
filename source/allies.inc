@@ -1,5 +1,62 @@
 // What your units do besides shooting: move over land, water or air, mine, repair and build. GPL-3.0.
 
+// Ships find their way over the water: one field towards the enemy cores, one towards the last order.
+// Allocated only when a ship of yours sails.
+static struct { const Game *of; uint16_t *auto_, *order; int cores, cell; } ships;
+
+static void shipsReset(void) {
+    free(ships.auto_);
+    free(ships.order);
+    memset(&ships, 0, sizeof ships);
+}
+
+// Steps over water from the sources already marked 0.
+static void shipFlood(const Game *g, uint16_t *way, int *queue, int tail) {
+    for (int head = 0; head < tail; head++) {
+        int cell = queue[head];
+        for (int d = 0; d < 4; d++) {
+            int x = cell % g->w + DX[d], y = cell / g->w + DY[d], n = y * g->w + x;
+            if (!inside(g, x, y) || way[n] != 0xffff || !SAILABLE(g->tiles[n]) || way[cell] >= 0xfffe) continue;
+            way[n] = way[cell] + 1;
+            queue[tail++] = n;
+        }
+    }
+}
+
+// Marks the water nearest to a point as the goal; returns the new end of the queue.
+static int shipGoal(const Game *g, uint16_t *way, int *queue, int tail, int cx, int cy) {
+    for (int r = 0; r < 24; r++) {
+        int before = tail;
+        for (int y = cy - r; y <= cy + r; y++)
+            for (int x = cx - r; x <= cx + r; x++) {
+                if ((abs(x - cx) != r && abs(y - cy) != r) || !inside(g, x, y)) continue;
+                int n = y * g->w + x;
+                if (SAILABLE(g->tiles[n]) && way[n]) { way[n] = 0; queue[tail++] = n; }
+            }
+        if (tail > before) break;
+    }
+    return tail;
+}
+
+static const uint16_t *shipWay(const Game *g, int order, float x, float y) {
+    if (ships.of != g) { shipsReset(); ships.of = g; }
+    int cells = g->w * g->h, cell = (int)y * g->w + (int)x;
+    uint16_t **way = order ? &ships.order : &ships.auto_;
+    if (*way && (order ? ships.cell == cell : ships.cores == g->coreCount)) return *way;
+    if (!*way && !(*way = malloc(cells * sizeof **way))) return NULL;
+    int *queue = malloc(cells * sizeof *queue), tail = 0;
+    if (!queue) return NULL;
+    memset(*way, 0xff, cells * sizeof **way);
+    if (order) { tail = shipGoal(g, *way, queue, tail, (int)x, (int)y); ships.cell = cell; }
+    else {
+        for (int c = 0; c < g->coreCount; c++) tail = shipGoal(g, *way, queue, tail, (int)g->cores[c][0], (int)g->cores[c][1]);
+        ships.cores = g->coreCount;
+    }
+    shipFlood(g, *way, queue, tail);
+    free(queue);
+    return *way;
+}
+
 // A step toward a point. Ships stay on the water and hovering units off the walls; both slide along them.
 static void steer(Game *g, Unit *u, float tx, float ty) {
     const UnitStats *s = &UNITS[u->type];

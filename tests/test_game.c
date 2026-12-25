@@ -718,6 +718,14 @@ int main(void) {
     for (int k = 0; k < 4; k++) gameBuild(&g, TOOL_GENERATOR, 13 + k, 22, 0);
     g.allies[g.allyCount++] = (Unit){.type = UNIT_DAGGER, .hp = 150, .x = 8, .y = 8};
     g.defenses[0].held[ITEM_SILICON] = 80; g.defenses[0].held[ITEM_GRAPHITE] = 80;
+    for (int k = 0; k < 900; k++) {                  // away from it, the dagger stays a dagger
+        for (int i = 2; i < g.defenseCount; i++) g.defenses[i].ammo = 5;
+        g.allies[0].x = g.allies[0].y = 8;
+        gameTick(&g);
+    }
+    assert(g.allies[0].type == UNIT_DAGGER);
+    g.allies[0].x = 11.5f; g.allies[0].y = 18.5f;
+    g.order[0] = ORDER_MOVE; g.orderX[0] = 11.5f; g.orderY[0] = 18.5f;
     for (int k = 0; k < 900; k++) {
         for (int i = 2; i < g.defenseCount; i++) g.defenses[i].ammo = 5;
         gameTick(&g);
@@ -1395,7 +1403,8 @@ static void testUnits(void) {
             if (tool >= TOOL_TANKASSEMBLER && tool <= TOOL_MECHASSEMBLER && (i - first) % 2) build(TOOL_ASMMODULE, 20, 30 - gameSize(tool), 0);
             gameConfigure(&g, 20, 30, i - first);
         } else {
-            g.allies[0] = (Unit){.type = p->from, .x = 40, .y = 40, .hp = 100};
+            g.allies[0] = (Unit){.type = p->from, .x = 21, .y = 29, .hp = 100};      // brought onto it
+            g.order[0] = ORDER_MOVE; g.orderX[0] = 21; g.orderY[0] = 29;
             g.allyCount = 1;
         }
         for (int k = 0; k < 4; k++) if (p->amount[k]) d->held[p->item[k]] = p->amount[k];
@@ -1412,6 +1421,33 @@ static void testUnits(void) {
         if (!(g.allyCount == 1 && g.allies[0].type == p->to)) fprintf(stderr, "plan %d made nothing: share %f progress %f held %d %d %d liquid %f allies %d todo %d\n", i, d->angle, d->progress, d->held[p->item[0]], d->held[p->item[1]], d->held[p->item[2]], g.liquid[30*64+20], g.allyCount, g.todo[30*64+20]);
         assert(g.allyCount == 1 && g.allies[0].type == p->to);
     }
+
+    // a factory against a reconstructor hands it its unit
+    field();
+    for (int k = 1; k < ITEM_COUNT; k++) g.inventory[k] = 100000;
+    build(TOOL_FACTORY, 20, 30, 0);
+    build(TOOL_ADDITIVE, 20 + gameSize(TOOL_FACTORY), 30, 0);
+    powerAt(20 + gameSize(TOOL_FACTORY) + gameSize(TOOL_ADDITIVE), 30);
+    for (int k = 0; k < 2; k++)
+        for (int i = 1; i < ITEM_COUNT; i++) g.defenses[k].held[i] = 200;
+    for (int t = 0; t < 6000 && !(g.allyCount && g.allies[0].type == UNIT_MACE); t++) {
+        at(20 + gameSize(TOOL_FACTORY) + gameSize(TOOL_ADDITIVE), 30)->progress = BIG_BATTERY_CAPACITY;
+        gameTick(&g);
+    }
+    assert(g.allyCount && g.allies[0].type == UNIT_MACE);
+    // a ship goes round a headland
+    field();
+    static uint8_t bay[64 * 64];
+    memset(bay, 0, sizeof bay);
+    for (int y = 30; y < 50; y++) for (int x = 10; x < 40; x++) bay[y * 64 + x] = 0x40;
+    for (int y = 30; y < 45; y++) for (int x = 24; x < 27; x++) bay[y * 64 + x] = 0;
+    g.tiles = bay;
+    g.allies[0] = (Unit){.type = UNIT_RISSO, .x = 14, .y = 34, .hp = 280};
+    g.allyCount = 1;
+    gameSelect(&g, 0, 0, 64, 64);
+    gameOrder(&g, 36.5f, 34.5f);
+    run(60 * 60);
+    assert(hypotf(g.allies[0].x - 36.5f, g.allies[0].y - 34.5f) < 3);
 
     // a mono brings ore home, a nova repairs, a ship keeps to the water
     field();

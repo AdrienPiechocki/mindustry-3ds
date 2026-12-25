@@ -110,9 +110,10 @@ thermique, diode, logique.
 - Le mono mine le cuivre et le plomb ; nova, pulsar, quasar, poly, méga et oct réparent les bâtiments ;
   le poly aide aussi à construire. La touche de regroupement les fait suivre comme les autres.
 
-Écarts : un reconstructeur prend la première unité qui peut l'être, sans qu'on l'y amène ; les bateaux alliés
-vont en ligne droite en longeant la rive (pas de recherche de chemin) ; pas de capacités spéciales (boucliers,
-bombes, transport) ; toutes les unités sont disponibles dès que leur usine est recherchée.
+Comme dans le jeu, un reconstructeur n'améliore que l'unité posée dessus : envoie-la avec le mode commandement,
+ou colle une usine contre lui pour qu'elle y passe directement. Les bateaux contournent la côte.
+
+Écarts : pas de capacités spéciales (boucliers, bombes, transport) ; toutes les unités sont disponibles dès que leur usine est recherchée.
 
 ## Secteurs numérotés
 69 secteurs en plus des 29 nommés : les 46 secteurs d'attaque dont le jeu contient la carte, et 23 secteurs de
