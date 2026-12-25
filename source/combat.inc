@@ -366,7 +366,7 @@ static void tickUnit(Game *g, Unit *u) {
                 float away = hypotf(tx - u->x, ty - u->y);
                 if (away > 1) { bx = (int)(u->x + (tx - u->x) / away); by = (int)(u->y + (ty - u->y) / away); }
             }
-            if (inside(g, bx, by) && (g->tiles[by * g->w + bx] & 0xe0) == 0xa0 && !unitHovers(u->type)) move = false;
+            if (inside(g, bx, by) && (g->tiles[by * g->w + bx] & 0xe0) == 0xa0 && !unitHovers(u->type) && !legs) move = false;
             // blocked by a building (legs step over them): shoot it
             if (inside(g, bx, by) && (isCore(g, bx, by) || (!legs && solidAt(g, by * g->w + bx)))) move = false;
         }

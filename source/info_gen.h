@@ -142,7 +142,8 @@ static const char *const BLOCK_INFO[2][TOOL_COUNT] = {
      "Protects structures from enemy projectiles.",
      "Protects structures from enemy projectiles.",
      "Fires bursts of bullets in a wide cone. Pushes enemy targets back.",
-     "Constructs Elude units. Outputted units can be used directly, or moved into refabricators for upgrading."},
+     "Constructs Elude units. Outputted units can be used directly, or moved into refabricators for upgrading.",
+     "Constructs Merui units. Outputted units can be used directly, or moved into refabricators for upgrading."},
     {"Convoyeur basique servant à transporter des objets. Les objets déplacés en avant sont automatiquement déposés dans les tourelles ou les bâtiments. Peut être tourné.",
      "Une foreuse basique. Si elle est placée sur un endroit approprié, elle produira des matériaux lentement et indéfiniment.",
      "Une petite tourelle à faible coût. Fonctionne bien contre les ennemis terrestres.",
@@ -285,5 +286,6 @@ static const char *const BLOCK_INFO[2][TOOL_COUNT] = {
      "Protège les structures des projectiles ennemis.",
      "Protège les structures des projectiles ennemis.",
      "Tire une rafale de balles dans un large cône. Peut repousser les cibles ennemies.",
-     "Construit des unités Elude. Les unités de sortie peuvent être utilisées directement, ou transférées dans des refabricateurs pour une amélioration."},
+     "Construit des unités Elude. Les unités de sortie peuvent être utilisées directement, ou transférées dans des refabricateurs pour une amélioration.",
+     "Construit des unités Merui. Les unités de sortie peuvent être utilisées directement, ou transférées dans des refabricateurs pour une amélioration."},
 };

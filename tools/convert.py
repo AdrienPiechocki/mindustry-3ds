@@ -138,7 +138,7 @@ def logo():
 
 MORE_UNITS = ("poly", "mega", "quad", "oct", "quasar", "vela", "corvus", "antumbra", "eclipse", "scepter", "reign",
               "arkyid", "toxopid", "risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires",
-              "navanax", "mono", "stell", "elude")
+              "navanax", "mono", "stell", "elude", "merui", "avert")
 ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_LOGO": [logo()],
        # campaign, custom game, load, editor, settings, about, quit
@@ -265,6 +265,7 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_IMPACTDRILL": [sprite(first("impact-drill"))], "SPR_TUWALL": [sprite(first("tungsten-wall"))],
        "SPR_TUBIG": [sprite(first("tungsten-wall-large"))], "SPR_DIFFUSE": [sprite(first("diffuse"))],
        "SPR_SHIPFAB": [sprite(first("ship-fabricator"))],
+       "SPR_MECHFAB": [sprite(first("mech-fabricator"))],
        "SPR_RPIPE": [sprite(f"reinforced-conduit-top-{t}") for t in range(5)] + [flipped(f"reinforced-conduit-top-{t}") for t in (1, 2)],
        "SPR_EXPONENTIAL": [sprite(first("exponential-reconstructor"))],
        "SPR_TETRATIVE": [sprite(first("tetrative-reconstructor"))],
@@ -370,7 +371,7 @@ def production(w, h, block, teams, raws):
 def convert(number, name):
     teams, raws = {}, {}
     w, h, floor, ore, block = msav.read(msav.map_of(repo, out, name), teams, raws)
-    ENEMIES.clear(); ENEMIES.update({2, 3} if name in ("onset", "aegis", "lake") else {2})
+    ENEMIES.clear(); ENEMIES.update({2, 3} if name in ("onset", "aegis", "lake", "intersect") else {2})
     n = w * h
     makers = production(w, h, block, teams, raws)
     def place(i):                                    # the bottom-left tile of a building, on screen
@@ -409,7 +410,7 @@ def convert(number, name):
         for foe in foes: f.write(struct.pack("<6H", *foe))
     # the base you find already built on Erekir becomes real buildings, placed when the sector is begun
     built = []
-    if name in ("onset", "aegis", "lake"):
+    if name in ("onset", "aegis", "lake", "intersect"):
         for i, b in enumerate(block):
             if teams.get(i) != 1 or b not in NAMES or b.startswith("core"): continue
             x, y = place(i)

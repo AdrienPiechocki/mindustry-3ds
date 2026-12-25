@@ -173,7 +173,7 @@ static void tickFoes(Game *g) {
 int factoryPlan(const Game *g, const Defense *d) {
     int kind = g->kind[d->y * g->w + d->x];
     if (factoryChoices(kind))                             // the one it was set to
-        return (kind == CELL_FACTORY ? GROUND_PLAN : kind == CELL_AIR ? AIR_PLAN : kind == CELL_TANKFAB ? TANKFAB_PLAN : kind == CELL_SHIPFAB ? SHIPFAB_PLAN : NAVAL_PLAN) + d->ammo % factoryChoices(kind);
+        return (kind == CELL_FACTORY ? GROUND_PLAN : kind == CELL_AIR ? AIR_PLAN : kind == CELL_TANKFAB ? TANKFAB_PLAN : kind == CELL_SHIPFAB ? SHIPFAB_PLAN : kind == CELL_MECHFAB ? MECHFAB_PLAN : NAVAL_PLAN) + d->ammo % factoryChoices(kind);
     int first = kind == CELL_ADDITIVE ? ADDITIVE_PLAN : kind == CELL_MULTI ? MULTIPLICATIVE_PLAN
               : kind == CELL_EXPONENTIAL ? EXPONENTIAL_PLAN : TETRATIVE_PLAN;
     int count = kind == CELL_ADDITIVE ? ADDITIVE_PLANS : kind == CELL_MULTI ? MULTIPLICATIVE_PLANS
@@ -246,7 +246,7 @@ static void tickAllies(Game *g) {
         bool move = g->rally ? gather > 3 : !target || best > s->range * 0.7f;
         int cx = (int)u->x, cy = (int)u->y;
         float tx = u->x, ty = u->y;
-        bool direct = unitFlies(u->type) || unitHovers(u->type);     // no need for a path on the ground
+        bool direct = unitFlies(u->type) || unitHovers(u->type) || unitLegs(u->type);   // no need for a path on the ground
         if (move && direct && g->rally) { tx = g->rallyX; ty = g->rallyY; }
         else if (move && direct) {           // straight to the nearest enemy core
             float nearest = 1e9f;
