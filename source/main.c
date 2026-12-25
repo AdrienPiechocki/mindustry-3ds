@@ -39,6 +39,17 @@ static int viewW = 400;       // width of the screen showing the map: top 400, b
 
 static u16 mapW, mapH, coreX, coreY, spawnCount, spawns[MAX_SPAWNS][2];
 static s16 *layers[3];
+static u8 *ranks;                       // each floor's rank: it spills onto the floors of a lower one
+static s16 (*edges)[8];                 // by rank from 1: the border sprites, by where it lies
+static int edgeRanks;
+
+static void loadEdges(void) {
+    FILE *f = fopen("romfs:/edges.bin", "rb");
+    u16 count = 0;
+    if (f && fread(&count, sizeof count, 1, f) == 1 && (edges = malloc(count * sizeof *edges))
+        && fread(edges, sizeof *edges, count, f) == count) edgeRanks = count;
+    if (f) fclose(f);
+}
 
 static bool loadMap(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -53,8 +64,10 @@ static bool loadMap(const char *path) {
         layers[l] = malloc(n * sizeof(s16));
         ok = layers[l] != NULL;
     }
-    s16 *all = ok ? malloc(3 * n * sizeof(s16)) : NULL;           // the three layers, packed together
-    ok = all && unpack(f, all, 3 * n * sizeof(s16));
+    if (ok) { free(ranks); ranks = malloc(n); ok = ranks != NULL; }
+    s16 *all = ok ? malloc(3 * n * sizeof(s16) + n) : NULL;       // the three layers and the ranks, packed together
+    ok = all && unpack(f, all, 3 * n * sizeof(s16) + n);
+    if (ok) memcpy(ranks, all + 3 * n, n);
     for (int l = 0; ok && l < 3; l++) memcpy(layers[l], all + l * n, n * sizeof(s16));
     free(all);
     fclose(f);
@@ -68,6 +81,26 @@ static u32 liquidColor(int fluid, u8 alpha) {
          : fluid == FLUID_CRYO ? C2D_Color32(110, 205, 236, alpha) : C2D_Color32(89, 122, 232, alpha);
 }
 
+// The borders of the higher floors around a tile, the lowest first as the game layers them.
+static void drawEdges(C2D_SpriteSheet sheet, int x, int y, int camX, int camY) {
+    int own = ranks[y * mapW + x], count = 0, rank[8], side[8], k = 0;
+    for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++) {
+            if (!dx && !dy) continue;
+            int at = k++, nx = x + dx, ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= mapW || ny >= mapH) continue;
+            int r = ranks[ny * mapW + nx];
+            if (r <= own || r > edgeRanks || edges[r - 1][at] < 0) continue;
+            int i = count++;
+            while (i > 0 && rank[i - 1] > r) { rank[i] = rank[i - 1]; side[i] = side[i - 1]; i--; }
+            rank[i] = r;
+            side[i] = at;
+        }
+    for (int i = 0; i < count; i++)
+        C2D_DrawImageAt(C2D_SpriteSheetGetImage(sheet, edges[rank[i] - 1][side[i]]), x * TILE - camX, y * TILE - camY,
+                        0.5f, NULL, 1.0f, 1.0f);
+}
+
 static void drawMap(C2D_SpriteSheet sheet, int camX, int camY) {
     int x0 = camX / TILE - MARGIN, x1 = (camX + viewW) / TILE + MARGIN;
     int y0 = camY / TILE - MARGIN, y1 = (camY + SCREEN_H) / TILE + MARGIN;
@@ -77,6 +110,9 @@ static void drawMap(C2D_SpriteSheet sheet, int camX, int camY) {
     if (y1 >= mapH) y1 = mapH - 1;
 
     for (int l = 0; l < 3; l++) {
+        if (l == 1)                                           // the floor's borders, under ores and walls
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++) drawEdges(sheet, x, y, camX, camY);
         for (int y = y0; y <= y1; y++) {
             for (int x = x0; x <= x1; x++) {
                 int id = layers[l][y * mapW + x];
@@ -1366,6 +1402,7 @@ int main(void) {
     mkdir(SAVE_DIR, 0777);
     gameStartResearch(&progress);
     readProgress();
+    loadEdges();
     readSettings();
     audioReady = audioInit();
     if (audioReady) sfxInit();
@@ -1714,6 +1751,8 @@ int main(void) {
 
     if (ok && !inMenu) storeGame();         // closing from the HOME menu keeps the game
     for (int l = 0; l < 3; l++) free(layers[l]);
+    free(ranks);
+    free(edges);
     C2D_TextBufDelete(textBuf);
     if (font) C2D_FontFree(font);
     if (sheet) C2D_SpriteSheetFree(sheet);

@@ -6,7 +6,7 @@ import zlib
 import json, re, zipfile
 import struct, sys
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageChops
 import msav
 
 repo, out, names = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
@@ -283,6 +283,44 @@ ids = {"SPR_CORE": [sprite("core-shard")],
 TURRETS = re.findall(r'"([\w-]+)"', re.search(r"TURRET_NAMES = \[(.*?)\]", (out / "tools/gen_blocks.py").read_text(), re.S).group(1))
 BLOCKS = {b["name"]: b for b in json.load(zipfile.ZipFile(out / "data/content-160.9.zip").open("block.json")) if b}
 
+# A floor spills onto the neighbouring floors of a lower rank: liquids first, then by the game's block ids.
+# Floors of one blend group share a rank and have no border between them.
+def rank_key(group): return (0 if BLOCKS[group].get("isLiquid") else 1, BLOCKS[group]["id"])
+GROUPS = sorted({x.get("blendGroup", n) for n, x in BLOCKS.items() if "blendGroup" in x}, key=rank_key)
+assert len(GROUPS) < 255
+
+def floor_rank(name):
+    group = BLOCKS.get(name, {}).get("blendGroup")
+    return GROUPS.index(group) + 1 if group in GROUPS else 0
+
+edge_pieces = {}
+def pieces(rank):
+    """The eight sprites a floor group draws on its neighbours, by where it lies from them (screen rows)."""
+    if rank not in edge_pieces:
+        name = GROUPS[rank - 1]
+        v = variants(name)
+        if not v or not BLOCKS[name].get("drawEdgeOut", True): edge_pieces[rank] = [-1] * 8
+        else:
+            if f"{name}-edge" in files: sheet = Image.open(files[f"{name}-edge"]).convert("RGBA")
+            else:                                            # the floor's picture cut out by the common stencil
+                stencil = Image.open(files.get(f"{name}-edge-stencil", files["edge-stencil"])).convert("RGBA")
+                base = Image.open(files[v[0]]).convert("RGBA")
+                tiled = Image.new("RGBA", stencil.size)
+                for y in range(0, stencil.height, base.height):
+                    for x in range(0, stencil.width, base.width): tiled.paste(base, (x, y))
+                sheet = ImageChops.multiply(stencil, tiled)
+            side, out8 = sheet.width // 3, []
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    if not dx and not dy: continue
+                    col, row = 1 - dx, 1 - dy
+                    part = sheet.crop((col * side, row * side, (col + 1) * side, (row + 1) * side)).resize((TILE, TILE), Image.LANCZOS)
+                    if part.getchannel("A").getextrema()[1] < 8: out8.append(-1); continue
+                    out8.append(len(images))
+                    images.append(part)
+            edge_pieces[rank] = out8
+    return edge_pieces[rank]
+
 # what the working buildings of an enemy base do, by their FOE_ number
 WORKERS = {"mend-projector": 3, "force-projector": 4, "repair-point": 5, "repair-turret": 6}
 UNIT_NAMES = re.findall(r'"([\w-]+)"', re.search(r"UNIT_NAMES = \[(.*?)\]", (out / "tools/gen_blocks.py").read_text(), re.S).group(1))
@@ -370,6 +408,7 @@ def convert(number, name):
         for foe in foes: f.write(struct.pack("<6H", *foe))
     # layers, row 0 = top of screen (Mindustry's y axis points up)
     layers = [[-1] * n for _ in range(3)]
+    ranks = bytearray(n)
     for y in range(h):
         for x in range(w):
             src, dst = (h - 1 - y) * w + x, y * w + x
@@ -378,6 +417,7 @@ def convert(number, name):
             if vent:
                 ground = next(g for g in (floor[src][:-5], floor[src][:-5] + "-stone") if variants(g))
             layers[0][dst] = pick(ground, x, y)
+            ranks[dst] = floor_rank(ground)
             if ore[src] not in ("air", "spawn"): layers[1][dst] = pick(ore[src], x, y)
             if vent and 0 < x < w - 1 and 0 < y < h - 1 and all(floor[src + dy * w + dx] == floor[src]
                                                               for dy in (-1, 0, 1) for dx in (-1, 0, 1)):
@@ -424,20 +464,31 @@ def convert(number, name):
             if s >= 0 and colors[s][3] > 0:
                 minimap.putpixel((i % w, i // w), colors[s][:3])
 
+    for y in range(h):
+        for x in range(w):
+            low = ranks[y * w + x]
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    if 0 <= x + dx < w and 0 <= y + dy < h and ranks[(y + dy) * w + x + dx] > low: pieces(ranks[(y + dy) * w + x + dx])
     # mapN.bin: width, height, core x, core y, spawn count, spawns, then 3 layers of int16 sprite ids
+    # and one byte per tile, the rank of its floor among those that blend
     cores = [(i % w, h - 1 - i // w) for i, b in enumerate(block) if b.startswith("core") and teams.get(i) == 1]
     core = cores[len(cores) // 2] if cores else (w // 2, h // 2)     # the port plays with one core
     spawns = [(i % w, h - 1 - i // w) for i, o in enumerate(ore) if o == "spawn"][:32]
     spawns = spawns or foe_cores[:32]                 # attack waves come out of the enemy cores
     header = struct.pack("<5H", w, h, *core, len(spawns))
     header += b"".join(struct.pack("<2H", sx, sy) for sx, sy in spawns + [(0, 0)] * (32 - len(spawns)))
-    body = b"".join(struct.pack(f"<{n}h", *layer) for layer in layers)
+    body = b"".join(struct.pack(f"<{n}h", *layer) for layer in layers) + bytes(ranks)
     (out / f"romfs/map{number}.bin").write_bytes(header + zlib.compress(body, 9))
     minimap.save(gfx / f"minimap{number}.png")
     (gfx / f"minimap{number}.t3s").write_text(f"-f rgb565 -z auto\nminimap{number}.png\n")
     print(f"{name}: {w}x{h}, core {core}, spawns {spawns}")
 
 for number, name in enumerate(names): convert(number, name)
+# edges.bin: for each floor rank from 1, the eight border sprites (-1: none)
+top = max(edge_pieces) if edge_pieces else 0
+(out / "romfs/edges.bin").write_bytes(struct.pack("<H", top)
+    + b"".join(struct.pack("<8h", *edge_pieces.get(rank, [-1] * 8)) for rank in range(1, top + 1)))
 
 (out / "source/sprites.h").write_text("// generated by tools/convert.py\n" + "".join(
     f"static const int {k}[{len(v)}] = {{{', '.join(map(str, v))}}};\n" for k, v in ids.items()))
