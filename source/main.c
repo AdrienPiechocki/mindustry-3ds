@@ -305,7 +305,7 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
             sprite(sheet, art[1], cx, cy, d->angle + (float)M_PI / 2, 0.6f, NULL);
         } else {
             blockIcon(sheet, kind - 1, cx, cy);
-            if (kind >= CELL_PAYCONVEYOR && kind <= CELL_DECONSTRUCTOR) {
+            if ((kind >= CELL_PAYCONVEYOR && kind <= CELL_DECONSTRUCTOR) || gameDirected(kind - 1)) {
                 C2D_DrawRectSolid(cx + ((d->from == 0) - (d->from == 2)) * size * 6 - 2, cy + ((d->from == 1) - (d->from == 3)) * size * 6 - 2,
                                   0.82f, 4, 4, C2D_Color32(255, 211, 127, 255));
                 if (d->held[0]) blockIcon(sheet, d->held[0] - 1, cx, cy);
@@ -590,13 +590,16 @@ static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, i
     int size = gameSize(tool), ghost = *GHOST[tool];
     float px = x * TILE - camX, py = (y - size + 1) * TILE - camY, side = size * TILE;
     bool directed = isBelt(tool + 1) || tool == TOOL_CONDUIT || tool == TOOL_PCONDUIT || tool == TOOL_PLCONDUIT || tool == TOOL_RCONDUIT;
-    bool turn = directed && game.kind[y * game.w + x] == tool + 1;
-    bool ok = turn || gameCanBuild(&game, tool, x, y) || gameCanReplace(&game, tool, x, y);
+    bool turn = (directed || gameDirected(tool)) && game.kind[y * game.w + x] == tool + 1;
+    bool ok = (turn || gameCanBuild(&game, tool, x, y) || gameCanReplace(&game, tool, x, y)) && gameFaces(&game, tool, x, y, dir);
     C2D_ImageTint tint;
     C2D_PlainImageTint(&tint, ok ? C2D_Color32(255, 255, 255, 150) : C2D_Color32(230, 60, 60, 150), ok ? 0.0f : 0.8f);
     if (game.kind[y * game.w + x] == CELL_EMPTY)
         sprite(sheet, ghost, px + side / 2, py + side / 2,
                directed ? dir * (float)M_PI / 2 : 0, 0.8f, &tint);
+    if (gameDirected(tool))                                // the side it will face
+        C2D_DrawRectSolid(px + side / 2 + ((dir == 0) - (dir == 2)) * (side / 2 - 2) - 2,
+                          py + side / 2 + ((dir == 1) - (dir == 3)) * (side / 2 - 2) - 2, 0.86f, 5, 5, C2D_Color32(255, 211, 127, 255));
     u32 c = ok ? C2D_Color32(255, 211, 127, 255) : C2D_Color32(230, 60, 60, 255);
     C2D_DrawRectSolid(px - 1, py - 1, 0.85f, side + 2, 1, c);
     C2D_DrawRectSolid(px - 1, py + side, 0.85f, side + 2, 1, c);
@@ -613,7 +616,7 @@ static void drawLine(C2D_SpriteSheet sheet, int tool, bool erasing, int x0, int 
         int x = x0 + sx * i, y = y0 + sy * i;
         if (!onScreen(x, y, camX, camY)) continue;
         if (erasing) C2D_DrawRectSolid(x * TILE - camX, y * TILE - camY, 0.85f, TILE, TILE, C2D_Color32(230, 60, 60, 110));
-        else drawCursor(sheet, tool, x, y, along, camX, camY);
+        else drawCursor(sheet, tool, x, y, gameDirected(tool) ? dir : along, camX, camY);
     }
 }
 

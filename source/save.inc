@@ -219,6 +219,12 @@ bool gameLoad(Game *g, FILE *f) {
     if (fread(&g->clockTicks, sizeof g->clockTicks, 1, f) == 1) GET(g->fired);
     else g->clockTicks = 0;
     gameRefreshArea(g);
+    for (int i = 0; i < g->defenseCount; i++) {          // wall drills saved before they had a facing
+        Defense *d = &g->defenses[i];
+        int tool = g->kind[d->y * g->w + d->x] - 1;
+        if (tool < 0 || !isWallDrill(tool) || gameFaces(g, tool, d->x, d->y, d->from)) continue;
+        for (int dir = 0; dir < 4; dir++) if (gameFaces(g, tool, d->x, d->y, dir)) d->from = dir;
+    }
     g->fieldKnown = 0;
     g->fieldDirty = false;
     g->bulletCount = 0;

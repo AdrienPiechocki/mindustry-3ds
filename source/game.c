@@ -162,10 +162,9 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
     }
     if (isBeltTool(tool)) return g->conveyorCount < MAX_CONVEYORS;
     if (tool == TOOL_BORE || tool == TOOL_LBORE) {
-        int item, side, size = gameSize(tool);
-        return g->defenseCount < MAX_DEFENSES && boreAim(g, x, y, size, tool == TOOL_BORE ? BORE_RANGE : LBORE_RANGE, &item, &side) > 0;
+        return g->defenseCount < MAX_DEFENSES && wallDrillYield(g, tool, x, y, -1) > 0;
     }
-    if (tool == TOOL_CRUSHER || tool == TOOL_LCRUSHER) return g->defenseCount < MAX_DEFENSES && crusherWalls(g, x, y, gameSize(tool)) > 0;
+    if (tool == TOOL_CRUSHER || tool == TOOL_LCRUSHER) return g->defenseCount < MAX_DEFENSES && wallDrillYield(g, tool, x, y, -1) > 0;
     if (tool == TOOL_CONDENSER) return g->defenseCount < MAX_DEFENSES && vents(g, x, y) > 0;
     if (tool == TOOL_VCONDENSER) return g->defenseCount < MAX_DEFENSES && vents(g, x, y) > 0;
     if (tool == TOOL_IMPACTDRILL || tool == TOOL_ERUPTION) { int item; return g->defenseCount < MAX_DEFENSES && impactOre(g, x, y, gameSize(tool), &item) > 0; }
@@ -262,7 +261,13 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
         g->conveyors[g->index[y * g->w + x]].dir = dir;
         return true;
     }
-    if (!gameCanBuild(g, tool, x, y)) return false;
+    if (isWallDrill(tool) && inside(g, x, y) && g->kind[y * g->w + x] == tool + 1) {      // turned in place
+        Defense *d = &g->defenses[g->index[y * g->w + x]];
+        if (!gameFaces(g, tool, d->x, d->y, dir)) return false;
+        d->from = dir;
+        return true;
+    }
+    if (!gameCanBuild(g, tool, x, y) || !gameFaces(g, tool, x, y, dir)) return false;
     for (int i = 1; i < ITEM_COUNT; i++) {
         int rest = BLOCKS[tool].cost[i] - g->inventory[i];
         if (rest > 0) { g->stock[i] -= rest; g->taken[i] += rest; g->inventory[i] += rest; }
@@ -285,7 +290,7 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
         occupy(g, x, y, tool + 1, g->drillCount++);
     } else {
         g->defenses[g->defenseCount] = (Defense){.x = x, .y = y, .angle = -1.5708f};
-        if (isPipeTool(tool) || isPayTool(tool)) g->defenses[g->defenseCount].from = dir;
+        if (isPipeTool(tool) || isPayTool(tool) || isWallDrill(tool)) g->defenses[g->defenseCount].from = dir;
         if (tool == TOOL_REACTOR || tool == TOOL_IMPACT) g->defenses[g->defenseCount].angle = 0;
         if (tool == TOOL_KILN || tool == TOOL_SMELTER || isFactory(tool + 1) || isCrafter(tool + 1)) g->defenses[g->defenseCount].angle = 0;
         if ((tool >= TOOL_ADVPAD && tool <= TOOL_MASSDRIVER) || tool == TOOL_BORE || tool == TOOL_CRUSHER || tool == TOOL_IMPACTDRILL

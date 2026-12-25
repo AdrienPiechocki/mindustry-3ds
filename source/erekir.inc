@@ -3,9 +3,11 @@
 
 // A plasma bore mines the wall ore ahead of one side: the side with the most is taken.
 // Returns how many of its beams find something, with the item and the side.
-static int boreAim(const Game *g, int x, int y, int size, int range, int *item, int *side) {
+// Wall drills face the way they were placed, as in the game; want < 0 looks every way.
+static int boreAim(const Game *g, int x, int y, int size, int range, int *item, int want) {
     int best = 0;
     for (int s = 0; s < 4; s++) {
+        if (want >= 0 && s != want) continue;
         int found = 0, what = ITEM_NONE;
         for (int lane = 0; lane < size; lane++)
             for (int k = 1; k <= range; k++) {
@@ -17,15 +19,16 @@ static int boreAim(const Game *g, int x, int y, int size, int range, int *item, 
                 if (tileOre(t) && (!what || tileOre(t) == what)) { what = tileOre(t); found++; }
                 break;                                   // the first wall stops the beam
             }
-        if (found > best) { best = found; *item = what; *side = s; }
+        if (found > best) { best = found; *item = what; }
     }
     return best;
 }
 
 // The wall tiles touching one side of a cliff crusher, the best side.
-static int crusherWalls(const Game *g, int x, int y, int size) {
+static int crusherWalls(const Game *g, int x, int y, int size, int want) {
     int best = 0;
     for (int s = 0; s < 4; s++) {
+        if (want >= 0 && s != want) continue;
         int found = 0;
         for (int lane = 0; lane < size; lane++) {
             int tx = s == 0 ? x + size : s == 2 ? x - 1 : x + lane, ty = s == 1 ? y + 1 : s == 3 ? y - size : y - lane;
@@ -35,6 +38,18 @@ static int crusherWalls(const Game *g, int x, int y, int size) {
     }
     return best;
 }
+
+static bool isWallDrill(int tool) { return tool == TOOL_BORE || tool == TOOL_LBORE || tool == TOOL_CRUSHER || tool == TOOL_LCRUSHER; }
+
+// What a wall drill there would have to mine facing that way (every way: dir < 0).
+static int wallDrillYield(const Game *g, int tool, int x, int y, int dir) {
+    int item, size = gameSize(tool);
+    if (tool == TOOL_CRUSHER || tool == TOOL_LCRUSHER) return crusherWalls(g, x, y, size, dir);
+    return boreAim(g, x, y, size, tool == TOOL_BORE ? BORE_RANGE : LBORE_RANGE, &item, dir);
+}
+
+bool gameDirected(int tool) { return isWallDrill(tool); }
+bool gameFaces(const Game *g, int tool, int x, int y, int dir) { return !isWallDrill(tool) || wallDrillYield(g, tool, x, y, dir) > 0; }
 
 // The vent tiles under a turbine condenser.
 static int vents(const Game *g, int x, int y) {
@@ -66,16 +81,15 @@ static bool breathe(Game *g, const Defense *d, float amount) {
 
 static void tickBore(Game *g, Defense *d) {
     bool large = g->kind[d->y * g->w + d->x] == CELL_LBORE;
-    int item = d->item, side = 0;
-    int lanes = boreAim(g, d->x, d->y, large ? 3 : 2, large ? LBORE_RANGE : BORE_RANGE, &item, &side);
-    d->from = side;
+    int item = d->item;
+    int lanes = boreAim(g, d->x, d->y, large ? 3 : 2, large ? LBORE_RANGE : BORE_RANGE, &item, d->from);
     if (large && lanes && d->ammo < 10 && !breathe(g, d, LBORE_HYDROGEN * d->angle)) lanes = 0;
     mineInto(g, d, item, lanes, large ? LBORE_TIME : BORE_TIME);
 }
 
 static void tickCrusher(Game *g, Defense *d) {
     bool large = g->kind[d->y * g->w + d->x] == CELL_LCRUSHER;
-    int walls = crusherWalls(g, d->x, d->y, large ? 3 : 2);
+    int walls = crusherWalls(g, d->x, d->y, large ? 3 : 2, d->from);
     if (large && walls && d->ammo < 10 && !breathe(g, d, LCRUSHER_HYDROGEN * d->angle)) walls = 0;
     mineInto(g, d, ITEM_SAND, walls, large ? LCRUSHER_TIME : CRUSHER_TIME);
 }
