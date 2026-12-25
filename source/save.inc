@@ -230,19 +230,20 @@ bool progressRead(Progress *p, FILE *f) {
     if (got >= 16 && data[0] == PROGRESS_MAGIC) {        // magic, blocks, items, sectors, then the fields
         size_t tools = data[1], items = data[2], sectors = data[3];
         size_t held = (sectors + 1) / 2;                  // two to a word
+        size_t words = tools > OLD_TOOL_WORDS * 32 ? TOOL_WORDS : OLD_TOOL_WORDS;
         if (tools > TOOL_COUNT || items > ITEM_COUNT || sectors > SECTOR_COUNT
-            || got < (4 + 2 * TOOL_WORDS + items * (tools + 1) + TOOL_WORDS + held + 1) * 4) return false;
+            || got < (4 + 2 * words + items * (tools + 1) + words + held + 1) * 4) return false;
         const uint32_t *at = data + 4;
-        memcpy(p->captured.word, at, TOOL_WORDS * 4);
-        memcpy(p->researched.word, at + TOOL_WORDS, TOOL_WORDS * 4);
-        at += 2 * TOOL_WORDS;
+        memcpy(p->captured.word, at, words * 4);
+        memcpy(p->researched.word, at + words, words * 4);
+        at += 2 * words;
         memcpy(p->reserve, at, items * 4);
         for (size_t t = 0; t < tools; t++) memcpy(p->paid[t], at + items * (t + 1), items * 4);
         at += items * (tools + 1);
-        memcpy(p->contested.word, at, TOOL_WORDS * 4);
-        memcpy(p->held, at + TOOL_WORDS, sectors * 2);
-        p->clock = (int)at[TOOL_WORDS + held];
-        at += TOOL_WORDS + held + 1;                      // production, if saved: items kinds by sector
+        memcpy(p->contested.word, at, words * 4);
+        memcpy(p->held, at + words, sectors * 2);
+        p->clock = (int)at[words + held];
+        at += words + held + 1;                      // production, if saved: items kinds by sector
         if (got >= (size_t)(at - data) * 4 + sectors * items * 2)
             for (size_t s = 0; s < sectors; s++) memcpy(p->produce[s], (const uint16_t *)at + s * items, items * 2);
         return true;
@@ -253,7 +254,7 @@ bool progressRead(Progress *p, FILE *f) {
     if (got >= 12 && (counted || data[0] == PROGRESS_V3 || data[0] == PROGRESS_V2)) {
         size_t tools = data[0] == PROGRESS_V2 ? 11 : data[1], items = counted ? data[2] : 7;
         size_t at = counted ? 3 : data[0] == PROGRESS_V3 ? 2 : 1;
-        size_t bits = v7 ? TOOL_WORDS : wide ? 2 : 1, words = 1 + bits;    // captured, then the research
+        size_t bits = v7 ? OLD_TOOL_WORDS : wide ? 2 : 1, words = 1 + bits;    // captured, then the research
         if (tools > TOOL_COUNT || items > ITEM_COUNT || got != (at + words + items * (tools + 1) + tail) * 4) return false;
         p->captured.word[0] = data[at];
         memcpy(p->researched.word, data + at + 1, bits * 4);

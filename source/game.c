@@ -52,6 +52,11 @@ static bool isRouter(int kind) { return kind == CELL_ROUTER || kind == CELL_DROU
 static bool isBeltTool(int tool) { return isBelt(tool + 1); }
 static bool isConduit(int kind) { return kind == CELL_CONDUIT || kind == CELL_PCONDUIT || kind == CELL_PLCONDUIT || kind == CELL_RCONDUIT; }
 static bool isPipeTool(int tool) { return isConduit(tool + 1); }
+// The liquid under a tile that the reinforced pump can draw, or none.
+static int floorFluid(uint8_t t) {
+    return (t & 0xe0) == 0xa0 ? FLUID_SLAG : (t & 0xe0) == 0x60 ? FLUID_ARKYCITE : (t & 0xe0) == 0x40 ? FLUID_WATER : FLUID_NONE;
+}
+static bool isHeatCarrier(int kind) { return kind == CELL_HEATREDIRECTOR || kind == CELL_SMALLREDIRECTOR || kind == CELL_HEATROUTER; }
 static bool isPump(int kind) { return kind == CELL_PUMP || kind == CELL_RPUMP || kind == CELL_IPUMP; }
 static bool isTank(int kind) { return kind == CELL_LROUTER || kind == CELL_LCONTAINER || kind == CELL_LTANK; }
 bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL || kind == CELL_LDRILL || kind == CELL_BLASTDRILL; }
@@ -70,12 +75,13 @@ static bool isCore(const Game *g, int x, int y) {
     return x >= g->coreX - 1 && x <= g->coreX + 1 && y >= g->coreY - 1 && y <= g->coreY + 1;
 }
 // water: a pump, which needs water under it and may stand on deep water.
-static bool isFree(const Game *g, int x, int y, bool water) {
+static bool isFree(const Game *g, int x, int y, int water) {   // 2: a tile of slag
     for (int i = 0; i < g->spawnCount; i++)
         if (hypotf(x - g->spawn[i][0], y - g->spawn[i][1]) < SECTORS[g->sector].dropZone) return false;
     if (!inside(g, x, y) || g->kind[y * g->w + x] != CELL_EMPTY || g->foeAt[y * g->w + x]) return false;
     for (int i = 0; i < g->coreCount; i++)                  // enemy cores keep builders away
         if (hypotf(x + 0.5f - g->cores[i][0], y + 0.5f - g->cores[i][1]) < SECTORS[g->sector].noBuild) return false;
+    if (water == 2) return floorFluid(g->tiles[y * g->w + x]) == FLUID_SLAG;
     return water ? (g->tiles[y * g->w + x] & 0x40) != 0 : !(g->tiles[y * g->w + x] & 0x80);
 }
 
@@ -90,6 +96,7 @@ static bool feedShells(Defense *t, int kind, int item);
 static bool dump(Game *g, int x, int y, int *next, int item);
 static int vents(const Game *g, int x, int y);
 #include "industry.inc"
+#include "heat.inc"
 #include "erekir.inc"
 #include "transfer.inc"
 
@@ -126,7 +133,13 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
     }
     for (int dy = 1 - size; dy <= 0; dy++)
         for (int dx = 0; dx < size; dx++)
-            if (!isFree(g, x + dx, y + dy, onWater(tool))) return false;
+            if (!isFree(g, x + dx, y + dy, onWater(tool)) && !(tool == TOOL_ERPUMP && isFree(g, x + dx, y + dy, 2))) return false;
+    if (tool == TOOL_ERPUMP) {                           // it needs a liquid under it
+        int wet = 0;
+        for (int dy = 1 - size; dy <= 0; dy++)
+            for (int dx = 0; dx < size; dx++) wet += floorFluid(g->tiles[(y + dy) * g->w + x + dx]) != FLUID_NONE;
+        return g->defenseCount < MAX_DEFENSES && wet > 0;
+    }
     if (isBeltTool(tool)) return g->conveyorCount < MAX_CONVEYORS;
     if (tool == TOOL_BORE) { int item, side; return g->defenseCount < MAX_DEFENSES && boreAim(g, x, y, &item, &side) > 0; }
     if (tool == TOOL_CRUSHER) return g->defenseCount < MAX_DEFENSES && crusherWalls(g, x, y) > 0;
@@ -839,6 +852,7 @@ void gameTick(Game *g) {
         else if (kind == CELL_UNLOADER) tickUnloader(g, b);
         else if (kind == CELL_DISTRIBUTOR && b->item && dump(g, b->x, b->y, &b->next, b->item)) b->item = ITEM_NONE;
     }
+    tickHeat(g);
     tickLiquids(g);
     tickPower(g);
     tickCombat(g);

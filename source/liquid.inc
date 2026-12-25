@@ -74,7 +74,7 @@ static void pour(Game *g, int from, int x, int y, int dir, bool level) {
     const Recipe *r = recipeOf(kind);
     if (r && r->fluid && r->made) {                       // what it uses is kept apart from what it makes
         Defense *e = &g->defenses[g->index[cell]];
-        float space = 4 - e->held[0] / 100.0f, in = g->liquid[from] < space ? g->liquid[from] : space;
+        float cap = r->use * 10 > 4 ? r->use * 10 : 4, space = cap - e->held[0] / 100.0f, in = g->liquid[from] < space ? g->liquid[from] : space;
         if (to != from && g->fluid[from] == r->fluid && in >= 0.01f) { e->held[0] += (int)(in * 100); g->liquid[from] -= (int)(in * 100) / 100.0f; }
         return;
     }

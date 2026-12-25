@@ -169,8 +169,8 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
         recipe(sheet, y, (int[]){ITEM_COAL}, (int[]){PRESS_COAL}, 1, ITEM_GRAPHITE, PRESS_TIME);
     } else if (isCrafter(kind)) {                            // whatever the recipe says
         const Recipe *r = &RECIPES[RECIPE_OF[tool]];
-        static const char *const LIQUID[2][FLUID_COUNT] = {{"", "water", "oil", "slag", "cryofluid", "hydrogen"},
-                                                           {"", "eau", "pétrole", "scories", "cryofluide", "hydrogène"}};
+        static const char *const LIQUID[2][FLUID_COUNT] = {{"", "water", "oil", "slag", "cryofluid", "hydrogen", "ozone", "cyanogen", "nitrogen", "arkycite"},
+                                                           {"", "eau", "pétrole", "scories", "cryofluide", "hydrogène", "ozone", "cyanogène", "azote", "arkycite"}};
         int inputs = 0;
         while (inputs < 4 && r->in[inputs]) inputs++;
         if (r->out) {

@@ -728,6 +728,8 @@ int main(void) {
             have[ITEM_SILICON] = have[ITEM_SAND] && have[ITEM_COAL] && bitHas(&all.researched, TOOL_SMELTER);
             have[ITEM_PLASTANIUM] = have[ITEM_TITANIUM] && bitHas(&all.researched, TOOL_COMPRESSOR);
             have[ITEM_SURGE] = have[ITEM_TITANIUM] && have[ITEM_SILICON] && bitHas(&all.researched, TOOL_SURGE);
+            have[ITEM_OXIDE] = ore[ITEM_BERYLLIUM] && bitHas(&all.researched, TOOL_ELECTROLYZER) && bitHas(&all.researched, TOOL_OXIDATION);
+            have[ITEM_CARBIDE] = ore[ITEM_TUNGSTEN] && have[ITEM_GRAPHITE] && bitHas(&all.researched, TOOL_CARBIDE);
             have[ITEM_PHASE] = have[ITEM_THORIUM] && have[ITEM_SAND] && bitHas(&all.researched, TOOL_WEAVER);
             for (int tool = 0; tool < TOOL_COUNT; tool++) {
                 if (bitHas(&all.researched, tool) || !researchOpen(&all, tool)) continue;
@@ -743,6 +745,7 @@ int main(void) {
         for (int tool = 0; tool < TOOL_COUNT; tool++)
             if (!bitHas(&all.researched, tool))
                 printf("unreachable research %s (parent %d, sector %d)\n", BLOCKS[tool].name, RESEARCH[tool].parent, RESEARCH[tool].sector);
+        fflush(stdout);
         for (int s = 0; s < SECTOR_COUNT; s++) assert(bitHas(&all.captured, s));
         for (int t = 0; t < TOOL_COUNT; t++) assert(bitHas(&all.researched, t));
     }
@@ -1209,15 +1212,25 @@ static void testIndustry(void) {
         static uint8_t sand[64 * 64];
         memset(sand, ITEM_SAND, sizeof sand);
         if (tool == TOOL_VCONDENSER) memset(sand, TILE_VENT, sizeof sand);    // it stands on vents
+        if (tool == TOOL_ERPUMP) memset(sand, 0x40, sizeof sand);
         g.tiles = sand;
         build(tool, 20, 30, 0);
         powerAt(20 + gameSize(tool), 30);
+        if (r->heat)                                        // two slag heaters above it
+            for (int i = 0; i < 2; i++) {
+                int x = 17 + 3 * i, y = 30 - gameSize(tool);
+                build(TOOL_SLAGHEATER, x, y, 0);
+                g.liquid[y * 64 + x] = 500;
+                g.fluid[y * 64 + x] = FLUID_SLAG;
+            }
         for (int k = 0; k < 4; k++) if (r->in[k]) at(20, 30)->held[r->in[k]] = r->need[k] * 2;
         if (r->fluid && r->made) at(20, 30)->held[0] = 400;
         else if (r->fluid) { g.liquid[30 * 64 + 20] = r->hold; g.fluid[30 * 64 + 20] = r->fluid; }
         int before = g.inventory[ITEM_COPPER];
-        run(r->ticks ? r->ticks + 2 : 60);
+        run(r->heat ? r->ticks * 16 + 20 : r->ticks ? r->ticks + 2 : 60);
         bool made = r->made ? g.liquid[30 * 64 + 20] > 0 && g.fluid[30 * 64 + 20] == r->made : at(20, 30)->item > 0;
+        if (tool == TOOL_ERPUMP) made = g.liquid[30 * 64 + 20] > 0 && g.fluid[30 * 64 + 20] == FLUID_WATER;
+        if (r->gives && !r->out) made = at(20, 30)->queued[0] > 0;       // a heater
         if (!made) fprintf(stderr, "recipe of tool %d gave nothing\n", tool);
         assert(made && g.inventory[ITEM_COPPER] == before);
     }

@@ -275,6 +275,19 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_TUBIG": [sprite(first("tungsten-wall-large"))], "SPR_DIFFUSE": [sprite(first("diffuse"))],
        "SPR_SHIPFAB": [sprite(first("ship-fabricator"))],
        "SPR_MECHFAB": [sprite(first("mech-fabricator"))],
+       "SPR_ERPUMP": [sprite(first('reinforced-pump'))],
+       "SPR_OXIDATION": [sprite(first('oxidation-chamber'))],
+       "SPR_EHEATER": [sprite(first('electric-heater'))],
+       "SPR_SLAGHEATER": [sprite(first('slag-heater'))],
+       "SPR_PHASEHEATER": [sprite(first('phase-heater'))],
+       "SPR_HEATREDIRECTOR": [sprite(first('heat-redirector'))],
+       "SPR_SMALLREDIRECTOR": [sprite(first('small-heat-redirector'))],
+       "SPR_HEATROUTER": [sprite(first('heat-router'))],
+       "SPR_CARBIDE": [sprite(first('carbide-crucible'))],
+       "SPR_SURGECRUCIBLE": [sprite(first('surge-crucible'))],
+       "SPR_PHASESYNTH": [sprite(first('phase-synthesizer'))],
+       "SPR_CONCENTRATOR": [sprite(first('atmospheric-concentrator'))],
+       "SPR_CYANOGEN": [sprite(first('cyanogen-synthesizer'))],
        "SPR_ELECTROLYZER": [stacked_art("electrolyzer-bottom", "electrolyzer")],
        "SPR_TANKREFAB": [stacked_art("tank-refabricator", "tank-refabricator-top")],
        "SPR_MECHREFAB": [stacked_art("mech-refabricator", "mech-refabricator-top")],
@@ -472,7 +485,8 @@ def convert(number, name):
             tar = floor[src] == "tar"
             solid = solid or tar or "slag" in floor[src] or (water and "deep" in floor[src])
             slag = "slag" in floor[src] and b == "air"                    # hovering units cross it
-            tiles[dst] = code | (0x40 if water else 0) | (0x60 if tar else 0) | (0x20 if slag else 0) | (0x80 if solid else 0)
+            arky = floor[src] == "arkycite-floor" and b == "air"
+            tiles[dst] = code | (0x60 if arky else 0) | (0x40 if water else 0) | (0x60 if tar else 0) | (0x20 if slag else 0) | (0x80 if solid else 0)
     # multiblocks are stored on their centre only: mark the whole core
     for i, b in enumerate(block):
         if b.startswith("core"):

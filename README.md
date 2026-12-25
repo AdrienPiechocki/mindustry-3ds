@@ -147,10 +147,15 @@ refabricateurs de chars (Stell → Locus) et de robots (Merui → Cleroi).
 Sixième tranche : secteurs Basin et Marsh, et le Sublimateur chez l'ennemi (flamme continue). Les sprites
 tiennent désormais dans deux textures.
 
-Septième tranche : secteurs Peaks et Caldera. Le refabricateur de vaisseaux (Elude → Avert, volante) est ajouté sans son coût en
-oxyde, sinon Peaks serait infranchissable ; la Disperse antiaérienne apparaît chez l'ennemi.
+Septième tranche : secteurs Peaks et Caldera. Le refabricateur de vaisseaux (Elude → Avert, volante) sert à gagner Peaks ; la Disperse antiaérienne apparaît chez l'ennemi.
 
 Huitième tranche : secteurs Stronghold, Siege et Crossroads, avec Afflict, Titan, Scathe et Smite chez l'ennemi.
+
+Neuvième tranche : ozone, cyanogène, azote et arkycite ; pompe renforcée ; chauffages, conducteurs et routeur
+de chaleur ; chambre d'oxydation, creusets à carbure et à surtension, synthétiseurs de phase et de cyanogène,
+concentrateur atmosphérique. La chaleur passe au contact, sans orientation, et se partage entre ce qu'elle
+atteint. L'électrolyseur donne l'ozone par la gauche et l'hydrogène ailleurs. L'oxyde se fabrique, donc le
+refabricateur de vaisseaux coûte à nouveau de l'oxyde.
 
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.

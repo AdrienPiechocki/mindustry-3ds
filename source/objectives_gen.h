@@ -227,7 +227,7 @@ static const Objective OBJECTIVES_103[] = {
     {0, 0, 1, 21600, 0, 0, 0x1u, 0, {"\\u26A0 Missile launch detected: {0}", "Lancement nucléaire détecté: {0}"}}};
 static const Objective OBJECTIVES_104[] = {
     {-1, 0, 1, 0, 0, 0, 0x0u, 0, {"", ""}},
-    {-1, 0, 1, 0, 0, 0, 0x1u, 0, {"", ""}},
+    {1, 149, 1, 0, 0, 0, 0x1u, 0, {"", ""}},
     {5, 19, 1, 0, 0, 0, 0x1u, 0, {"", ""}},
     {-1, 0, 1, 0, 0, 0, 0x20u, 0, {"", ""}},
     {-1, 0, 1, 0, 0, 0, 0x6u, 0, {"", ""}},
