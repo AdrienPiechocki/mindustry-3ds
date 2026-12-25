@@ -374,7 +374,7 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
     if (game.coreLevel)
         sprite(sheet, SECTORS[game.sector].planet ? (game.coreLevel == 1 ? SPR_CITADEL[0] : SPR_ACROPOLIS[0])
                : game.coreLevel == 1 ? SPR_FOUNDATION[0] : SPR_NUCLEUS[0],
-               game.coreX * TILE + 8 - camX, game.coreY * TILE + 8 - camY, 0, 0.6f, NULL);
+               game.coreLeft * TILE + game.coreSize * 8 - camX, game.coreTop * TILE + game.coreSize * 8 - camY, 0, 0.6f, NULL);
     for (int i = 0; i < game.defenseCount; i++) {
         const Defense *d = &game.defenses[i];
         if (game.kind[d->y * game.w + d->x] != CELL_MASSDRIVER || d->item <= 0 || !d->ammo) continue;
@@ -797,7 +797,7 @@ static void drawHovered(C2D_SpriteSheet sheet) {
     if (tool < 0) {
         int x = (int)game.drone.x, y = (int)game.drone.y;
         uint8_t t = x >= 0 && y >= 0 && x < game.w && y < game.h ? game.tiles[y * game.w + x] : 0;
-        if (abs(x - game.coreX) <= 1 && abs(y - game.coreY) <= 1) {      // the core is not a block of the grid
+        if (gameCoreAt(&game, x, y)) {                                   // the core is not a block of the grid
             text(PANEL_X + 10, 12, 0.45f, ACCENT, L("Core", "Noyau"));
             snprintf(line, sizeof line, L("Health %d/%d", "Vie %d/%d"), (int)game.coreHealth, (int)gameCoreMax(&game));
             text(PANEL_X + 10, 40, 0.42f, WHITE, line);

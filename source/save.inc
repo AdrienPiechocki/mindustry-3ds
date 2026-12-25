@@ -66,6 +66,7 @@ bool gameSave(const Game *g, FILE *f) {
     PUT(g->goalsDone); PUT(g->goalTicks); PUT(g->hideGoals);
     for (int i = 0; i < g->allyCount; i++) { PUT(g->order[i]); PUT(g->orderX[i]); PUT(g->orderY[i]); }
     PUT(g->clockTicks); PUT(g->fired);
+    PUT(g->coreLeft); PUT(g->coreTop); PUT(g->coreSize);
     return true;
 }
 
@@ -219,6 +220,10 @@ bool gameLoad(Game *g, FILE *f) {
     memset(g->missiles, 0, sizeof g->missiles);
     if (fread(&g->clockTicks, sizeof g->clockTicks, 1, f) == 1) GET(g->fired);
     else g->clockTicks = 0;
+    int core[3];                                         // added later: older saves keep the first footprint
+    if (fread(core, sizeof core, 1, f) == 1 && core[2] >= 3 && core[2] <= 6) {
+        g->coreLeft = core[0]; g->coreTop = core[1]; g->coreSize = core[2];
+    }
     gameRefreshArea(g);
     for (int i = 0; i < g->defenseCount; i++) {          // wall drills saved before they had a facing
         Defense *d = &g->defenses[i];

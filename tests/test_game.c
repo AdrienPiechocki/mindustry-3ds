@@ -1600,6 +1600,7 @@ static void testTransfers(void) {
     assert(!gameCanBuild(&g, TOOL_FOUNDATION, g.coreX - 1, g.coreY + 1));
     for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 9000;
     assert(gameBuild(&g, TOOL_NUCLEUS, g.coreX - 1, g.coreY + 1, 0) && g.coreLevel == 2);
+    assert(g.coreSize == 5 && gameCoreAt(&g, g.coreLeft + 4, g.coreTop + 4) && !gameCoreAt(&g, g.coreLeft + 5, g.coreTop));
     FILE *f = tmpfile();
     assert(gameSave(&g, f));
     rewind(f);

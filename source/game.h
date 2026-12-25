@@ -203,6 +203,7 @@ typedef struct {
     uint8_t order[MAX_ALLIES], chosen[MAX_ALLIES];
     uint16_t soak[MAX_UNITS];                // the liquid on each enemy: which << 8 | ticks left
     Missile missiles[MAX_MISSILES];
+    int coreLeft, coreTop, coreSize;         // the tiles the core covers, which grows when upgraded
     Puddle puddles[MAX_PUDDLES];             // what the liquid turrets leave on the ground
     float orderX[MAX_ALLIES], orderY[MAX_ALLIES];
     int fieldCell, fieldKnown;               // the last ground order, and whether the way to it is worked out
@@ -272,6 +273,7 @@ bool gameInArea(const Game *g, int x, int y);       // whether a cell is in the 
 float gameDrillPower(const Game *g, int i);       // the share of its power drill i gets (1 if it needs none)
 bool gameDirected(int tool);                        // wall drills: the player chooses which way they face
 bool gameFaces(const Game *g, int tool, int x, int y, int dir);      // whether facing so they would mine
+bool gameCoreAt(const Game *g, int x, int y);        // whether the core covers a tile
 void gameRefreshArea(Game *g);                      // call once a sector is loaded
 void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite);
 void gameAddMaker(Game *g, const uint16_t *record);    // 19 numbers from the sector's make file

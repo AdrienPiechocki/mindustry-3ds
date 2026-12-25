@@ -47,6 +47,7 @@ void gameSetSector(Game *g, int sector) {
         g->inventory[ITEM_BERYLLIUM] = 300;
         g->inventory[ITEM_GRAPHITE] = 120;
         g->coreHealth = BASTION_HEALTH;
+        g->coreTop = g->coreY - 2; g->coreSize = 4;
     }
 }
 

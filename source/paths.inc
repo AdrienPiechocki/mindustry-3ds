@@ -39,8 +39,8 @@ static void startSearch(Game *g, int kind) {
     openSize = 0;
     memset(found, 0xff, sizeof found[0] * g->w * g->h);
     if (kind == 1 || kind == 3) {
-        for (int y = g->coreY - 1; y <= g->coreY + 1; y++)
-            for (int x = g->coreX - 1; x <= g->coreX + 1; x++) addSource(y * g->w + x);
+        for (int y = g->coreTop; y < g->coreTop + g->coreSize; y++)
+            for (int x = g->coreLeft; x < g->coreLeft + g->coreSize; x++) addSource(y * g->w + x);
     } else if (kind == 4) {
         addSource(g->fieldCell);
     } else {

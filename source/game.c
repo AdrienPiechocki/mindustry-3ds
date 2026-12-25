@@ -36,6 +36,7 @@ void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles)
     g->areaX1 = w;
     g->areaY1 = h;
     g->w = w; g->h = h; g->coreX = coreX; g->coreY = coreY; g->tiles = tiles;
+    g->coreLeft = coreX - 1; g->coreTop = coreY - 1; g->coreSize = 3;
     g->inventory[ITEM_COPPER] = 100;
     g->coreHealth = 1100;
     memset(&g->unlocked, 0xff, sizeof g->unlocked);
@@ -90,8 +91,9 @@ static bool isDrillTool(int tool) { return isDrill(tool + 1); }
 
 static bool inside(const Game *g, int x, int y) { return x >= 0 && y >= 0 && x < g->w && y < g->h; }
 static bool isCore(const Game *g, int x, int y) {
-    return x >= g->coreX - 1 && x <= g->coreX + 1 && y >= g->coreY - 1 && y <= g->coreY + 1;
+    return x >= g->coreLeft && x < g->coreLeft + g->coreSize && y >= g->coreTop && y < g->coreTop + g->coreSize;
 }
+bool gameCoreAt(const Game *g, int x, int y) { return isCore(g, x, y); }
 // water: a pump, which needs water under it and may stand on deep water.
 static bool isFree(const Game *g, int x, int y, int water) {   // 2: a tile of slag
     for (int i = 0; i < g->spawnCount; i++)
@@ -146,10 +148,12 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
     } else if (!gameAffordable(g->inventory, tool)) return false;
     if (coreLevelOf(tool)) {                             // a bigger core goes on the core
         if (coreLevelOf(tool) <= g->coreLevel) return false;
+        int old = 0;                                     // it takes the whole of the old one, and free ground
         for (int dy = 1 - size; dy <= 0; dy++)
             for (int dx = 0; dx < size; dx++)
-                if (inside(g, x + dx, y + dy) && isCore(g, x + dx, y + dy)) return true;
-        return false;
+                if (isCore(g, x + dx, y + dy)) old++;
+                else if (!isFree(g, x + dx, y + dy, 0)) return false;
+        return old == g->coreSize * g->coreSize;
     }
     for (int dy = 1 - size; dy <= 0; dy++)
         for (int dx = 0; dx < size; dx++)
@@ -275,6 +279,8 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
     }
     if (coreLevelOf(tool)) {
         g->coreLevel = coreLevelOf(tool);
+        g->coreSize = gameSize(tool); g->coreLeft = x; g->coreTop = y - g->coreSize + 1;
+        g->pathDirty = g->allyDirty = true;
         g->coreHealth = gameCoreMax(g);
         sound(g, SND_UNIT_CREATE, g->coreX, g->coreY);
         return true;
