@@ -182,6 +182,8 @@ static void tickFoes(Game *g) {
     }
 }
 
+static bool isAssembler(int kind) { return kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER; }
+
 static bool standsOn(const Game *g, const Defense *d, const Unit *u);
 
 static bool isReconstructor(int kind) {
@@ -241,13 +243,40 @@ static const Defense *fedBy(const Game *g, const Defense *d, int type) {
         int x = side == 0 ? d->x + size : side == 2 ? d->x - 1 : d->x + along, y = side == 1 ? d->y + 1 : side == 3 ? d->y - size : d->y - along;
         if (!inside(g, x, y)) continue;
         int kind = g->kind[y * g->w + x];
-        if (!kind || !isReconstructor(kind)) continue;
+        if (!kind || (!isReconstructor(kind) && !isAssembler(kind))) continue;
         const Defense *r = &g->defenses[g->index[y * g->w + x]];
         if (!gameReady(g, r->y * g->w + r->x)) continue;
+        if (isAssembler(kind)) {
+            int unit, units, wall, walls;
+            gameAssembly(g, r, &unit, &units, &wall, &walls);
+            if (unit == type && r->queue[0][0] < units) return r;
+            continue;
+        }
         for (int p = 0; p < PLAN_COUNT; p++)
             if (PLANS[p].from == type && planBelongs(kind, p)) return r;
     }
     return NULL;
+}
+
+static void removeAlly(Game *g, int i) {               // the last one takes the slot, with its order
+    int last = --g->allyCount;
+    g->allies[i] = g->allies[last];
+    g->order[i] = g->order[last]; g->chosen[i] = g->chosen[last];
+    g->orderX[i] = g->orderX[last]; g->orderY[i] = g->orderY[last];
+}
+
+// An assembler builds from units and great walls, as in the game: the units are brought onto it (they go
+// inside), the walls arrive as payloads. queue[0] counts what it holds of each.
+static const struct { int unit, units, wall, walls; } ASSEMBLY[6] = {
+    {UNIT_STELL, 4, TOOL_TUBIG, 10}, {UNIT_LOCUS, 6, TOOL_CABIG, 20}, {UNIT_ELUDE, 4, TOOL_BEBIG, 12},
+    {UNIT_AVERT, 6, TOOL_CABIG, 20}, {UNIT_MERUI, 5, TOOL_TUBIG, 12}, {UNIT_CLEROI, 6, TOOL_CABIG, 20}};
+
+void gameAssemblyOf(int plan, int *unit, int *units, int *wall, int *walls) {
+    int a = plan - TANKASSEMBLER_PLAN;
+    *unit = ASSEMBLY[a].unit; *units = ASSEMBLY[a].units; *wall = ASSEMBLY[a].wall; *walls = ASSEMBLY[a].walls;
+}
+void gameAssembly(const Game *g, const Defense *d, int *unit, int *units, int *wall, int *walls) {
+    gameAssemblyOf(factoryPlan(g, d), unit, units, wall, walls);
 }
 
 static void tickFactories(Game *g) {
@@ -260,7 +289,14 @@ static void tickFactories(Game *g) {
         for (int k = 0; k < g->allyCount; k++) alike += g->allies[k].type == p->to;
         if (alike >= UNIT_CAP * (g->coreLevel + 1)) continue;          // a bigger core holds more
         bool ready = d->angle > 0;
-        for (int k = 0; k < 4; k++) if (p->amount[k] && d->held[p->item[k]] < p->amount[k]) ready = false;
+        for (int k = 0; k < 4; k++) if (!isAssembler(kind) && p->amount[k] && d->held[p->item[k]] < p->amount[k]) ready = false;
+        if (isAssembler(kind)) {
+            int unit, units, wall, walls;
+            gameAssembly(g, d, &unit, &units, &wall, &walls);
+            for (int k = g->allyCount - 1; k >= 0 && d->queue[0][0] < units; k--)
+                if (g->allies[k].type == unit && standsOn(g, d, &g->allies[k])) { removeAlly(g, k); d->queue[0][0]++; }
+            ready = ready && d->queue[0][0] >= units && d->queue[0][1] >= walls;
+        }
         int size = gameSize(kind - 1);                  // the heaviest units take a module against it
         if (ready && (kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER) && d->ammo % 2) {
             bool module = false;
@@ -284,7 +320,8 @@ static void tickFactories(Game *g) {
         d->progress += d->angle * SECTORS[g->sector].unitSpeed;       // angle: share of the power
         if (d->progress < p->ticks) continue;
         d->progress = 0;
-        for (int k = 0; k < 4; k++) if (p->amount[k]) d->held[p->item[k]] -= p->amount[k];
+        if (isAssembler(kind)) d->queue[0][0] = d->queue[0][1] = 0;
+        else for (int k = 0; k < 4; k++) if (p->amount[k]) d->held[p->item[k]] -= p->amount[k];
         Unit made = {.type = p->to, .hp = UNITS[p->to].hp, .angle = -1.5708f};
         made.x = d->x + gameSize(kind - 1) * 0.5f;
         made.y = d->y + 1 - gameSize(kind - 1) * 0.5f;
@@ -317,10 +354,7 @@ static void tickAllies(Game *g) {
         const UnitStats *s = &UNITS[u->type];
         if (u->hp <= 0) {
             sound(g, UNIT_DEATH[u->type], u->x, u->y);
-            int last = --g->allyCount;                       // the last one takes the slot, with its order
-            *u = g->allies[last];
-            g->order[i] = g->order[last]; g->chosen[i] = g->chosen[last];
-            g->orderX[i] = g->orderX[last]; g->orderY[i] = g->orderY[last];
+            removeAlly(g, i);
             i--;
             continue;
         }

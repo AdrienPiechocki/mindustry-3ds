@@ -35,6 +35,17 @@ vagues chronométrées ; les frappes et arrivées scénarisées (Onset, Intersec
 
 Écart : la frappe nucléaire de Basin épargne le noyau (le portage n'a pas de noyaux de secours).
 
+## Fidélité au jeu d'origine
+
+- Chaque planète a sa propre réserve.
+- Les foreuses laser et à souffle consomment de l'électricité.
+- Wave et Tsunami mouillent, gèlent, goudronnent ou brûlent, et laissent des flaques.
+- Les convoyeurs au plastanium transportent des paquets de dix.
+- Les foreuses murales d'Erekir s'orientent à la pose (bouton de rotation).
+- Scathe tire des missiles guidés, que les tourelles ennemies peuvent abattre.
+- Les noyaux améliorés prennent leur vraie taille (le Bastion fait 4×4).
+- Les assembleurs se nourrissent d'unités (amenées dessus) et de grands murs (livrés par convoyeur de charges).
+
 ## Logistique ennemie
 Les bases ennemies vivent de leurs convoyeurs, conduits et lignes électriques (`tools/supply.py`). Coupe les
 générateurs ou les nœuds : les tourelles électriques, les usines, les réparateurs et les boucliers s'arrêtent (point

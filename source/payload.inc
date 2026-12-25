@@ -23,14 +23,29 @@ static int cargoRoom(int tool) {
 }
 
 // Whether a payload block can be handed one.
-static bool payTakes(const Game *g, int cell) {
+static bool payTakes(const Game *g, int cell, int cargo) {
     int kind = g->kind[cell];
+    if ((kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER) && gameReady(g, cell)) {
+        int unit, units, wall, walls;                        // the walls an assembler still lacks
+        const Defense *a = &g->defenses[g->index[cell]];
+        gameAssembly(g, a, &unit, &units, &wall, &walls);
+        return cargo == wall && a->queue[0][1] < walls;
+    }
     if (!isPayload(kind) || kind == CELL_CONSTRUCTOR || kind == CELL_LCONSTRUCTOR || !gameReady(g, cell)) return false;
     return g->defenses[g->index[cell]].held[0] == 0;
 }
 
 static void payHand(Game *g, Defense *from, int cell) {
     Defense *to = &g->defenses[g->index[cell]];
+    int kind = g->kind[cell];
+    if (kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER) {
+        to->queue[0][1]++;
+        from->held[0] = 0;
+        from->queue[0][0] = 0;
+        from->next = 0;
+        from->progress = 0;
+        return;
+    }
     to->held[0] = from->held[0];
     to->queue[0][0] = from->queue[0][0];
     to->queue[0][1] = 0;
@@ -46,7 +61,7 @@ static void payHand(Game *g, Defense *from, int cell) {
 static bool payEject(Game *g, Defense *d, int dir) {
     int size = sizeOf(g->kind[d->y * g->w + d->x]), reach = size / 2 + 1;
     int x = d->x + size / 2 + DX[dir] * reach, y = d->y - size / 2 + DY[dir] * reach;
-    if (!inside(g, x, y) || !payTakes(g, y * g->w + x)) return false;
+    if (!inside(g, x, y) || !payTakes(g, y * g->w + x, d->held[0] - 1)) return false;
     payHand(g, d, y * g->w + x);
     return true;
 }
@@ -115,7 +130,7 @@ static void tickPayload(Game *g, Defense *d, int kind) {
         if (d->ammo && (to >= g->w * g->h || g->kind[to] != kind)) d->ammo = 0;
         if (!d->ammo || d->queue[0][1]) { payEject(g, d, d->from); return; }      // the far end lets it out
         d->progress += share;
-        if (d->progress < (kind == CELL_PAYDRIVER ? PAYDRIVER_RELOAD : LPAYDRIVER_RELOAD) || !payTakes(g, to)) return;
+        if (d->progress < (kind == CELL_PAYDRIVER ? PAYDRIVER_RELOAD : LPAYDRIVER_RELOAD) || !payTakes(g, to, d->held[0] - 1)) return;
         payHand(g, d, to);
         g->defenses[g->index[to]].queue[0][1] = 1;
         return;

@@ -41,7 +41,11 @@ void gameConfigure(Game *g, int x, int y, int item) {
         d->item = item != 0;
         g->pathDirty = g->allyDirty = true;
     } else if (kind == CELL_CARGOPOINT) d->item = item;
-    else d->ammo = item;
+    else {
+        if (d->ammo != item && (kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER))
+            d->queue[0][0] = d->queue[0][1] = 0;             // another unit: it starts over
+        d->ammo = item;
+    }
 }
 
 // Whether a bridge of this kind could reach from one tile to the other: straight, four tiles at most.

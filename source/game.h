@@ -274,7 +274,9 @@ float gameDrillPower(const Game *g, int i);       // the share of its power dril
 bool gameDirected(int tool);                        // wall drills: the player chooses which way they face
 bool gameFaces(const Game *g, int tool, int x, int y, int dir);      // whether facing so they would mine
 bool gameCoreAt(const Game *g, int x, int y);        // whether the core covers a tile
-void gameRefreshArea(Game *g);                      // call once a sector is loaded
+void gameRefreshArea(Game *g);
+void gameAssemblyOf(int plan, int *unit, int *units, int *wall, int *walls);       // by PLANS entry
+void gameAssembly(const Game *g, const Defense *d, int *unit, int *units, int *wall, int *walls);     // an assembler's needs                      // call once a sector is loaded
 void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite);
 void gameAddMaker(Game *g, const uint16_t *record);    // 19 numbers from the sector's make file
 bool gameShieldUp(const Foe *f);

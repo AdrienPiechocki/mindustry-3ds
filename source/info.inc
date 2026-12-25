@@ -284,6 +284,13 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
                     x = amount(sheet, x, y, p->item[k], line);
                 }
                 snprintf(line, sizeof line, "%d s", p->ticks / 60);
+                if (i >= TANKASSEMBLER_PLAN) {               // an assembler: units and great walls
+                    int unit, units, wall, walls;
+                    gameAssemblyOf(i, &unit, &units, &wall, &walls);
+                    snprintf(line, sizeof line, "%d %s + %d %s", units, UNIT_NAME[unit], walls, BLOCK_NAMES[settings.french][wall]);
+                    y += 13;
+                    text(20, y, 0.36f, WHITE, line);
+                } else
                 text(x + 4, y, 0.4f, GRAY, line);
             }
         } else {                                             // one price for every upgrade

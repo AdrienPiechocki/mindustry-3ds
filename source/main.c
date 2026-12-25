@@ -344,9 +344,15 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
             if (isFactory(kind)) {                       // progress, and what is missing
                 const UnitPlan *p = &PLANS[factoryPlan(&game, d)];
                 C2D_DrawRectSolid(cx - 20, cy + size * 8 - 6, 0.75f, 40 * d->progress / p->ticks, 3, C2D_Color32(255, 211, 127, 255));
-                int held[3] = {d->ammo, d->from, d->next};
-                for (int k = 0, x = -10; k < 3; k++)
-                    if (p->item[k] && held[k] < p->amount[k]) { sprite(sheet, SPR_ITEM[p->item[k] - 1], cx + x, cy - size * 6, 0, 0.75f, NULL); x += 10; }
+                for (int k = 0, x = -10; k < 4; k++)
+                    if (p->amount[k] && d->held[p->item[k]] < p->amount[k]) { sprite(sheet, SPR_ITEM[p->item[k] - 1], cx + x, cy - size * 6, 0, 0.75f, NULL); x += 10; }
+                if (kind >= CELL_TANKASSEMBLER && kind <= CELL_MECHASSEMBLER) {      // units and walls it holds
+                    int unit, units, wall, walls;
+                    gameAssembly(&game, d, &unit, &units, &wall, &walls);
+                    char have[32];
+                    snprintf(have, sizeof have, "%d/%d  %d/%d", d->queue[0][0], units, d->queue[0][1], walls);
+                    text(cx - 26, cy - size * 8, 0.38f, C2D_Color32(255, 211, 127, 255), have);
+                }
             }
             if ((kind == CELL_KILN || kind == CELL_SMELTER || isFactory(kind)) && d->angle <= 0)
                 C2D_DrawCircleSolid(cx + 10, cy - 10, 0.7f, 2, C2D_Color32(240, 70, 70, 255));

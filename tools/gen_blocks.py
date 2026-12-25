@@ -280,10 +280,7 @@ def materials(name, amount, into):
 ASSEMBLERS = ["tank-assembler", "ship-assembler", "mech-assembler"]
 for block in ASSEMBLERS:
     for plan in blocks[block]["plans"]:
-        need = {}
-        for r in plan["requirements"]: materials(r["item"], r["amount"], need)
-        top = sorted(need.items(), key=lambda x: -x[1])[:4]
-        plan_of(block, "-1", plan["unit"], int(plan["time"]), [{"item": i, "amount": n} for i, n in top])
+        plan_of(block, "-1", plan["unit"], int(plan["time"]), [])     # units and walls: ASSEMBLY in attack.inc
 out.append(f"#define PLAN_COUNT {len(plans)}")
 out.append("static const UnitPlan PLANS[PLAN_COUNT] = {     // the factories' choices, then each reconstructor's upgrades")
 out += plans

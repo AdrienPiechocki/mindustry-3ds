@@ -1519,6 +1519,13 @@ static void testUnits(void) {
             g.allyCount = 1;
         }
         for (int k = 0; k < 4; k++) if (p->amount[k]) d->held[p->item[k]] = p->amount[k];
+        if (i >= TANKASSEMBLER_PLAN) {                        // units brought to it, walls delivered
+            int unit, units, wall, walls;
+            gameAssemblyOf(i, &unit, &units, &wall, &walls);
+            for (int k = 0; k < units; k++) g.allies[k] = (Unit){.type = unit, .x = 21, .y = 29, .hp = 100};
+            g.allyCount = units;
+            d->queue[0][1] = walls;
+        }
         if (p->liquid > 0) g.fluid[30 * 64 + 20] = i < TANKREFAB_PLAN ? FLUID_CRYO : i < PRIMEREFAB_PLAN ? FLUID_HYDROGEN
                                           : i < TANKASSEMBLER_PLAN ? FLUID_NITROGEN : FLUID_CYANOGEN;
         int t = 0;
@@ -1546,6 +1553,15 @@ static void testUnits(void) {
         gameTick(&g);
     }
     assert(g.allyCount && g.allies[0].type == UNIT_MACE);
+    // a payload conveyor delivers a great wall into an assembler
+    field();
+    for (int k = 1; k < ITEM_COUNT; k++) g.inventory[k] = 100000;
+    build(TOOL_TANKASSEMBLER, 20, 30, 0);
+    build(TOOL_PAYCONVEYOR, 20 - gameSize(TOOL_PAYCONVEYOR), 29, 0);
+    Defense *belt = &g.defenses[g.index[29 * 64 + 20 - gameSize(TOOL_PAYCONVEYOR)]];
+    belt->held[0] = TOOL_TUBIG + 1;
+    run(60 * 10);
+    assert(!belt->held[0] && g.defenses[0].queue[0][1] == 1);
     // a ship goes round a headland
     field();
     static uint8_t bay[64 * 64];
