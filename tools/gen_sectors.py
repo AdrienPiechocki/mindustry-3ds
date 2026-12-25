@@ -68,7 +68,7 @@ def number(value, default):
 
 def title(name):
     if name in numbered: return "Sector " + name[7:]
-    return {"impact0078": "Impact 0078", "facility32m": "Facility 32 M"}.get(
+    return {"impact0078": "Impact 0078", "facility32m": "Facility 32 M", "caldera-erekir": "Caldera"}.get(
         name, re.sub(r"(?<=[a-z])(?=[A-Z])", " ", name).title())
 
 def depth_of(name):                                      # position in the campaign, for the menu
