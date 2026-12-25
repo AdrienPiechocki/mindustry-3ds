@@ -578,6 +578,8 @@ static float lowest(const Conveyor *c) { return c->count ? c->pos[c->count - 1] 
 
 #include "tutorial.inc"
 
+static bool stackLoad(Game *g, Conveyor *c, int item);
+
 // Hand an item moving in direction `dir` to the tile (x, y).
 static bool offer(Game *g, int x, int y, int dir, int item) {
     if (isCore(g, x, y)) { coreAdd(g, item); note(g, GOAL_DELIVER, item); return true; }
@@ -689,6 +691,7 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     }
     if (!isBelt(g->kind[y * g->w + x])) return false;
     Conveyor *c = &g->conveyors[g->index[y * g->w + x]];
+    if (g->kind[y * g->w + x] == CELL_STACK) return c->dir != (dir + 2) % 4 && stackLoad(g, c, item);
     if (c->dir == (dir + 2) % 4 || c->count >= CONVEYOR_CAPACITY) return false;   // head on or full
     bool behind = c->dir == dir;
     if (behind ? lowest(c) < ITEM_SPACE : lowest(c) <= 0.7f) return false;
@@ -745,11 +748,66 @@ int gameConduitShape(const Game *g, const Defense *d, bool *flip) {
                    feedsPipe(g, d, (d->from + 3) % 4), flip);
 }
 
+// Plastanium conveyors carry stacks, as in the game: a tile holds one (count 1: item[0] is what,
+// item[1] how many). The first tile of a line loads it, and it leaves once full; the last unloads it.
+#define STACK_SIZE 10
+
+static bool stackFed(const Game *g, const Conveyor *c) {        // whether another stack belt leads into it
+    for (int side = 0; side < 4; side++) {
+        int x = c->x + DX[side], y = c->y + DY[side];
+        if (inside(g, x, y) && g->kind[y * g->w + x] == CELL_STACK
+            && g->conveyors[g->index[y * g->w + x]].dir == (side + 2) % 4) return true;
+    }
+    return false;
+}
+
+static bool stackLoad(Game *g, Conveyor *c, int item) {
+    if (stackFed(g, c)) return false;                        // only the start of a line takes items
+    if (!c->count) {
+        c->count = 1;
+        c->pos[0] = 0;
+        c->item[0] = item;
+        c->item[1] = 1;
+        return true;
+    }
+    if (c->item[0] != item || c->item[1] >= STACK_SIZE || c->pos[0] > 0) return false;
+    c->item[1]++;
+    return true;
+}
+
+static void tickStack(Game *g, Conveyor *c) {
+    if (!c->count || (c->item[1] < STACK_SIZE && !stackFed(g, c))) return;          // still filling
+    int cell = c->y * g->w + c->x, nx = c->x + DX[c->dir], ny = c->y + DY[c->dir];
+    Conveyor *next = inside(g, nx, ny) && g->kind[ny * g->w + nx] == CELL_STACK
+                   ? &g->conveyors[g->index[ny * g->w + nx]] : NULL;
+    if (next && next->dir == (c->dir + 2) % 4) next = NULL;
+    if (next && next->count) return;                         // the tile ahead is taken
+    c->pos[0] += BLOCKS[TOOL_STACK].speed * boostOf(g, cell);
+    if (c->pos[0] < 1) return;
+    c->pos[0] = 1;
+    if (next) {
+        if (!gameReady(g, ny * g->w + nx)) return;
+        next->count = 1;
+        next->pos[0] = 0;
+        next->item[0] = c->item[0];
+        next->item[1] = c->item[1];
+        c->count = 0;
+        return;
+    }
+    for (int k = 0; k < 4; k++) {                            // the end of the line: ahead, then around
+        int d = k == 0 ? c->dir : k == 1 ? (c->dir + 1) % 4 : k == 2 ? (c->dir + 3) % 4 : -1;
+        while (d >= 0 && c->count && offer(g, c->x + DX[d], c->y + DY[d], d, c->item[0]))
+            if (c->item[1] <= 1) c->count = 0;
+            else c->item[1]--;
+    }
+}
+
 static void tickConveyor(Game *g, Conveyor *c) {
     if (!gameReady(g, c->y * g->w + c->x)) return;
+    if (g->kind[c->y * g->w + c->x] == CELL_STACK) { tickStack(g, c); return; }
     int nx = c->x + DX[c->dir], ny = c->y + DY[c->dir];
     float end = 1.0f;
-    if (inside(g, nx, ny) && isBelt(g->kind[ny * g->w + nx])) {
+    if (inside(g, nx, ny) && isBelt(g->kind[ny * g->w + nx]) && g->kind[ny * g->w + nx] != CELL_STACK) {
         const Conveyor *n = &g->conveyors[g->index[ny * g->w + nx]];
         float room = ITEM_SPACE - lowest(n);
         if (n->dir == c->dir && room > 0) end -= room;    // keep spacing across tiles

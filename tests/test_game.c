@@ -1439,6 +1439,23 @@ static void testIndustry(void) {
     run(60 * 10);
     assert(held(24, 20, ITEM_THORIUM) > 8);
 
+    // plastanium conveyors: ten items gather, then travel together and unload
+    field();
+    build(TOOL_CONVEYOR, 19, 20, 0);
+    for (int x = 20; x < 24; x++) build(TOOL_STACK, x, 20, 0);
+    build(TOOL_CONTAINER, 24, 20, 0);
+    Conveyor *in = &g.conveyors[g.index[20 * 64 + 19]], *first = &g.conveyors[g.index[20 * 64 + 20]];
+    for (int n = 0; n < 9; n++) {
+        in->count = 1; in->item[0] = ITEM_COPPER; in->pos[0] = 1;
+        run(2);
+    }
+    assert(first->count == 1 && first->item[1] == 9 && held(24, 20, ITEM_COPPER) == 0);
+    run(60);
+    assert(first->item[1] == 9);                              // not full: it waits
+    in->count = 1; in->item[0] = ITEM_COPPER; in->pos[0] = 1;
+    run(180);
+    assert(!first->count && held(24, 20, ITEM_COPPER) == 10);
+
     // a thorium reactor lasts with cryofluid and melts down without it
     field();
     build(TOOL_REACTOR, 30, 30, 0);
