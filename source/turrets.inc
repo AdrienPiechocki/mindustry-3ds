@@ -1,10 +1,31 @@
 // The later turrets: liquid jets, the tractor beam, point defence, heavy shells and beams.
 // Included by combat.inc. GPL-3.0.
+// The last enemy takes the place of one that is gone, with what is on it.
+static void removeUnit(Game *g, int i) {
+    g->units[i] = g->units[--g->unitCount];
+    g->soak[i] = g->soak[g->unitCount];
+    g->soak[g->unitCount] = 0;
+}
+
+// What a liquid does to what it wets, for two seconds: water and cryofluid slow, oil tars, slag burns.
+#define SOAK_TICKS 120
+static void soak(Game *g, const Unit *u, int fluid) { g->soak[u - g->units] = fluid << 8 | SOAK_TICKS; }
+
+static void spill(Game *g, int x, int y, int fluid) {
+    if (!inside(g, x, y)) return;
+    int cell = y * g->w + x, at = 0;
+    for (int i = 0; i < MAX_PUDDLES; i++) {                  // the same puddle, or the driest one
+        if (g->puddles[i].cell == cell && g->puddles[i].ticks) { at = i; break; }
+        if (g->puddles[i].ticks < g->puddles[at].ticks) at = i;
+    }
+    g->puddles[at] = (Puddle){.cell = cell, .fluid = fluid, .ticks = 300};
+}
+
 static void unitsGone(Game *g) {
     for (int i = 0; i < g->unitCount; i++) {
         if (g->units[i].hp > 0) continue;
         Unit dead = g->units[i];
-        g->units[i--] = g->units[--g->unitCount];
+        removeUnit(g, i--);
         unitDied(g, &dead);
     }
 }
@@ -62,6 +83,8 @@ static void tickBig(Game *g, Defense *t, int kind) {
         u->x += cosf(t->angle) * push; u->y += sinf(t->angle) * push;
         if (big) hurtUnit(u, 0.4f);
         if (g->fluid[at] == FLUID_SLAG) u->hp -= big ? 4.75f : 4;
+        soak(g, u, g->fluid[at]);
+        if (!unitFlies(u->type)) spill(g, (int)u->x, (int)u->y, g->fluid[at]);
         flash(g, cx, cy, u->x, u->y);
         unitsGone(g);
         return;

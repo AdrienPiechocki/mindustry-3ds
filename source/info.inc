@@ -116,7 +116,7 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
         snprintf(line, sizeof line, L("Range: %d tiles", "Portée : %d cases"), (int)(REACH[kind - CELL_WAVE] + 0.5f));
         text(14, y, 0.4f, WHITE, line);
         y += 15;
-        if (kind == CELL_WAVE || kind == CELL_TSUNAMI) text(14, y, 0.4f, GRAY, L("Fed with water or oil. Pushes enemies back.", "Alimentée en eau ou pétrole. Repousse les ennemis."));
+        if (kind == CELL_WAVE || kind == CELL_TSUNAMI) text(14, y, 0.4f, GRAY, L("Fed a liquid: pushes, slows, tars or burns.", "Alimentée en liquide : repousse, ralentit ou brûle."));
         else if (kind == CELL_PARALLAX) { text(14, y, 0.4f, GRAY, L("Targets: air", "Cibles : air")); powerLine(y + 15, false, PARALLAX_POWER); }
         else if (kind == CELL_SEGMENT) { text(14, y, 0.4f, GRAY, L("Shoots enemy bullets down.", "Détruit les tirs ennemis.")); powerLine(y + 15, false, SEGMENT_POWER); }
         else if (kind == CELL_MELTDOWN) powerLine(y, false, MELTDOWN_POWER);

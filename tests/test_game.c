@@ -769,6 +769,18 @@ int main(void) {
         printf("%s: %.0f damage in 5 s\n", BLOCKS[turret].name, 5000 - g.units[0].hp);
         assert(g.units[0].hp < 5000);
     }
+    // a wave turret wets what it hits, leaving a puddle; cryofluid slows
+    gameInit(&g, 64, 64, 60, 60, ground);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 5000;
+    g.drone.x = g.drone.y = 62;
+    assert(gameBuild(&g, TOOL_WAVE, 10, 20, 0));
+    run(900);
+    g.liquid[20 * 64 + 10] = 10; g.fluid[20 * 64 + 10] = FLUID_CRYO;
+    g.units[0] = (Unit){.type = UNIT_DAGGER, .hp = 5000, .x = 14, .y = 19};
+    g.unitCount = 1;
+    run(30);
+    assert(g.soak[0] >> 8 == FLUID_CRYO && g.puddles[0].ticks);
+
     // a reconstructor turns a dagger into a mace
     gameInit(&g, 64, 64, 60, 60, ground);
     for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 5000;

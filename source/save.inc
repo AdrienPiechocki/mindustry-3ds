@@ -214,6 +214,8 @@ bool gameLoad(Game *g, FILE *f) {
         if (fread(&g->order[i], 1, 1, f) != 1 || fread(&g->orderX[i], sizeof(float), 1, f) != 1
             || fread(&g->orderY[i], sizeof(float), 1, f) != 1 || g->order[i] > ORDER_ATTACK) { g->order[i] = ORDER_NONE; break; }
     g->fired = 0;
+    memset(g->soak, 0, sizeof g->soak);
+    memset(g->puddles, 0, sizeof g->puddles);
     if (fread(&g->clockTicks, sizeof g->clockTicks, 1, f) == 1) GET(g->fired);
     else g->clockTicks = 0;
     gameRefreshArea(g);

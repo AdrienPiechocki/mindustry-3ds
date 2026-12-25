@@ -336,12 +336,23 @@ static void listFlyerGoals(const Game *g) {
     }
 }
 
+static void soak(Game *g, const Unit *u, int fluid);
+static void removeUnit(Game *g, int i);
+
 static void tickUnit(Game *g, Unit *u) {
     const UnitStats *s = &UNITS[u->type];
     const Effect *e = &EFFECTS[u->effect];
     float tx = g->coreX + 0.5f, ty = g->coreY + 0.5f;
     bool move = true;
     int cx = (int)u->x, cy = (int)u->y;
+    uint16_t *wet = &g->soak[u - g->units];
+    if (!unitFlies(u->type))                                 // walking through a puddle
+        for (int i = 0; i < MAX_PUDDLES; i++)
+            if (g->puddles[i].ticks && g->puddles[i].cell == cy * g->w + cx) soak(g, u, g->puddles[i].fluid);
+    if (*wet) {
+        if (*wet >> 8 == FLUID_SLAG) u->hp -= 0.3f;          // melting
+        if (!(--*wet & 0xff)) *wet = 0;
+    }
     if (u->effect == STATUS_OVERDRIVE && u->hp < unitHealth(u->type, u->effect) * g->healthScale) u->hp += 0.01f;
     bool sails = unitSails(u->type) && inside(g, cx, cy) && SAILABLE(g->tiles[cy * g->w + cx]);
     if (unitFlies(u->type)) {
@@ -378,7 +389,10 @@ static void tickUnit(Game *g, Unit *u) {
     if (move) {
         float dx = tx - u->x, dy = ty - u->y, len = hypotf(dx, dy);
         if (len > 0.01f) {
-            float speed = s->speed * e->speed, step = len < speed ? len : speed;
+            float speed = s->speed * e->speed;
+            int on = g->soak[u - g->units] >> 8;
+            speed *= on == FLUID_WATER ? 0.94f : on == FLUID_CRYO || on == FLUID_OIL ? 0.6f : on == FLUID_SLAG ? 0.8f : 1;
+            float step = len < speed ? len : speed;
             u->vx = dx / len * step; u->vy = dy / len * step;
             u->x += u->vx; u->y += u->vy;
             u->angle = atan2f(dy, dx);
@@ -715,6 +729,7 @@ static void tickDrone(Game *g) {
 }
 
 static void tickCombat(Game *g) {
+    for (int i = 0; i < MAX_PUDDLES; i++) if (g->puddles[i].ticks) g->puddles[i].ticks--;
     tickDrone(g);
     bool timed = SECTORS[g->sector].timed || g->invaded;
     if (timed && !gameTutorialCalm(g) && g->wave < g->lastWave && --g->waveTimer <= 0) gameCallWave(g);
@@ -725,7 +740,7 @@ static void tickCombat(Game *g) {
     for (int i = 0; i < g->unitCount; i++) {     // remove the dead, crawlers explode
         if (g->units[i].hp > 0) continue;
         Unit dead = g->units[i];
-        g->units[i--] = g->units[--g->unitCount];
+        removeUnit(g, i--);
         unitDied(g, &dead);
     }
     for (int i = 0; i < g->defenseCount; i++) {
@@ -791,7 +806,7 @@ static void tickCombat(Game *g) {
                 hurtUnit(u, b->damage);
                 if (u->hp <= 0) {
                     Unit dead = *u;
-                    *u = g->units[--g->unitCount];
+                    removeUnit(g, u - g->units);
                     unitDied(g, &dead);
                 }
                 done = true;

@@ -197,7 +197,17 @@ static void drawBuildings(C2D_SpriteSheet sheet, int camX, int camY, int frame) 
 static void blockIcon(C2D_SpriteSheet sheet, int tool, float cx, float cy);
 static void blockThumb(C2D_SpriteSheet sheet, int tool, float cx, float cy, float box);
 
+static u32 liquidTint(int fluid, int alpha) {
+    return fluid == FLUID_OIL ? C2D_Color32(50, 50, 55, alpha) : fluid == FLUID_SLAG ? C2D_Color32(240, 140, 60, alpha)
+         : fluid == FLUID_CRYO ? C2D_Color32(110, 230, 235, alpha) : C2D_Color32(80, 140, 230, alpha);
+}
+
 static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
+    for (int i = 0; i < MAX_PUDDLES; i++) {
+        if (!game.puddles[i].ticks) continue;
+        int x = game.puddles[i].cell % game.w, y = game.puddles[i].cell / game.w;
+        C2D_DrawCircleSolid(x * TILE + 8 - camX, y * TILE + 8 - camY, 0.505f, 8, liquidTint(game.puddles[i].fluid, 110));
+    }
     for (int i = 0; i < spawnCount; i++)
         C2D_DrawCircleSolid(spawns[i][0] * TILE + 8 - camX, spawns[i][1] * TILE + 8 - camY, 0.51f, 10,
                             C2D_Color32(230, 70, 70, 120));
@@ -420,6 +430,7 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
         float cx = u->x * TILE - camX, cy = u->y * TILE - camY, a = u->angle + (float)M_PI / 2;
         if (cx < -24 || cy < -24 || cx > viewW + 24 || cy > SCREEN_H + 24) continue;
         if (u->effect == STATUS_BOSS) C2D_DrawCircleSolid(cx, cy, 0.755f, 11, C2D_Color32(242, 85, 85, 120));
+        if (game.soak[i]) C2D_DrawCircleSolid(cx, cy, 0.757f, 8, liquidTint(game.soak[i] >> 8, 130));
         if (!unitFlies(u->type)) sprite(sheet, SPR_LEGS[u->type], cx, cy, a, 0.76f, NULL);
         sprite(sheet, SPR_UNIT[u->type], cx, cy, a, 0.78f, NULL);
     }

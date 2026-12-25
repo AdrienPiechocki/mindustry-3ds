@@ -101,6 +101,8 @@ typedef struct { int x, y, size, type, sprite, reload; float hp, max, angle; } F
 
 // An enemy factory: what it makes, where the unit comes out and the reconstructors on the way.
 #define MAX_MAKERS 128
+#define MAX_PUDDLES 64
+typedef struct { int cell; uint16_t fluid, ticks; } Puddle;
 typedef struct { int cell, unit, ticks, x, y, stages, stage[3], better[3], time[3]; } Maker;
 
 typedef struct {
@@ -197,6 +199,8 @@ typedef struct {
     int tutorial, tutorialCount;             // step shown (0: none) and what it has counted
     // command mode: what each of your units was told, and which are selected
     uint8_t order[MAX_ALLIES], chosen[MAX_ALLIES];
+    uint16_t soak[MAX_UNITS];                // the liquid on each enemy: which << 8 | ticks left
+    Puddle puddles[MAX_PUDDLES];             // what the liquid turrets leave on the ground
     float orderX[MAX_ALLIES], orderY[MAX_ALLIES];
     int fieldCell, fieldKnown;               // the last ground order, and whether the way to it is worked out
     bool fieldDirty;
