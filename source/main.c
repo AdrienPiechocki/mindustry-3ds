@@ -202,6 +202,19 @@ static u32 liquidTint(int fluid, int alpha) {
          : fluid == FLUID_CRYO ? C2D_Color32(110, 230, 235, alpha) : C2D_Color32(80, 140, 230, alpha);
 }
 
+static void drawMissiles(int camX, int camY) {
+    u32 body = C2D_Color32(230, 230, 240, 255), fire = C2D_Color32(255, 170, 70, 200);
+    for (int i = 0; i < MAX_MISSILES; i++) {
+        const Missile *m = &game.missiles[i];
+        if (!m->life) continue;
+        float x = m->x * TILE - camX, y = m->y * TILE - camY, dx = cosf(m->angle), dy = sinf(m->angle);
+        float s = m->kind == 3 ? 5 : 9;
+        C2D_DrawLine(x - dx * s, y - dy * s, fire, x - dx * s * 2.4f, y - dy * s * 2.4f, fire, 2, 0.85f);
+        C2D_DrawTriangle(x + dx * s, y + dy * s, body, x - dx * s - dy * s / 2, y - dy * s + dx * s / 2, body,
+                         x - dx * s + dy * s / 2, y - dy * s - dx * s / 2, body, 0.86f);
+    }
+}
+
 static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
     for (int i = 0; i < MAX_PUDDLES; i++) {
         if (!game.puddles[i].ticks) continue;
@@ -2034,6 +2047,7 @@ int main(void) {
             drawMap(sheet, (int)camX, (int)camY);
             drawBuildings(sheet, (int)camX, (int)camY, frame);
             drawCombat(sheet, (int)camX, (int)camY);
+            drawMissiles((int)camX, (int)camY);
             drawPending((int)camX, (int)camY);
             if (buildMode) {
                 if (drawing) drawLine(sheet, tool, erasing, startX, startY, curX, curY, dir, (int)camX, (int)camY);

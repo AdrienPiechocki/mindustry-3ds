@@ -781,6 +781,25 @@ int main(void) {
     run(30);
     assert(g.soak[0] >> 8 == FLUID_CRYO && g.puddles[0].ticks);
 
+    // Scathe sends a missile, which flies to what it was aimed at and explodes
+    gameInit(&g, 64, 64, 60, 60, ground);
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 5000;
+    g.drone.x = g.drone.y = 62;
+    assert(gameBuild(&g, TOOL_SCATHE, 10, 20, 0));
+    run(2000);
+    Defense *sc = &g.defenses[0];
+    sc->item = ITEM_CARBIDE; sc->ammo = 15;
+    g.units[0] = (Unit){.type = UNIT_DAGGER, .hp = 500, .x = 30, .y = 19};
+    g.unitCount = 1;
+    bool flew = false;
+    for (int t = 0; t < 1200 && g.unitCount; t++) {
+        g.liquid[20 * 64 + 10] = 20; g.fluid[20 * 64 + 10] = FLUID_WATER;
+        g.units[0].x = 30; g.units[0].y = 19;
+        gameTick(&g);
+        for (int i = 0; i < MAX_MISSILES; i++) flew |= g.missiles[i].life > 0;
+    }
+    assert(flew && !g.unitCount);
+
     // a reconstructor turns a dagger into a mace
     gameInit(&g, 64, 64, 60, 60, ground);
     for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 5000;

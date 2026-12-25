@@ -216,6 +216,7 @@ bool gameLoad(Game *g, FILE *f) {
     g->fired = 0;
     memset(g->soak, 0, sizeof g->soak);
     memset(g->puddles, 0, sizeof g->puddles);
+    memset(g->missiles, 0, sizeof g->missiles);
     if (fread(&g->clockTicks, sizeof g->clockTicks, 1, f) == 1) GET(g->fired);
     else g->clockTicks = 0;
     gameRefreshArea(g);

@@ -422,6 +422,7 @@ static void hurtUnit(Unit *u, float damage) {
 
 #include "attack.inc"
 #include "paths.inc"
+#include "missiles.inc"
 
 static void land(Game *g, const Bullet *b) {
     int shell = -b->flak - 1;                          // hail shells first, then ripple ones
@@ -729,6 +730,7 @@ static void tickDrone(Game *g) {
 }
 
 static void tickCombat(Game *g) {
+    tickMissiles(g);
     for (int i = 0; i < MAX_PUDDLES; i++) if (g->puddles[i].ticks) g->puddles[i].ticks--;
     tickDrone(g);
     bool timed = SECTORS[g->sector].timed || g->invaded;

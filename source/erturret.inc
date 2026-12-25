@@ -1,5 +1,7 @@
 // Erekir's heavier turrets, all driven by one table. Included by combat.inc. GPL-3.0.
 // progress gathers towards the next shot, slower when power or heat fall short; held[0] shows a beam.
+static void launch(Game *g, int kind, float x, float y, float angle, float tx, float ty);
+
 static void tickErekirTurret(Game *g, Defense *t, int kind) {
     const ErTurret *e = erTurret(kind);
     int at = t->y * g->w + t->x, who = (int)(t - g->defenses);
@@ -53,6 +55,12 @@ static void tickErekirTurret(Game *g, Defense *t, int kind) {
         return;
     }
     const FoeTurret *turn = turretOf(kind);
+    if (kind == CELL_SCATHE) {                              // a missile of its own
+        launch(g, shell, cx, cy, t->angle, ax, ay);
+        t->ammo -= e->per_shot;
+        sound(g, TURRET_SOUND[turn - FOE_TURRETS], cx, cy);
+        return;
+    }
     float aim_at = hypotf(ax - cx, ay - cy);
     for (int n = 0; n < e->shots; n++) {
         float angle = t->angle + (e->shots > 1 ? (n - (e->shots - 1) * 0.5f) * 0.05f : 0) + scatterBy(g, turn->spread);
