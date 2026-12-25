@@ -25,8 +25,11 @@ static const int DX[4] = {1, 0, -1, 0}, DY[4] = {0, 1, 0, -1};
 static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0, 0, 0, 3, 4, 0, 0, 0, 0, 0, 0, 3, 5, 0, 0};
 #define SAILABLE(tile) (((tile) & 0x60) == 0x40)        // water, not tar
 
+static void supplyReset(void);
+
 void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles) {
     layoutClock++;
+    supplyReset();
     memset(g, 0, sizeof *g);
     g->w = w; g->h = h; g->coreX = coreX; g->coreY = coreY; g->tiles = tiles;
     g->inventory[ITEM_COPPER] = 100;

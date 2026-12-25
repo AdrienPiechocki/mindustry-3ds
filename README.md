@@ -24,10 +24,16 @@ restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). 
 
 Pas encore : la suite d'Erekir après Peaks et Caldera, les autres liquides que l'eau, les unités navales alliées, plastanium, phase et surge.
 La foreuse laser marche sans courant, et les reconstructeurs transforment une unité à distance.
-Dans les attaques, les tourelles ennemies ne manquent jamais de munitions. Sur Naval Fortress, les noyaux ennemis ne s'atteignent que par les airs.
+Sur Naval Fortress, les noyaux ennemis ne s'atteignent que par les airs.
 Écarts avec le jeu : un seul noyau par carte, les Nova ne soignent pas et les ennemis ne se noient pas en eau profonde.
-Les bases ennemies n'ont pas de logistique : tourelles, usines, réparateurs et boucliers sont toujours alimentés,
-alors que dans le jeu on peut leur couper le courant ou les ressources.
+
+## Logistique ennemie
+Les bases ennemies vivent de leurs convoyeurs, conduits et lignes électriques (`tools/supply.py`). Coupe les
+générateurs ou les nœuds : les tourelles électriques, les usines, les réparateurs et les boucliers s'arrêtent (point
+jaune sur une tourelle). Coupe les convoyeurs ou les foreuses : les tourelles vident leur chargeur puis se taisent
+(point rouge). Comme dans le jeu, les noyaux ennemis ne manquent jamais de rien.
+Écart : le réseau est déduit de la carte (liaisons des nœuds et des ponts par portée), pas relu lien par lien ;
+ce qui n'est pas explicable au départ reste alimenté.
 
 ## Règles reprises du jeu
 - Vagues : Gardiens (entourés en rouge, avec leur barre de vie) et ennemis renforcés, sortis des points prévus par la carte.

@@ -70,6 +70,30 @@ static void flat(int w, int h) {                 // an empty map with the core o
 }
 
 static void testErekirTurrets(void);
+// The enemy base lives on its belts and power lines: cut them and it stops.
+static void testSupply(void) {
+    flat(64, 64);
+    // 0 generator, 1 power node, 2 arc turret, 3 drill, 4 belt, 5 duo
+    gameAddFoe(&g, 40, 10, 1, FOE_OTHER, 100, 0);
+    gameAddFoe(&g, 41, 10, 1, FOE_OTHER, 100, 0);
+    gameAddFoe(&g, 45, 10, 1, FOE_TURRET, 100, 0);
+    gameAddFoe(&g, 40, 20, 1, FOE_OTHER, 100, 0);
+    gameAddFoe(&g, 41, 20, 1, FOE_OTHER, 100, 0);
+    gameAddFoe(&g, 42, 20, 1, FOE_TURRET, 100, 0);
+    static const uint8_t flags[6] = {16, 0, 1, 8, 0, 2};                  // gives current, needs it...
+    static const uint16_t links[] = {0, 1, 2, 1, 2, 2, 3, 4, 0, 4, 5, 0};
+    gameSetSupply(&g, flags, 6, links, 4);
+    assert(!gameFoeStarved(&g, 2) && !gameFoeStarved(&g, 5));
+    gameHurtFoe(&g, 0, 1e9f);                                 // the generator goes: the last building takes its slot
+    for (int t = 0; t < 120; t++) gameTick(&g);
+    assert(gameFoeStarved(&g, 2) == 1 && !gameFoeStarved(&g, 0));          // the arc is cut, the duo still fed
+    gameHurtFoe(&g, 4, 1e9f);                                 // the belt
+    for (int t = 0; t < 120; t++) gameTick(&g);
+    assert(!gameFoeStarved(&g, 0));                            // what is in the magazine lasts a while
+    for (int t = 0; t < 30 * 45; t++) gameTick(&g);
+    assert(gameFoeStarved(&g, 0) == 2);
+}
+
 int main(void) {
     for (int y = 9; y <= 10; y++) for (int x = 2; x <= 3; x++) tiles[y * 32 + x] = ITEM_COPPER;
     gameInit(&g, 32, 32, 12, 10, tiles);
@@ -911,6 +935,7 @@ int main(void) {
     testErekir();
     testErekirWorks();
     testPayloads();
+    testSupply();
     puts("all tests passed");
     return 0;
 }

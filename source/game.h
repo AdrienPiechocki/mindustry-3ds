@@ -243,6 +243,9 @@ int gameBridgeEnd(const Game *g, const Defense *d);          // the tile a bridg
 bool isDrill(int kind);
 bool isCrafter(int kind);                    // the factories fed through held
 bool isFactory(int kind);
+void gameSetSupply(Game *g, const uint8_t *flags, int count, const uint16_t *links, int linkCount);
+void gameHurtFoe(Game *g, int i, float damage);
+int gameFoeStarved(const Game *g, int i);    // an enemy building cut off: 1 without current, 2 without ammunition
 int gameCoreMax(const Game *g);
 int gameCoreCapacity(const Game *g);
 int factoryChoices(int kind);                       // how many units a factory can be set to make

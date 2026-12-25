@@ -7,7 +7,7 @@ import json, re, zipfile
 import struct, sys
 from pathlib import Path
 from PIL import Image, ImageChops
-import msav
+import msav, supply
 
 repo, out, names = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3:]
 TILE = 16
@@ -501,7 +501,7 @@ def convert(number, name):
         f.write(struct.pack("<H", len(records)))
         for record in records: f.write(struct.pack("<19H", *record))
     # enemy buildings are not part of the ground: they can be destroyed
-    foes = []
+    foes, fed = [], []
     for i, b in enumerate(block):
         if teams.get(i) not in ENEMIES or b not in BLOCKS: continue
         size = BLOCKS[b].get("size", 1)
@@ -514,8 +514,11 @@ def convert(number, name):
             art = pick(f"{b}-preview" if f"{b}-preview" in files else b, 0, 0)
         elif family(b): art = turned(i, block_was, raws, w, h)
         else: art = pick(b, i % w, i // w)
-        if art >= 0 or kind == 2: foes.append((x, y, size, kind, min(BLOCKS[b]["health"], 65535), max(art, 0)))
+        if art >= 0 or kind == 2:
+            foes.append((x, y, size, kind, min(BLOCKS[b]["health"], 65535), max(art, 0)))
+            fed.append((b, x, y, size, (4 - (raws[i][5] & 0x7f)) % 4 if i in raws else 0))
         block[i] = "air"
+    supply.write(out / f"romfs/supply{number}.bin", fed, BLOCKS)
     foe_cores = [(x + size // 2, y - size // 2) for x, y, size, kind, *_ in foes if kind == 2]
     with open(out / f"romfs/foe{number}.bin", "wb") as f:
         f.write(struct.pack("<H", len(foes)))

@@ -377,6 +377,10 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
             sprite(sheet, SPR_BASE[o->size > 4 ? 3 : o->size - 1], cx, cy, 0, 0.55f, &red);
             sprite(sheet, o->sprite, cx, cy, o->angle + (float)M_PI / 2, 0.65f, &red);
         } else sprite(sheet, o->sprite, cx, cy, 0, 0.55f, &red);
+        int lacks = o->type ? gameFoeStarved(&game, shown[n]) : 0;
+        if (lacks && o->type >= FOE_TURRET)                      // no current (yellow) or no ammunition (red)
+            C2D_DrawCircleSolid(cx + o->size * 5, cy - o->size * 5, 0.74f, 3,
+                                lacks == 1 ? C2D_Color32(255, 211, 80, 255) : C2D_Color32(240, 70, 70, 255));
         if (o->hp < o->max) {
             float half = o->size * 7;
             C2D_DrawRectSolid(cx - half, cy + o->size * 8 - 2, 0.75f, 2 * half * o->hp / o->max, 2,
@@ -1139,6 +1143,31 @@ static void storeGame(void) {
     else remove(temp);
 }
 
+// What keeps the enemy base going: how many buildings and links, then both packed.
+static void loadSupply(int sector) {
+    char path[64];
+    snprintf(path, sizeof path, "romfs:/supply%d.bin", sector);
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    uint32_t head[2];
+    if (fread(head, 4, 2, f) == 2 && head[0] <= MAX_FOES && head[1] < 1000000) {
+        size_t flags = head[0] + (head[0] & 1), size = head[0] + 6 * (size_t)head[1];
+        long from = ftell(f);
+        fseek(f, 0, SEEK_END);
+        long packed = ftell(f) - from;
+        fseek(f, from, SEEK_SET);
+        uint8_t *data = malloc(size + 2), *in = malloc(packed + 1);
+        uLongf got = size;
+        if (data && in && fread(in, 1, packed, f) == (size_t)packed && uncompress(data, &got, in, packed) == Z_OK && got == size) {
+            memmove(data + flags, data + head[0], 6 * (size_t)head[1]);      // the links on an even address
+            gameSetSupply(&game, data, head[0], (const uint16_t *)(data + flags), head[1]);
+        }
+        free(in);
+        free(data);
+    }
+    fclose(f);
+}
+
 static void newGame(int sector) {
     gameInit(&game, mapW, mapH, coreX, coreY, tileData);
     gameSetSector(&game, sector);
@@ -1157,6 +1186,7 @@ static void newGame(int sector) {
     for (int i = 0; i < count && fread(foe, sizeof foe, 1, f) == 1; i++)
         gameAddFoe(&game, foe[0], foe[1], foe[2], foe[3], foe[4], foe[5]);
     if (f) fclose(f);
+    loadSupply(sector);
     snprintf(path, sizeof path, "romfs:/make%d.bin", sector);    // and its factories
     f = fopen(path, "rb");
     u16 made[19];

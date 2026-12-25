@@ -42,9 +42,11 @@ static void tickMakers(Game *g) {
     for (int i = 0; i < g->makerCount; i++) {
         const Maker *m = &g->makers[i];
         Foe *f = workerAt(g, m->cell, FOE_FACTORY);
-        if (!f) continue;
+        if (!f || gameFoeStarved(g, f - g->foes)) continue;
         int type = m->unit, ticks = m->ticks;
         for (int k = 0; k < m->stages && workerAt(g, m->stage[k], FOE_RECONSTRUCTOR); k++) {
+            const Foe *r = workerAt(g, m->stage[k], FOE_RECONSTRUCTOR);
+            if (gameFoeStarved(g, r - g->foes)) break;
             int feeders = 0;                              // factories sharing this reconstructor
             for (int j = 0; j < g->makerCount; j++)
                 for (int s = 0; s < g->makers[j].stages; s++)

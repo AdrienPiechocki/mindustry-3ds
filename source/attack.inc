@@ -2,9 +2,13 @@
 static int busy[MAX_FOES], busyCount;
 static bool foeChanged = true;
 
+#include "supply.inc"
+
 void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite) {
     foeChanged = true;
+    int listed = supply.added++;
     if (g->foeCount >= MAX_FOES || size < 1 || !inside(g, x, y - size + 1) || !inside(g, x + size - 1, y)) return;
+    fileOf[g->foeCount] = listed < MAX_FOES ? listed : MAX_FOES - 1;
     g->foes[g->foeCount] = (Foe){.x = x, .y = y, .size = size, .type = type, .sprite = sprite,
                                  .hp = hp * g->healthScale, .max = hp * g->healthScale, .angle = -1.5708f};
     Foe *added = &g->foes[g->foeCount];
@@ -23,6 +27,9 @@ void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite) {
     }
     g->allyDirty = true;
 }
+
+static void hurtFoe(Game *g, int i, float damage);
+void gameHurtFoe(Game *g, int i, float damage) { if (i >= 0 && i < g->foeCount) hurtFoe(g, i, damage); }
 
 static void foeMark(Game *g, int i, int value) {
     foeChanged = true;
@@ -43,6 +50,7 @@ static void hurtFoe(Game *g, int i, float damage) {
             g->cores[k][1] = g->cores[g->coreCount][1];
             break;
         }
+    supplyFell(i, g->foeCount - 1);
     g->foes[i] = g->foes[--g->foeCount];                  // the last one takes the free slot
     if (i < g->foeCount) foeMark(g, i, i + 1);
     g->allyDirty = true;
@@ -118,13 +126,14 @@ static void hitAlly(Game *g, float x, float y, float damage) {
 
 #include "works.inc"
 
-// Enemy turrets. The port keeps them supplied: there are no enemy belts to cut.
+// Enemy turrets, fed by their belts and power lines (supply.inc).
 // Each one remembers what it is turning towards, and looks again a few times a second.
 typedef struct { int cell, age, target; float x, y; } TurretAim;
 static TurretAim aims[MAX_FOES];
 
 static void tickFoes(Game *g) {
     shieldCount = 0;
+    supplyTick(g);
     tickMakers(g);
     static const Game *listed;
     if (foeChanged || listed != g) {
@@ -139,6 +148,10 @@ static void tickFoes(Game *g) {
         int i = busy[n];
         if (i >= g->foeCount) continue;
         Foe *f = &g->foes[i];
+        if (gameFoeStarved(g, i)) {                          // cut off: it stands idle
+            if (f->type == FOE_SHIELD) f->reload = 1;
+            continue;
+        }
         if (f->type == FOE_MEND) tickMend(g, f);
         else if (f->type == FOE_REPAIR || f->type == FOE_BIGREPAIR) tickRepair(g, f);
         else if (f->type == FOE_SHIELD) tickShield(g, i);
