@@ -62,7 +62,9 @@ static const ErTurret *erTurret(int kind) {
     return kind >= CELL_SUBLIMATE && kind <= CELL_MALIGN ? &ER_TURRET[kind - CELL_SUBLIMATE] : NULL;
 }
 static bool isPump(int kind) { return kind == CELL_PUMP || kind == CELL_RPUMP || kind == CELL_IPUMP; }
-static bool isTank(int kind) { return kind == CELL_LROUTER || kind == CELL_LCONTAINER || kind == CELL_LTANK; }
+static bool isTank(int kind) { return kind == CELL_LROUTER || kind == CELL_LCONTAINER || kind == CELL_LTANK
+    || kind == CELL_ERLROUTER || kind == CELL_ERLCONTAINER || kind == CELL_ERLTANK; }
+static bool isLiquidJunction(int kind) { return kind == CELL_LJUNCTION || kind == CELL_ERLJUNCTION; }
 bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL || kind == CELL_LDRILL || kind == CELL_BLASTDRILL; }
 bool isFactory(int kind) {
     return kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_ADDITIVE || kind == CELL_MULTI
@@ -430,7 +432,7 @@ bool gameCanReplace(const Game *g, int tool, int x, int y) {
         // starting a belt or a pipe must not destroy anything that took some work
         if ((isBeltTool(tool) || isPipeTool(tool)) && !isBelt(kind) && !isConduit(kind)
             && !isRouter(kind) && kind != CELL_JUNCTION && kind != CELL_WALL && kind != CELL_BIGWALL
-            && kind != CELL_LROUTER && kind != CELL_LJUNCTION && !isSorter(kind) && !isBridge(kind)
+            && kind != CELL_LROUTER && kind != CELL_ERLROUTER && !isLiquidJunction(kind) && !isSorter(kind) && !isBridge(kind)
             && kind != CELL_OVERFLOW && kind != CELL_UNDERFLOW && kind != CELL_DOVERFLOW) return false;
         // the same block in the same place: nothing to do
         if (kind == tool + 1 && anchor(g, cells[i]) == y * g->w + x) return false;
@@ -559,7 +561,8 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     if (!inside(g, x, y)) return false;
     if (g->kind[y * g->w + x] != CELL_EMPTY && !gameReady(g, y * g->w + x)) return false;
     int kind = g->kind[y * g->w + x];
-    if ((kind >= CELL_BRIDGE && kind <= CELL_VAULT) || kind == CELL_PHBRIDGE || kind == CELL_DBRIDGE || kind == CELL_DOVERFLOW) return logisticsTake(g, x, y, dir, item);
+    if ((kind >= CELL_BRIDGE && kind <= CELL_VAULT) || kind == CELL_PHBRIDGE || kind == CELL_DBRIDGE || kind == CELL_DOVERFLOW
+        || kind == CELL_ERCONTAINER || kind == CELL_ERVAULT) return logisticsTake(g, x, y, dir, item);
     if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO || kind == CELL_BREACH || kind == CELL_DIFFUSE
         || (erTurret(kind) && !erTurret(kind)->liquid_ammo && erTurret(kind)->ammo[0].item)) {   // one kind of shell at a time
         Defense *t = &g->defenses[g->index[y * g->w + x]];
@@ -595,6 +598,7 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     }
     if (isCrafter(kind)) return recipeTakes(&g->defenses[g->index[y * g->w + x]], recipeOf(kind), item);
     if (kind >= CELL_ADVPAD && kind <= CELL_MASSDRIVER) return transferTakes(g, &g->defenses[g->index[y * g->w + x]], kind, item);
+    if (kind == CELL_SLAGINCINERATOR) return g->liquid[y * g->w + x] > 0.001f;
     if (kind == CELL_INCINERATOR) return g->defenses[g->index[y * g->w + x]].item > 0;      // burns anything
     if (kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR || kind == CELL_IMPACT) {
         Defense *k = &g->defenses[g->index[y * g->w + x]];
@@ -671,7 +675,8 @@ static bool feeds(const Game *g, const Conveyor *c, int side) {
     int kind = g->kind[cell];
     if (isDrill(kind) || kind == CELL_PRESS || kind == CELL_KILN || kind == CELL_SMELTER
         || isRouter(kind) || kind == CELL_DOVERFLOW || kind == CELL_JUNCTION || (kind >= CELL_BRIDGE && kind <= CELL_DISTRIBUTOR)
-        || kind == CELL_UNLOADER || kind == CELL_PHBRIDGE || isCrafter(kind)) return true;
+        || kind == CELL_UNLOADER || kind == CELL_DUNLOADER || kind == CELL_ERCONTAINER || kind == CELL_ERVAULT
+        || kind == CELL_PHBRIDGE || isCrafter(kind)) return true;
     return isBelt(kind) && g->conveyors[g->index[cell]].dir == (side + 2) % 4;
 }
 
@@ -696,7 +701,7 @@ static bool feedsPipe(const Game *g, const Defense *d, int side) {
     int x = d->x + DX[side], y = d->y + DY[side];
     if (!inside(g, x, y)) return false;
     int cell = y * g->w + x, kind = g->kind[cell];
-    if (isPump(kind) || isTank(kind) || kind == CELL_LJUNCTION || isBridge(kind) || isCrafter(kind)
+    if (isPump(kind) || isTank(kind) || isLiquidJunction(kind) || isBridge(kind) || isCrafter(kind)
         || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE || kind == CELL_ADVPAD || kind == CELL_LANDPAD) return true;
     return isConduit(kind) && g->defenses[g->index[cell]].from == (side + 2) % 4;
 }
@@ -855,7 +860,8 @@ void gameTick(Game *g) {
         else if (kind >= CELL_ADVPAD && kind <= CELL_MASSDRIVER) tickTransfer(g, b, kind);
         else if (isCrafter(kind)) tickRecipe(g, b, kind);
         else if (kind >= CELL_MENDPRO && kind <= CELL_REPAIRTURRET) tickDefense(g, b, kind);
-        else if (kind == CELL_UNLOADER) tickUnloader(g, b);
+        else if (kind == CELL_UNLOADER || kind == CELL_DUNLOADER) tickUnloader(g, b);
+        else if (kind == CELL_SLAGINCINERATOR) g->liquid[b->y * g->w + b->x] = fmaxf(0, g->liquid[b->y * g->w + b->x] - 0.01f);
         else if (kind == CELL_DISTRIBUTOR && b->item && dump(g, b->x, b->y, &b->next, b->item)) b->item = ITEM_NONE;
     }
     tickHeat(g);

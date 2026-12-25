@@ -166,6 +166,9 @@ leur module, et les secteurs Ravine, Crevice, Karst et Origin. Les assembleurs p
 qu'on leur livrerait (unités et murs), faute de transport de charges ; les unités lourdes demandent un module
 collé à l'assembleur.
 
+Douzième tranche : porte blindée, murs à surtension renforcés, à bouclier (sans le bouclier) et de carbure ;
+jonction, pont, routeur et réservoirs renforcés ; conteneur, coffre et déchargeur d'Erekir ; incinérateur à scories.
+
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.
 

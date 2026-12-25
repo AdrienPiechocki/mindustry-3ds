@@ -12,6 +12,11 @@ static float liquidRoom(int kind) {
     case CELL_PLCONDUIT: return PLCONDUIT_LIQUID;
     case CELL_PHCONDUIT: return PHCONDUIT_LIQUID;
     case CELL_LCONTAINER: return LCONTAINER_LIQUID;
+    case CELL_ERLCONTAINER: return ERLCONTAINER_LIQUID;
+    case CELL_ERLTANK: return ERLTANK_LIQUID;
+    case CELL_ERLROUTER: return LROUTER_LIQUID;
+    case CELL_ERBCONDUIT: return BRIDGE_CONDUIT_LIQUID;
+    case CELL_SLAGINCINERATOR: return 20;
     case CELL_LTANK: return LTANK_LIQUID;
     case CELL_EXPONENTIAL: return EXPONENTIAL_LIQUID;
     case CELL_TETRATIVE: return TETRATIVE_LIQUID;
@@ -58,6 +63,7 @@ static bool takes(int kind, int fluid) {
     if (isConduit(kind) || isTank(kind) || isBridge(kind) || kind == CELL_WAVE || kind == CELL_TSUNAMI) return true;
     const Recipe *r = recipeOf(kind);
     if (r) return fluid == r->fluid;
+    if (kind == CELL_SLAGINCINERATOR) return fluid == FLUID_SLAG;
     const ErTurret *er = erTurret(kind);
     if (er && er->liquid_ammo) return fluid == er->ammo[0].item || fluid == er->ammo[1].item;
     if (er) return fluid == er->fluid;
@@ -73,7 +79,7 @@ static bool takes(int kind, int fluid) {
 
 static void pour(Game *g, int from, int x, int y, int dir, bool level) {
     for (int hops = 0; hops < 8; hops++) {
-        if (!inside(g, x, y) || g->kind[y * g->w + x] != CELL_LJUNCTION || !gameReady(g, y * g->w + x)) break;
+        if (!inside(g, x, y) || !isLiquidJunction(g->kind[y * g->w + x]) || !gameReady(g, y * g->w + x)) break;
         x += DX[dir]; y += DY[dir];                          // a junction carries it straight on
     }
     if (!inside(g, x, y)) return;
@@ -110,7 +116,7 @@ static void tickLiquids(Game *g) {
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
         int cell = d->y * g->w + d->x, kind = g->kind[cell];
-        if (!isPump(kind) && !isConduit(kind) && !isTank(kind) && kind != CELL_BCONDUIT && kind != CELL_PHCONDUIT) continue;
+        if (!isPump(kind) && !isConduit(kind) && !isTank(kind) && kind != CELL_BCONDUIT && kind != CELL_ERBCONDUIT && kind != CELL_PHCONDUIT) continue;
         if (g->todo[cell]) continue;
         if (isPump(kind)) {                                  // the powered ones: item is their share
             int fluid = g->tiles[cell] & TILE_OIL ? FLUID_OIL : FLUID_WATER;
@@ -120,11 +126,11 @@ static void tickLiquids(Game *g) {
             if (g->liquid[cell] > liquidRoom(kind)) g->liquid[cell] = liquidRoom(kind);
         }
         if (g->liquid[cell] <= 0) continue;
-        bool bridge = kind == CELL_BCONDUIT || kind == CELL_PHCONDUIT;
+        bool bridge = kind == CELL_BCONDUIT || kind == CELL_ERBCONDUIT || kind == CELL_PHCONDUIT;
         if (isConduit(kind)) pour(g, cell, d->x + DX[d->from], d->y + DY[d->from], d->from, false);
         else if (bridge && gameBridgeEnd(g, d) >= 0) {       // across the span
             int to = gameBridgeEnd(g, d);
-            if (kind == CELL_BCONDUIT || d->item > 0) pour(g, cell, to % g->w, to / g->w, 0, false);
+            if (kind != CELL_PHCONDUIT || d->item > 0) pour(g, cell, to % g->w, to / g->w, 0, false);
         } else if (sizeOf(kind) == 1) {
             for (int dir = 0; dir < 4; dir++)
                 if (!bridge || !bridgeFeeds(g, d, dir)) pour(g, cell, d->x + DX[dir], d->y + DY[dir], dir, isTank(kind));

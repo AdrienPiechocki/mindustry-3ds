@@ -4,8 +4,11 @@
 
 static bool offer(Game *g, int x, int y, int dir, int item);
 
-static bool isStore(int kind) { return kind == CELL_CONTAINER || kind == CELL_VAULT; }
-static bool isBridge(int kind) { return kind == CELL_BRIDGE || kind == CELL_BCONDUIT || kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT || kind == CELL_DBRIDGE; }
+static bool isStore(int kind) { return kind == CELL_CONTAINER || kind == CELL_VAULT || kind == CELL_ERCONTAINER || kind == CELL_ERVAULT; }
+static int storeSize(int kind) {
+    return kind == CELL_VAULT ? VAULT_CAPACITY : kind == CELL_ERVAULT ? ERVAULT_CAPACITY : kind == CELL_ERCONTAINER ? ERCONTAINER_CAPACITY : CONTAINER_CAPACITY;
+}
+static bool isBridge(int kind) { return kind == CELL_BRIDGE || kind == CELL_BCONDUIT || kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT || kind == CELL_DBRIDGE || kind == CELL_ERBCONDUIT; }
 static int bridgeRange(int kind) { return kind == CELL_DBRIDGE ? DUCT_BRIDGE_RANGE : kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT ? PHASE_RANGE : BRIDGE_RANGE; }
 static bool isSorter(int kind) { return kind == CELL_SORTER || kind == CELL_INVSORTER; }
 int factoryChoices(int kind) { return kind == CELL_FACTORY ? GROUND_PLANS : kind == CELL_AIR ? AIR_PLANS : kind == CELL_NAVAL ? NAVAL_PLANS : kind == CELL_TANKFAB ? TANKFAB_PLANS : kind == CELL_SHIPFAB ? SHIPFAB_PLANS : kind == CELL_MECHFAB ? MECHFAB_PLANS
@@ -21,7 +24,7 @@ static void store(Defense *d, int item, int count) { d->held[item] = count; }
 bool gameConfigurable(const Game *g, int x, int y) {
     if (!inside(g, x, y)) return false;
     int kind = g->kind[y * g->w + x];
-    return isSorter(kind) || kind == CELL_UNLOADER || kind == CELL_DOOR || kind == CELL_BIGDOOR
+    return isSorter(kind) || kind == CELL_UNLOADER || kind == CELL_DUNLOADER || kind == CELL_DOOR || kind == CELL_BIGDOOR || kind == CELL_BLASTDOOR
         || kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_NAVAL || kind == CELL_LANDPAD
         || kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER;    // which unit, or what to land
 }
@@ -31,7 +34,7 @@ void gameConfigure(Game *g, int x, int y, int item) {
     if (isFactory(g->kind[y * g->w + x]) && item >= factoryChoices(g->kind[y * g->w + x])) return;
     int kind = g->kind[y * g->w + x];
     Defense *d = &g->defenses[g->index[y * g->w + x]];
-    if (kind == CELL_DOOR || kind == CELL_BIGDOOR) {      // a door is opened (1) or shut (0)
+    if (kind == CELL_DOOR || kind == CELL_BIGDOOR || kind == CELL_BLASTDOOR) {      // a door is opened (1) or shut (0)
         d->item = item != 0;
         g->pathDirty = g->allyDirty = true;
     } else d->ammo = item;
@@ -85,7 +88,7 @@ static bool logisticsTake(Game *g, int x, int y, int dir, int item) {
     Defense *d = &g->defenses[g->index[y * g->w + x]];
     if (isStore(kind)) {
         int held = gameStored(g, d, item);
-        if (held >= (kind == CELL_VAULT ? VAULT_CAPACITY : CONTAINER_CAPACITY)) return false;
+        if (held >= storeSize(kind)) return false;
         store(d, item, held + 1);
         return true;
     }

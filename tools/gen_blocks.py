@@ -29,7 +29,8 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "mech-refabricator", "ship-refabricator",
          "reinforced-pump", "oxidation-chamber", "electric-heater", "slag-heater", "phase-heater", "heat-redirector", "small-heat-redirector", "heat-router", "carbide-crucible", "surge-crucible", "phase-synthesizer", "atmospheric-concentrator", "cyanogen-synthesizer",
          "sublimate", "titan", "disperse", "afflict", "lustre", "scathe", "smite", "malign",
-         "prime-refabricator", "tank-assembler", "ship-assembler", "mech-assembler", "basic-assembler-module"]
+         "prime-refabricator", "tank-assembler", "ship-assembler", "mech-assembler", "basic-assembler-module",
+         "blast-door", "reinforced-surge-wall", "reinforced-surge-wall-large", "shielded-wall", "carbide-wall", "carbide-wall-large", "reinforced-liquid-junction", "reinforced-bridge-conduit", "reinforced-liquid-router", "reinforced-liquid-container", "reinforced-liquid-tank", "reinforced-container", "reinforced-vault", "duct-unloader", "slag-incinerator"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod",
          "beryllium", "tungsten", "oxide", "carbide"]     # ids from 1
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
@@ -223,6 +224,10 @@ for name, block, items in (("RIPPLE", ripple, ("graphite", "silicon", "pyratite"
 def capacity(n): return next(c["capacity"] for c in blocks[n]["consumers"] if c["class"] == "ConsumePower")
 out.append(f"#define CONTAINER_CAPACITY {int(blocks['container']['itemCapacity'])}")
 out.append(f"#define VAULT_CAPACITY {int(blocks['vault']['itemCapacity'])}")
+out.append(f"#define ERCONTAINER_CAPACITY {int(blocks['reinforced-container']['itemCapacity'])}")
+out.append(f"#define ERVAULT_CAPACITY {int(blocks['reinforced-vault']['itemCapacity'])}")
+out.append(f"#define ERLCONTAINER_LIQUID ((float){blocks['reinforced-liquid-container']['liquidCapacity']:g})")
+out.append(f"#define ERLTANK_LIQUID ((float){blocks['reinforced-liquid-tank']['liquidCapacity']:g})")
 out.append(f"#define BRIDGE_RANGE {int(blocks['bridge-conveyor']['range'])}")
 out.append(f"#define UNLOADER_TICKS ((float){blocks['unloader']['speed']:g})")
 out.append(f"#define BRIDGE_CONDUIT_LIQUID ((float){blocks['bridge-conduit']['liquidCapacity']:g})")

@@ -1,5 +1,5 @@
 // Doors, mines, projectors and repairers. Included by game.c. GPL-3.0.
-static bool isDoor(int kind) { return kind == CELL_DOOR || kind == CELL_BIGDOOR; }
+static bool isDoor(int kind) { return kind == CELL_DOOR || kind == CELL_BIGDOOR || kind == CELL_BLASTDOOR; }
 
 // Transport lines and mines lie under the bullets and can be walked over, as can an open door.
 static bool solidAt(const Game *g, int cell) {
