@@ -82,6 +82,12 @@ static u32 liquidColor(int fluid, u8 alpha) {
          : fluid == FLUID_CRYO ? C2D_Color32(110, 205, 236, alpha) : C2D_Color32(89, 122, 232, alpha);
 }
 
+// The sprites fill two textures: the one passed around, and this one.
+static C2D_SpriteSheet sheet2;
+static C2D_Image atlasImage(C2D_SpriteSheet sheet, int id) {
+    return id < ATLAS_SPLIT ? C2D_SpriteSheetGetImage(sheet, id) : C2D_SpriteSheetGetImage(sheet2, id - ATLAS_SPLIT);
+}
+
 // The borders of the higher floors around a tile, the lowest first as the game layers them.
 static void drawEdges(C2D_SpriteSheet sheet, int x, int y, int camX, int camY) {
     int own = ranks[y * mapW + x], count = 0, rank[8], side[8], k = 0;
@@ -98,7 +104,7 @@ static void drawEdges(C2D_SpriteSheet sheet, int x, int y, int camX, int camY) {
             side[i] = at;
         }
     for (int i = 0; i < count; i++)
-        C2D_DrawImageAt(C2D_SpriteSheetGetImage(sheet, edges[rank[i] - 1][side[i]]), x * TILE - camX, y * TILE - camY,
+        C2D_DrawImageAt(atlasImage(sheet, edges[rank[i] - 1][side[i]]), x * TILE - camX, y * TILE - camY,
                         0.5f, NULL, 1.0f, 1.0f);
 }
 
@@ -118,7 +124,7 @@ static void drawMap(C2D_SpriteSheet sheet, int camX, int camY) {
             for (int x = x0; x <= x1; x++) {
                 int id = layers[l][y * mapW + x];
                 if (id < 0) continue;
-                C2D_Image img = C2D_SpriteSheetGetImage(sheet, id);
+                C2D_Image img = atlasImage(sheet, id);
                 int w = img.subtex->width, h = img.subtex->height;
                 int cx = x * TILE + TILE / 2, cy = y * TILE + TILE / 2;
                 if (w >= 2 * TILE && (w / TILE) % 2 == 0) { cx += TILE / 2; cy -= TILE / 2; }
@@ -135,7 +141,7 @@ static void text(float x, float y, float size, u32 color, const char *str) {
 }
 
 static void sprite(C2D_SpriteSheet sheet, int id, float cx, float cy, float angle, float depth, const C2D_ImageTint *tint) {
-    C2D_Image img = C2D_SpriteSheetGetImage(sheet, id);
+    C2D_Image img = atlasImage(sheet, id);
     if (angle == 0)
         C2D_DrawImageAt(img, cx - img.subtex->width / 2.0f, cy - img.subtex->height / 2.0f, depth, tint, 1, 1);
     else
@@ -629,7 +635,7 @@ static void drawBlock(C2D_SpriteSheet sheet, int tool, float cx, float cy, float
                || tool == TOOL_REPAIR || tool == TOOL_REPAIRTURRET ? 2 : 1;
     float side = gameSize(tool) * TILE, scale = box && side > box ? box / side : 1;     // every layer alike
     for (int i = 0; i < layers; i++) {
-        C2D_Image img = C2D_SpriteSheetGetImage(sheet, ART[tool][i]);
+        C2D_Image img = atlasImage(sheet, ART[tool][i]);
         C2D_DrawImageAt(img, cx - img.subtex->width * scale / 2, cy - img.subtex->height * scale / 2,
                         0.6f + i * 0.02f, NULL, scale, scale);
     }
@@ -1303,7 +1309,7 @@ static void drawTree(C2D_SpriteSheet sheet, int selected, const int *inventory) 
         C2D_DrawLine(px, py, line, x, y, line, 2, 0.3f);
     }
     pane(2, 84, 32, 32);
-    C2D_Image core = C2D_SpriteSheetGetImage(sheet, SPR_CORE[0]);          // shrunk into its box
+    C2D_Image core = atlasImage(sheet, SPR_CORE[0]);          // shrunk into its box
     float fit = 28.0f / core.subtex->width;
     C2D_DrawImageAt(core, 18 - core.subtex->width * fit / 2, 100 - core.subtex->height * fit / 2, 0.5f, NULL, fit, fit);
     for (int i = 0; i < TOOL_COUNT; i++) {
@@ -1429,6 +1435,7 @@ int main(void) {
     C3D_RenderTarget *bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
 
     C2D_SpriteSheet sheet = C2D_SpriteSheetLoad("romfs:/gfx/atlas.t3x");
+    sheet2 = C2D_SpriteSheetLoad("romfs:/gfx/atlas2.t3x");
     mkdir("sdmc:/3ds", 0777);
     mkdir(SAVE_DIR, 0777);
     gameStartResearch(&progress);
@@ -1438,13 +1445,13 @@ int main(void) {
     audioReady = audioInit();
     if (audioReady) sfxInit();
     srand((unsigned)osGetTime());
-    bool ok = sheet != NULL;
+    bool ok = sheet != NULL && sheet2 != NULL;
     textBuf = C2D_TextBufNew(4096);
     font = C2D_FontLoad("romfs:/font.bcfnt");
     ok = ok && font;
 
     if (ok) {
-        C2D_Image first = C2D_SpriteSheetGetImage(sheet, 0);
+        C2D_Image first = atlasImage(sheet, 0);
         C3D_TexSetFilter(first.tex, GPU_NEAREST, GPU_NEAREST);
     }
 
@@ -1787,6 +1794,7 @@ int main(void) {
     C2D_TextBufDelete(textBuf);
     if (font) C2D_FontFree(font);
     if (sheet) C2D_SpriteSheetFree(sheet);
+    if (sheet2) C2D_SpriteSheetFree(sheet2);
     if (mini) C2D_SpriteSheetFree(mini);
     C2D_Fini();
     C3D_Fini();

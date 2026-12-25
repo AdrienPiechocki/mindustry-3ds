@@ -115,7 +115,7 @@ for n in UNIT_NAMES:
 out.append("")
 # every turret an enemy base may hold
 TURRET_NAMES = ["duo", "scatter", "scorch", "hail", "arc", "wave", "lancer", "salvo", "swarmer", "cyclone", "ripple",
-                "fuse", "spectre", "meltdown", "foreshadow", "parallax", "segment", "tsunami", "breach", "diffuse"]
+                "fuse", "spectre", "meltdown", "foreshadow", "parallax", "segment", "tsunami", "breach", "diffuse", "sublimate"]
 FALLBACK = {"arc": 20, "lancer": 140, "meltdown": 300, "foreshadow": 1350, "parallax": 5, "segment": 0, "wave": 4,
             "tsunami": 8, "fuse": 66}
 out.append("typedef struct { float range, speed, damage; int reload, air, ground; float rotate, cone, spread; } FoeTurret;")
@@ -126,6 +126,8 @@ for n in TURRET_NAMES:
     bullet = ammo[0][1] if ammo else b.get("shootType") or {}
     shots = (b.get("shoot") or {}).get("shots") or 1
     damage = (hit(bullet) or FALLBACK.get(n, 10)) * (1 if n == "fuse" else shots)
+    if bullet.get("continuous"):                      # a flame held on the target, not shot by shot
+        damage *= max(round(b.get("reload") or 30), 2) / bullet["damageInterval"]
     speed = min(max((bullet.get("speed") or 16) / 8, 0.2), 2.0)
     out.append(f"    {{(float){b.get('range', 100) / 8:g}, (float){speed:g}, (float){damage:g}, "
                f"{max(round(b.get('reload') or 30), 2)}, {int(bool(b.get('targetAir', True)))}, "

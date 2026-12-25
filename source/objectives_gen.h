@@ -222,6 +222,18 @@ static const Objective OBJECTIVES_99[] = {
 static const Objective OBJECTIVES_100[] = {
     {1, 142, 1, 0, 0, 0, 0x0u, 0, {"", ""}},
     {2, 36, 1, 0, 0, 0, 0x1u, 0, {"", ""}}};
+static const Objective OBJECTIVES_103[] = {
+    {7, 0, 1, 0, 158, 89, 0x0u, 0, {"", ""}},
+    {0, 0, 1, 21600, 0, 0, 0x1u, 0, {"\\u26A0 Missile launch detected: {0}", "Lancement nucléaire détecté: {0}"}}};
+static const Objective OBJECTIVES_104[] = {
+    {-1, 0, 1, 0, 0, 0, 0x0u, 0, {"", ""}},
+    {-1, 0, 1, 0, 0, 0, 0x1u, 0, {"", ""}},
+    {5, 19, 1, 0, 0, 0, 0x1u, 0, {"", ""}},
+    {-1, 0, 1, 0, 0, 0, 0x20u, 0, {"", ""}},
+    {-1, 0, 1, 0, 0, 0, 0x6u, 0, {"", ""}},
+    {-1, 0, 1, 0, 0, 0, 0x10u, 0, {"", ""}},
+    {-1, 0, 1, 0, 0, 0, 0x8u, 0, {"", ""}},
+    {0, 0, 1, 28800, 0, 0, 0x40u, 0, {"Enemies approaching in {0}", "Arrivée des ennemis dans {0}"}}};
 static const struct { int sector, count; const Objective *list; } OBJECTIVES[] = {
     {5, 4, OBJECTIVES_5},
     {13, 3, OBJECTIVES_13},
@@ -263,4 +275,6 @@ static const struct { int sector, count; const Objective *list; } OBJECTIVES[] =
     {98, 20, OBJECTIVES_98},
     {99, 1, OBJECTIVES_99},
     {100, 2, OBJECTIVES_100},
+    {103, 2, OBJECTIVES_103},
+    {104, 8, OBJECTIVES_104},
     {-1, 0, 0}};

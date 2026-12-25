@@ -221,7 +221,7 @@ static const FlakDef FLAK[3] = {
     {(float)1100, (float)0.075, (float)5, (float)17, (float)340, 66, (float)0.4375, 8}, \
 
 typedef struct { float range, speed, damage; int reload, air, ground; float rotate, cone, spread; } FoeTurret;
-static const FoeTurret FOE_TURRETS[20] = {
+static const FoeTurret FOE_TURRETS[21] = {
     {(float)20, (float)0.3125, (float)9, 20, 1, 1, (float)0.17453, (float)0.26180, (float)0.03491},     // duo
     {(float)27.5, (float)0.5, (float)72, 18, 1, 0, (float)0.26180, (float)0.61087, (float)0.29671},     // scatter
     {(float)7.5, (float)0.41875, (float)17, 6, 0, 1, (float)0.08727, (float)0.87266, (float)0.00000},     // scorch
@@ -235,13 +235,14 @@ static const FoeTurret FOE_TURRETS[20] = {
     {(float)36.25, (float)0.375, (float)440, 120, 0, 1, (float)0.08727, (float)0.13963, (float)0.19199},     // ripple
     {(float)11.25, (float)2, (float)66, 35, 1, 1, (float)0.08727, (float)0.52360, (float)0.00000},     // fuse
     {(float)32.5, (float)0.9375, (float)50, 7, 1, 1, (float)0.06981, (float)0.41888, (float)0.05236},     // spectre
-    {(float)24.375, (float)2, (float)78, 90, 1, 1, (float)0.02618, (float)0.69813, (float)0.00000},     // meltdown
+    {(float)24.375, (float)2, (float)1404, 90, 1, 1, (float)0.02618, (float)0.69813, (float)0.00000},     // meltdown
     {(float)62.5, (float)2, (float)1350, 200, 1, 1, (float)0.02618, (float)0.03491, (float)0.00000},     // foreshadow
     {(float)37.5, (float)2, (float)5, 30, 1, 0, (float)0.20944, (float)0.10472, (float)0.00000},     // parallax
     {(float)22.5, (float)2, (float)0, 8, 1, 1, (float)0.34907, (float)0.08727, (float)0.00000},     // segment
     {(float)23.75, (float)0.5, (float)0.4, 3, 1, 1, (float)0.08727, (float)0.78540, (float)0.05236},     // tsunami
     {(float)23.75, (float)0.9375, (float)63.75, 40, 1, 1, (float)0.02618, (float)0.05236, (float)0.00000},     // breach
     {(float)15.625, (float)1, (float)461.25, 30, 1, 1, (float)0.05236, (float)0.69813, (float)0.00349},     // diffuse
+    {(float)16.25, (float)2, (float)90, 10, 1, 1, (float)0.08727, (float)0.13963, (float)0.00000},     // sublimate
 };
 #define NODE_RANGE ((float)6)
 #define BURN_TIME 120
