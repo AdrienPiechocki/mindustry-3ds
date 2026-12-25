@@ -105,3 +105,6 @@ basin
 marsh
 peaks
 caldera-erekir
+stronghold
+siege
+crossroads

@@ -150,6 +150,8 @@ tiennent désormais dans deux textures.
 Septième tranche : secteurs Peaks et Caldera. Le refabricateur de vaisseaux (Elude → Avert, volante) est ajouté sans son coût en
 oxyde, sinon Peaks serait infranchissable ; la Disperse antiaérienne apparaît chez l'ennemi.
 
+Huitième tranche : secteurs Stronghold, Siege et Crossroads, avec Afflict, Titan, Scathe et Smite chez l'ennemi.
+
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.
 

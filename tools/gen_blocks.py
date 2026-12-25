@@ -116,9 +116,11 @@ for n in UNIT_NAMES:
 out.append("")
 # every turret an enemy base may hold
 TURRET_NAMES = ["duo", "scatter", "scorch", "hail", "arc", "wave", "lancer", "salvo", "swarmer", "cyclone", "ripple",
-                "fuse", "spectre", "meltdown", "foreshadow", "parallax", "segment", "tsunami", "breach", "diffuse", "sublimate", "disperse"]
+                "fuse", "spectre", "meltdown", "foreshadow", "parallax", "segment", "tsunami", "breach", "diffuse", "sublimate", "disperse",
+                "afflict", "titan", "scathe", "smite"]
 FALLBACK = {"arc": 20, "lancer": 140, "meltdown": 300, "foreshadow": 1350, "parallax": 5, "segment": 0, "wave": 4,
-            "tsunami": 8, "fuse": 66}
+            "tsunami": 8, "fuse": 66,
+            "scathe": 1500}                           # its missile carries the blast
 out.append("typedef struct { float range, speed, damage; int reload, air, ground; float rotate, cone, spread; } FoeTurret;")
 out.append(f"static const FoeTurret FOE_TURRETS[{len(TURRET_NAMES)}] = {{")
 for n in TURRET_NAMES:

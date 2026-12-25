@@ -222,7 +222,7 @@ static const FlakDef FLAK[3] = {
     {(float)1100, (float)0.075, (float)5, (float)17, (float)340, 66, (float)0.4375, 8}, \
 
 typedef struct { float range, speed, damage; int reload, air, ground; float rotate, cone, spread; } FoeTurret;
-static const FoeTurret FOE_TURRETS[22] = {
+static const FoeTurret FOE_TURRETS[26] = {
     {(float)20, (float)0.3125, (float)9, 20, 1, 1, (float)0.17453, (float)0.26180, (float)0.03491},     // duo
     {(float)27.5, (float)0.5, (float)72, 18, 1, 0, (float)0.26180, (float)0.61087, (float)0.29671},     // scatter
     {(float)7.5, (float)0.41875, (float)17, 6, 0, 1, (float)0.08727, (float)0.87266, (float)0.00000},     // scorch
@@ -245,6 +245,10 @@ static const FoeTurret FOE_TURRETS[22] = {
     {(float)15.625, (float)1, (float)461.25, 30, 1, 1, (float)0.05236, (float)0.69813, (float)0.00349},     // diffuse
     {(float)16.25, (float)2, (float)90, 10, 1, 1, (float)0.08727, (float)0.13963, (float)0.00000},     // sublimate
     {(float)38.75, (float)1.0625, (float)195, 9, 1, 0, (float)0.08727, (float)0.52360, (float)0.13963},     // disperse
+    {(float)46, (float)0.625, (float)180, 50, 1, 1, (float)0.02618, (float)0.34907, (float)0.01745},     // afflict
+    {(float)48.75, (float)0.3125, (float)612.5, 138, 0, 1, (float)0.02443, (float)0.13963, (float)0.00000},     // titan
+    {(float)168.75, (float)2, (float)1500, 600, 0, 1, (float)0.01571, (float)0.01745, (float)0.00000},     // scathe
+    {(float)37.5, (float)0.875, (float)187.5, 100, 1, 1, (float)0.02618, (float)0.52360, (float)0.00000},     // smite
 };
 #define NODE_RANGE ((float)6)
 #define BURN_TIME 120
