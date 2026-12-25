@@ -744,6 +744,12 @@ int main(void) {
     for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 5000;
     assert(!gameCanBuild(&g, TOOL_PDRILL, 9, 10) && gameBuild(&g, TOOL_LDRILL, 9, 10, 0));
     run(1200);
+    assert(g.drills[0].stored == 0);                       // a laser drill needs power
+    assert(gameBuild(&g, TOOL_NODE, 14, 10, 0));
+    for (int k = 0; k < 2; k++) assert(gameBuild(&g, TOOL_GENERATOR, 14 + k, 12, 0));
+    run(600);
+    for (int k = 0; k < g.defenseCount; k++) g.defenses[k].ammo = 5;
+    run(1200);
     assert(g.drills[0].stored > 0 && g.drills[0].item == ITEM_THORIUM);
     for (int turret = TOOL_ARC; turret <= TOOL_FUSE; turret++) {
         gameInit(&g, 64, 64, 60, 60, ground);
@@ -1415,6 +1421,9 @@ static void testIndustry(void) {
     g.tiles = ore;
     build(TOOL_BLASTDRILL, 20, 20, 0);
     build(TOOL_CONTAINER, 24, 20, 0);
+    run(60 * 10);
+    assert(held(24, 20, ITEM_THORIUM) == 0);
+    powerAt(17, 18);
     run(60 * 10);
     assert(held(24, 20, ITEM_THORIUM) > 8);
 

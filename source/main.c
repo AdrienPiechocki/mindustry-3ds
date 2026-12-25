@@ -189,6 +189,8 @@ static void drawBuildings(C2D_SpriteSheet sheet, int camX, int camY, int frame) 
         sprite(sheet, art[1], cx, cy, working ? (frame % 120) * (float)M_PI / 60 : 0, 0.65f, NULL);
         sprite(sheet, art[2], cx, cy, 0, 0.7f, NULL);
         sprite(sheet, SPR_ITEM[d->item - 1], cx, cy, 0, 0.75f, NULL);
+        if (gameDrillPower(&game, i) <= 0 && !game.todo[d->y * game.w + d->x])        // no power reaches it
+            C2D_DrawCircleSolid(cx + size * 8 - 5, cy - size * 8 + 5, 0.76f, 3, C2D_Color32(255, 210, 60, 255));
     }
 }
 

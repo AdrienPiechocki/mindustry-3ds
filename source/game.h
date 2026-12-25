@@ -262,6 +262,7 @@ void gameSetSpawn(Game *g, int x, int y);          // a single spawn point
 void gameAddSpawn(Game *g, int x, int y);
 void gameSetSector(Game *g, int sector);            // waves and starting copper
 bool gameInArea(const Game *g, int x, int y);       // whether a cell is in the part of the map in play
+float gameDrillPower(const Game *g, int i);       // the share of its power drill i gets (1 if it needs none)
 void gameRefreshArea(Game *g);                      // call once a sector is loaded
 void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite);
 void gameAddMaker(Game *g, const uint16_t *record);    // 19 numbers from the sector's make file

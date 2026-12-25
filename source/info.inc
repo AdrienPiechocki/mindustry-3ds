@@ -187,6 +187,7 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
         snprintf(line, sizeof line, L("Copper on a full patch: %.2f/s (more with water)", "Cuivre sur un gisement plein : %.2f/s (plus avec de l'eau)"),
                  60.0 * size * size / (time + DRILL_HARDNESS_TIME));
         text(14, y, 0.4f, WHITE, line);
+        if (tool == TOOL_LDRILL || tool == TOOL_BLASTDRILL) powerLine(y + 16, false, tool == TOOL_LDRILL ? 1.1f : 3);
     } else if (kind == CELL_PRESS) {
         recipe(sheet, y, (int[]){ITEM_COAL}, (int[]){PRESS_COAL}, 1, ITEM_GRAPHITE, PRESS_TIME);
     } else if (isCrafter(kind)) {                            // whatever the recipe says

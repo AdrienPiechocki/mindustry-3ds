@@ -873,8 +873,9 @@ void gameTick(Game *g) {
             // water speeds a drill up
             float use = d->tool == TOOL_BLASTDRILL ? BLASTDRILL_WATER : d->tool == TOOL_LDRILL ? LDRILL_WATER : d->tool == TOOL_PDRILL ? PDRILL_WATER : DRILL_WATER, boost = 1;
             int at = d->y * g->w + d->x;
-            if (g->liquid[at] >= use) { g->liquid[at] -= use; boost = DRILL_BOOST; }
-            d->progress += d->ores * boost * boostOf(g, at);
+            float power = gameDrillPower(g, i);
+            if (power > 0 && g->liquid[at] >= use) { g->liquid[at] -= use; boost = DRILL_BOOST; }
+            d->progress += d->ores * boost * boostOf(g, at) * power;
             if (d->progress >= need) { d->progress -= need; d->stored++; }
         }
         if (++d->dump >= DUMP_TICKS) {

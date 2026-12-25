@@ -135,14 +135,43 @@ static void mend(Game *g, const Defense *m) {
         }
 }
 
+// The laser and airblast drills draw power like a block: from a neighbour or a node in reach.
+#define LDRILL_DRAW 1.1f
+#define BLASTDRILL_DRAW 3.0f
+static int drillNet[MAX_DRILLS];
+static float drillShare[MAX_DRILLS];
+static float drillDraw(int tool) { return tool == TOOL_LDRILL ? LDRILL_DRAW : tool == TOOL_BLASTDRILL ? BLASTDRILL_DRAW : 0; }
+
+static void findDrillNetworks(const Game *g) {
+    for (int k = 0; k < g->drillCount; k++) {
+        const Drill *m = &g->drills[k];
+        drillNet[k] = -1;
+        if (drillDraw(m->tool) <= 0 || g->todo[m->y * g->w + m->x]) continue;
+        int size = gameSize(m->tool);
+        for (int i = 0; i < g->defenseCount && drillNet[k] < 0; i++) {
+            const Defense *b = &g->defenses[i];
+            int kind = g->kind[b->y * g->w + b->x];
+            if (!usesPower(kind) || netOf[i] < 0) continue;
+            int other = sizeOf(kind);
+            int dx = gap(m->x, m->x + size - 1, b->x, b->x + other - 1), dy = gap(m->y - size + 1, m->y, b->y - other + 1, b->y);
+            float range = nodeRange(kind);
+            if (dx + dy == 1 || (range > 0 && dx * dx + dy * dy <= range * range)) drillNet[k] = netOf[i];
+        }
+    }
+}
+
+// How much of its power a drill gets: all of it for those that need none.
+float gameDrillPower(const Game *g, int i) { return drillDraw(g->drills[i].tool) > 0 ? drillShare[i] : 1; }
+
 static void tickPower(Game *g) {
     static float supply[MAX_DEFENSES], demand[MAX_DEFENSES];
     int melted = -1;
     // the networks only change with the buildings: looked at again when they do
     static unsigned seen;
     static const Game *of;
-    unsigned now = (unsigned)g->defenseCount * 2654435761u ^ (unsigned)g->pendingCount * 40503u ^ layoutClock * 7919u;
-    if (now != seen || of != g) { findNetworks(g); seen = now; of = g; }
+    unsigned now = (unsigned)g->defenseCount * 2654435761u ^ (unsigned)g->pendingCount * 40503u ^ layoutClock * 7919u
+                 ^ (unsigned)g->drillCount * 69069u;
+    if (now != seen || of != g) { findNetworks(g); findDrillNetworks(g); seen = now; of = g; }
     for (int i = 0; i < g->defenseCount; i++) supply[i] = demand[i] = 0;
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
@@ -176,6 +205,8 @@ static void tickPower(Game *g) {
         else if (kind == CELL_SMELTER) demand[netOf[i]] += SMELTER_POWER;
         else demand[netOf[i]] += powerUse(kind);
     }
+    for (int k = 0; k < g->drillCount; k++)
+        if (drillNet[k] >= 0 && g->drills[k].stored < DRILL_STORAGE) demand[drillNet[k]] += drillDraw(g->drills[k].tool);
     // batteries take what is left over, and make up what is missing; progress is what each holds
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
@@ -192,6 +223,10 @@ static void tickPower(Game *g) {
             d->progress -= out;
             *have += out;
         }
+    }
+    for (int k = 0; k < g->drillCount; k++) {
+        int net = drillNet[k];
+        drillShare[k] = net < 0 ? 0 : demand[net] > 0 ? fminf(1, supply[net] / demand[net]) : supply[net] > 0;
     }
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
