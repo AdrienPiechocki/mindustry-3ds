@@ -96,6 +96,7 @@ static void planRange(int kind, int *first, int *count) {
     case CELL_MECHFAB: *first = MECHFAB_PLAN; *count = MECHFAB_PLANS; break;
     case CELL_TANKREFAB: *first = TANKREFAB_PLAN; *count = TANKREFAB_PLANS; break;
     case CELL_MECHREFAB: *first = MECHREFAB_PLAN; *count = MECHREFAB_PLANS; break;
+    case CELL_SHIPREFAB: *first = SHIPREFAB_PLAN; *count = SHIPREFAB_PLANS; break;
     case CELL_TANKFAB: *first = TANKFAB_PLAN; *count = TANKFAB_PLANS; break;
     default: *first = TETRATIVE_PLAN; *count = TETRATIVE_PLANS; break;
     }

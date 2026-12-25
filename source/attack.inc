@@ -176,6 +176,7 @@ int factoryPlan(const Game *g, const Defense *d) {
         return (kind == CELL_FACTORY ? GROUND_PLAN : kind == CELL_AIR ? AIR_PLAN : kind == CELL_TANKFAB ? TANKFAB_PLAN : kind == CELL_SHIPFAB ? SHIPFAB_PLAN : kind == CELL_MECHFAB ? MECHFAB_PLAN : NAVAL_PLAN) + d->ammo % factoryChoices(kind);
     if (kind == CELL_TANKREFAB) return TANKREFAB_PLAN;
     if (kind == CELL_MECHREFAB) return MECHREFAB_PLAN;
+    if (kind == CELL_SHIPREFAB) return SHIPREFAB_PLAN;
     int first = kind == CELL_ADDITIVE ? ADDITIVE_PLAN : kind == CELL_MULTI ? MULTIPLICATIVE_PLAN
               : kind == CELL_EXPONENTIAL ? EXPONENTIAL_PLAN : TETRATIVE_PLAN;
     int count = kind == CELL_ADDITIVE ? ADDITIVE_PLANS : kind == CELL_MULTI ? MULTIPLICATIVE_PLANS

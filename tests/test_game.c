@@ -1290,7 +1290,7 @@ static void testUnits(void) {
         int tool = i < AIR_PLAN ? TOOL_FACTORY : i < NAVAL_PLAN ? TOOL_AIR : i < TANKFAB_PLAN ? TOOL_NAVAL : i < SHIPFAB_PLAN ? TOOL_TANKFAB : i < MECHFAB_PLAN ? TOOL_SHIPFAB : i < ADDITIVE_PLAN ? TOOL_MECHFAB
                  : i < MULTIPLICATIVE_PLAN ? TOOL_ADDITIVE : i < EXPONENTIAL_PLAN ? TOOL_MULTI
                  : i < TETRATIVE_PLAN ? TOOL_EXPONENTIAL : i < TANKREFAB_PLAN ? TOOL_TETRATIVE
-                 : i < MECHREFAB_PLAN ? TOOL_TANKREFAB : TOOL_MECHREFAB;
+                 : i < MECHREFAB_PLAN ? TOOL_TANKREFAB : i < SHIPREFAB_PLAN ? TOOL_MECHREFAB : TOOL_SHIPREFAB;
         field();
         for (int k = 1; k < ITEM_COUNT; k++) g.inventory[k] = 100000;
         memset(sea, tool == TOOL_NAVAL ? 0x40 : 0, sizeof sea);

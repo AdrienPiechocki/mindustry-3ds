@@ -146,7 +146,8 @@ static const char *const BLOCK_INFO[2][TOOL_COUNT] = {
      "Constructs Merui units. Outputted units can be used directly, or moved into refabricators for upgrading.",
      "Splits water into hydrogen and ozone gas. Outputs resulting gases in two opposite directions, marked by corresponding colors.",
      "Upgrades inputted tank units to the second tier.",
-     "Upgrades inputted mech units to the second tier."},
+     "Upgrades inputted mech units to the second tier.",
+     "Upgrades inputted ship units to the second tier."},
     {"Convoyeur basique servant à transporter des objets. Les objets déplacés en avant sont automatiquement déposés dans les tourelles ou les bâtiments. Peut être tourné.",
      "Une foreuse basique. Si elle est placée sur un endroit approprié, elle produira des matériaux lentement et indéfiniment.",
      "Une petite tourelle à faible coût. Fonctionne bien contre les ennemis terrestres.",
@@ -293,5 +294,6 @@ static const char *const BLOCK_INFO[2][TOOL_COUNT] = {
      "Construit des unités Merui. Les unités de sortie peuvent être utilisées directement, ou transférées dans des refabricateurs pour une amélioration.",
      "Décompose l'eau en hydrogène et en ozone. Les sorties de chaque gaz sont situées de part et d'autres du bloc, marquées par leur couleur correspondante.",
      "Améliore les tanks au deuxième niveau.",
-     "Améliore les mécas au deuxième niveau."},
+     "Améliore les mécas au deuxième niveau.",
+     "Améliore les vaisseaux au deuxième niveau."},
 };

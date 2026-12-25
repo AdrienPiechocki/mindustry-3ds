@@ -142,13 +142,13 @@ Quatrième tranche : secteur Intersect (après Lake), fabricateur de robots (Mer
 murs), unité volante Avert dans les vagues. Les gaz (ozone, hydrogène) ne viennent qu'aux secteurs suivants.
 
 Cinquième tranche : secteur Atlas, électrolyseur (hydrogène à partir d'eau ; l'ozone n'est pas produit),
-refabricateurs de chars (Stell → Locus) et de robots (Merui → Cleroi). Le refabricateur de vaisseaux attend
-l'oxyde.
+refabricateurs de chars (Stell → Locus) et de robots (Merui → Cleroi).
 
 Sixième tranche : secteurs Basin et Marsh, et le Sublimateur chez l'ennemi (flamme continue). Les sprites
 tiennent désormais dans deux textures.
 
-Septième tranche : secteurs Peaks et Caldera.
+Septième tranche : secteurs Peaks et Caldera. Le refabricateur de vaisseaux (Elude → Avert, volante) est ajouté sans son coût en
+oxyde, sinon Peaks serait infranchissable ; la Disperse antiaérienne apparaît chez l'ennemi.
 
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.
