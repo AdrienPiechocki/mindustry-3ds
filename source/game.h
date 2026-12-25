@@ -191,6 +191,8 @@ typedef struct {
     bool pathKnown, allyKnown, waterKnown;
     unsigned goalsDone;                      // the sector's objectives, one bit each
     int goalTicks[32], clockTicks;
+    int areaX0, areaY0, areaX1, areaY1;      // the part of the map in play, ends excluded
+    uint32_t fired;                          // the one-off scripts already run, one bit each
     bool hideGoals;
     int tutorial, tutorialCount;             // step shown (0: none) and what it has counted
     // command mode: what each of your units was told, and which are selected
@@ -259,6 +261,8 @@ bool gameReady(const Game *g, int cell);             // false while still under 
 void gameSetSpawn(Game *g, int x, int y);          // a single spawn point
 void gameAddSpawn(Game *g, int x, int y);
 void gameSetSector(Game *g, int sector);            // waves and starting copper
+bool gameInArea(const Game *g, int x, int y);       // whether a cell is in the part of the map in play
+void gameRefreshArea(Game *g);                      // call once a sector is loaded
 void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite);
 void gameAddMaker(Game *g, const uint16_t *record);    // 19 numbers from the sector's make file
 bool gameShieldUp(const Foe *f);

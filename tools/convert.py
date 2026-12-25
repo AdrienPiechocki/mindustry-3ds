@@ -442,6 +442,9 @@ DIRS = ((1, 0), (0, 1), (-1, 0), (0, -1))             # rotations, y pointing up
 
 ENEMIES = {2}                                        # the team of the sector being converted: 3 on Erekir
 
+MAKERS = ("-factory", "-fabricator", "-assembler")
+RECONSTRUCTORS = ("reconstructor", "refabricator")
+
 def production(w, h, block, teams, raws):
     """The enemy factories: the unit each one is set to make, and the reconstructors its units go through."""
     at = {}                                          # tile -> the building covering it
@@ -460,7 +463,7 @@ def production(w, h, block, teams, raws):
         j = at.get(here)
         if j is None or j in seen: return [], here
         b = block[j]
-        if b.endswith("reconstructor"):
+        if b.endswith(RECONSTRUCTORS):
             better = dict(BLOCKS[b]["upgrades"]).get(unit)
             if not better: return [], here
             stages, end = follow(j, raws[j][5] & 3, better, seen | {j})
@@ -472,8 +475,13 @@ def production(w, h, block, teams, raws):
 
     makers = []
     for i, b in enumerate(block):
-        if teams.get(i) not in ENEMIES or not b.endswith("-factory") or b not in BLOCKS or "plans" not in BLOCKS[b]: continue
+        if teams.get(i) not in ENEMIES or not b.endswith(MAKERS) or b not in BLOCKS or "plans" not in BLOCKS[b]: continue
         plan = int.from_bytes(raws[i][-11:-9], "big", signed=True)
+        if b.endswith("assembler"):                  # the bigger unit where a module stands beside it
+            size = BLOCKS[b]["size"]
+            plan = int(any(o == "basic-assembler-module" and teams.get(j) in ENEMIES
+                           and max(abs(j % w - i % w), abs(j // w - i // w)) <= size + 8 for j, o in enumerate(block)))
+        elif b.endswith("fabricator") and len(BLOCKS[b]["plans"]) == 1: plan = 0
         if not 0 <= plan < len(BLOCKS[b]["plans"]): continue
         made = BLOCKS[b]["plans"][plan]
         stages, end = follow(i, raws[i][5] & 3, made["unit"], {i})
@@ -508,7 +516,7 @@ def convert(number, name):
         x = i % w - (size - 1) // 2
         y = h - 1 - i // w + (size - 1) // 2                # bottom-left tile on screen
         kind = (2 if b.startswith("core") else 1 if "wall" in b else WORKERS.get(b) or
-                (7 if b.endswith("-factory") and "plans" in BLOCKS[b] else 8 if b.endswith("reconstructor") else 0))
+                (7 if b.endswith(MAKERS) and "plans" in BLOCKS[b] else 8 if b.endswith(RECONSTRUCTORS) else 0))
         if b in TURRETS:                                    # drawn as a base and a head
             kind = 16 + TURRETS.index(b)
             art = pick(f"{b}-preview" if f"{b}-preview" in files else b, 0, 0)

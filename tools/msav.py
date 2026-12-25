@@ -28,13 +28,21 @@ def offset(path):
     """Where the played part starts in the whole map."""
     return read(path, at=True)
 
-def read(path, teams=None, raws=None, at=False):
+# Sectors whose map grows while they are played: the widest area they reach, None for all of the map.
+FINAL = {"onset": (224, 67, 119, 293), "aegis": (0, 0, 400, 400), "basin": None, "marsh": None,
+         "peaks": None, "stronghold": None, "siege": None}
+
+def read(path, teams=None, raws=None, at=False, first=None):
     """Returns width, height and three lists of block names (floor, ore, block), y pointing up."""
     r = _R(zlib.decompress(path.read_bytes()))
     assert r.f.read(4) == b"MSAV"
     version = r.u("i")
     meta = r.chunk()
-    crop = area(meta.f.read())
+    meta = meta.f.read()
+    crop = area(meta)
+    if first is not None and b"limitMapArea:true" in meta:      # the area a sector opens with
+        found = [re.search(k + rb":(\d+)", meta) for k in (b"limitX", b"limitY", b"limitWidth", b"limitHeight")]
+        first.extend(int(m.group(1)) if m else 0 for m in found)
     if version >= 12: r.chunk()                 # patches come before the content list
     content = r.chunk()
     if version == 11: r.chunk()                 # ...but after it in version 11
@@ -77,7 +85,9 @@ def read(path, teams=None, raws=None, at=False):
     assert m.f.read() == b"", "map region not fully read"
     if crop:                                    # the first area, widened to take in every base
         crop = cropped(crop, w, h, block)
-        if at: return crop[:2]
+        if path.stem in FINAL:
+            crop = FINAL[path.stem] and cropped(FINAL[path.stem], w, h, block)
+        if at: return crop[:2] if crop else (0, 0)
     if crop:                                    # keep the part of the map that is played
         x0, y0, cw, ch = crop
         keep = [(y0 + y) * w + x0 + x for y in range(ch) for x in range(cw)]

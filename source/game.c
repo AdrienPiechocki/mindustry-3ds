@@ -33,6 +33,8 @@ void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles)
     supplyReset();
     shipsReset();
     memset(g, 0, sizeof *g);
+    g->areaX1 = w;
+    g->areaY1 = h;
     g->w = w; g->h = h; g->coreX = coreX; g->coreY = coreY; g->tiles = tiles;
     g->inventory[ITEM_COPPER] = 100;
     g->coreHealth = 1100;
@@ -138,6 +140,7 @@ static int drillOre(const Game *g, int x, int y, int tool, int *amount) {
 bool gameCanBuild(const Game *g, int tool, int x, int y) {
     if (g->state != STATE_PLAYING || !bitHas(&g->unlocked, tool)) return false;
     int size = gameSize(tool), amount;
+    if (!gameInArea(g, x, y) || !gameInArea(g, x + size - 1, y - size + 1)) return false;
     if (tool == TOOL_ACCELERATOR) {                      // too dear for a core alone: the reserve helps
         for (int i = 1; i < ITEM_COUNT; i++) if (g->inventory[i] + g->stock[i] < BLOCKS[tool].cost[i]) return false;
     } else if (!gameAffordable(g->inventory, tool)) return false;
@@ -842,15 +845,20 @@ static void tickCrafter(Game *g, Defense *k, int kind) {
 #include "power.inc"
 #include "combat.inc"
 #include "objectives.inc"
+#include "scripts.inc"
 #include "save.inc"
 
 static void tickObjectives(Game *g);
+static void tickScripts(Game *g);
 void gameTick(Game *g) {
     if (++g->rateClock >= 3600) {                        // what reaches the core in a minute
         for (int i = 1; i < ITEM_COUNT; i++) { g->rate[i] = g->delivered[i]; g->delivered[i] = 0; }
         g->rateClock = 0;
     }
-    if (g->state == STATE_PLAYING) tickObjectives(g);
+    if (g->state == STATE_PLAYING) {
+        tickScripts(g);               // before the objectives: what a script sends is then counted
+        tickObjectives(g);
+    }
     if (g->state != STATE_PLAYING) return;
     tickBuilding(g);
     if (++g->boostClock >= 30) g->boostClock = 0;

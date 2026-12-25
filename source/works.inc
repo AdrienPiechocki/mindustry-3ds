@@ -35,6 +35,8 @@ static Foe *workerAt(Game *g, int cell, int type) {
     return i && g->foes[i - 1].type == type ? &g->foes[i - 1] : NULL;
 }
 
+static bool enabledAt(const Game *g, int cell);
+
 // Each factory sends a unit once it, and the slowest reconstructor on the way, have had time for it.
 // A reconstructor that is destroyed lets the units out as they were when they reached it.
 static void tickMakers(Game *g) {
@@ -42,7 +44,11 @@ static void tickMakers(Game *g) {
     for (int i = 0; i < g->makerCount; i++) {
         const Maker *m = &g->makers[i];
         Foe *f = workerAt(g, m->cell, FOE_FACTORY);
-        if (!f || gameFoeStarved(g, f - g->foes)) continue;
+        if (!f || gameFoeStarved(g, f - g->foes) || !enabledAt(g, m->cell)
+            || !gameInArea(g, m->cell % g->w, m->cell / g->w)) continue;
+        bool waiting = false;                             // a reconstructor on the way is not started
+        for (int k = 0; k < m->stages; k++) waiting |= !enabledAt(g, m->stage[k]);
+        if (waiting) continue;
         int type = m->unit, ticks = m->ticks;
         for (int k = 0; k < m->stages && workerAt(g, m->stage[k], FOE_RECONSTRUCTOR); k++) {
             const Foe *r = workerAt(g, m->stage[k], FOE_RECONSTRUCTOR);

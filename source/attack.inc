@@ -83,7 +83,7 @@ static bool nearestFoe(const Game *g, int who, float x, float y, float range, Un
         int r = (int)range + 1;
         for (int ty = (int)y - r; ty <= (int)y + r; ty++)
             for (int tx = (int)x - r; tx <= (int)x + r; tx++) {
-                if (!inside(g, tx, ty) || !g->foeAt[ty * g->w + tx]) continue;
+                if (!gameInArea(g, tx, ty) || !g->foeAt[ty * g->w + tx]) continue;
                 float dx = tx + 0.5f - x, dy = ty + 0.5f - y;
                 if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; cell = ty * g->w + tx; }
             }
@@ -148,7 +148,7 @@ static void tickFoes(Game *g) {
         int i = busy[n];
         if (i >= g->foeCount) continue;
         Foe *f = &g->foes[i];
-        if (gameFoeStarved(g, i)) {                          // cut off: it stands idle
+        if (gameFoeStarved(g, i) || !gameInArea(g, f->x, f->y)) {     // cut off or out of play: idle
             if (f->type == FOE_SHIELD) f->reload = 1;
             continue;
         }

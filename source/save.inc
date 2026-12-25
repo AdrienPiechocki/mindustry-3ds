@@ -65,6 +65,7 @@ bool gameSave(const Game *g, FILE *f) {
     PUT(g->coreLevel); PUT(g->accelerated); PUT(g->delivered); PUT(g->rate); PUT(g->rateClock);
     PUT(g->goalsDone); PUT(g->goalTicks); PUT(g->hideGoals);
     for (int i = 0; i < g->allyCount; i++) { PUT(g->order[i]); PUT(g->orderX[i]); PUT(g->orderY[i]); }
+    PUT(g->clockTicks); PUT(g->fired);
     return true;
 }
 
@@ -212,6 +213,10 @@ bool gameLoad(Game *g, FILE *f) {
     for (int i = 0; i < g->allyCount; i++)
         if (fread(&g->order[i], 1, 1, f) != 1 || fread(&g->orderX[i], sizeof(float), 1, f) != 1
             || fread(&g->orderY[i], sizeof(float), 1, f) != 1 || g->order[i] > ORDER_ATTACK) { g->order[i] = ORDER_NONE; break; }
+    g->fired = 0;
+    if (fread(&g->clockTicks, sizeof g->clockTicks, 1, f) == 1) GET(g->fired);
+    else g->clockTicks = 0;
+    gameRefreshArea(g);
     g->fieldKnown = 0;
     g->fieldDirty = false;
     g->bulletCount = 0;

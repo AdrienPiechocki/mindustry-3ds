@@ -7,6 +7,7 @@
 #include "../source/game.h"
 #include "../source/unpack.h"
 #include "../source/objectives_gen.h"
+#include "../source/scripts_gen.h"
 static size_t loadTiles(FILE *f, uint8_t *out, size_t max) {       // unpacked size, or 0
     static uint8_t in[MAX_SIDE * MAX_SIDE];
     size_t n = fread(in, 1, sizeof in, f);
@@ -680,8 +681,61 @@ int main(void) {
         printf("%-22s %dx%d, %d spawns, %d enemy buildings, %d cores, %d units\n", SECTORS[sector].name, g.w, g.h,
                g.spawnCount, g.foeCount, g.coreCount, units);
         fflush(stdout);
-        assert(g.spawnCount && units && (!SECTORS[sector].attack || g.coreCount));
+        assert(g.spawnCount && (units || !SECTORS[sector].timed) && (!SECTORS[sector].attack || g.coreCount));
     }
+    // the maps of Erekir: they grow, their factories start on cue, strikes and arrivals come
+    int scripted = 0, enemyMakers = 0;
+    for (int i = 0; SCRIPTS[i].list; i++) {
+        int sector = SCRIPTS[i].sector, count;
+        static uint8_t ground3[MAX_SIDE * MAX_SIDE];
+        char path[64];
+        uint16_t head[69], foe[6], n = 0;
+        snprintf(path, sizeof path, "romfs/map%d.bin", sector);
+        FILE *f = fopen(path, "rb");
+        assert(f && fread(head, 2, 69, f) == 69);
+        fclose(f);
+        snprintf(path, sizeof path, "romfs/tiles%d.bin", sector);
+        f = fopen(path, "rb");
+        assert(f && loadTiles(f, ground3, (size_t)head[0] * head[1]) == (size_t)head[0] * head[1]);
+        fclose(f);
+        gameInit(&g, head[0], head[1], head[2], head[3], ground3);
+        gameSetSector(&g, sector);
+        for (int k = 0; k < head[4]; k++) gameAddSpawn(&g, head[5 + 2 * k], head[6 + 2 * k]);
+        snprintf(path, sizeof path, "romfs/foe%d.bin", sector);
+        f = fopen(path, "rb");
+        assert(f && fread(&n, 2, 1, f) == 1);
+        for (int k = 0; k < n && fread(foe, 2, 6, f) == 6; k++) gameAddFoe(&g, foe[0], foe[1], foe[2], foe[3], foe[4], foe[5]);
+        fclose(f);
+        loadMakers(sector);
+        gameRefreshArea(&g);
+        assert(gameInArea(&g, g.coreX, g.coreY));
+        int opening = (g.areaX1 - g.areaX0) * (g.areaY1 - g.areaY0);
+        const Script *list = SCRIPTS[i].list;
+        count = SCRIPTS[i].count;
+        for (int k = 0; k < count; k++)
+            if (list[k].does == DO_ENABLE) {               // something that makes units stands there
+                int at = list[k].y * g.w + list[k].x;
+                bool found = false;
+                for (int m = 0; m < g.makerCount; m++) {
+                    found |= g.makers[m].cell == at;
+                    for (int st = 0; st < g.makers[m].stages; st++) found |= g.makers[m].stage[st] == at;
+                }
+                if (!found) printf("%s: nothing is fed at %d,%d\n", SECTORS[sector].name, list[k].x, list[k].y);
+                assert(g.foeAt[at] && (g.foes[g.foeAt[at] - 1].type == FOE_FACTORY || g.foes[g.foeAt[at] - 1].type == FOE_RECONSTRUCTOR));
+                scripted++;
+            }
+        g.goalsDone = ~0u; g.clockTicks = 20 * 3600; g.wave = 2;
+        gameRefreshArea(&g);
+        int whole = (g.areaX1 - g.areaX0) * (g.areaY1 - g.areaY0);
+        assert(whole >= opening);
+        g.coreHealth = 1e9f;
+        for (int k = 0; k < 40000 && !g.unitCount && g.makerCount; k++) gameTick(&g);
+        printf("%s: area %d -> %d, %d makers, %d units\n", SECTORS[sector].name, opening, whole, g.makerCount, g.unitCount);
+        fflush(stdout);
+        enemyMakers += g.makerCount;
+    }
+    assert(scripted > 20 && enemyMakers > 30);
+
     // the late arsenal: laser drill, powered turrets, heavy ammunition, stronger units, many research bits
     static uint8_t th[64 * 64];
     memset(th, 0, sizeof th);

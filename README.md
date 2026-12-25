@@ -22,10 +22,18 @@ restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). 
 - L'eau accélère les foreuses et refroidit les tourelles. L'arbre de recherche défile avec le stick.
 - Arbre de recherche (coûts du jeu) et sauvegarde sur la carte SD (`/3ds/mindustry-3ds/`).
 
-Pas encore : la suite d'Erekir après Peaks et Caldera, les autres liquides que l'eau, les unités navales alliées, plastanium, phase et surge.
 La foreuse laser marche sans courant, et les reconstructeurs transforment une unité à distance.
 Sur Naval Fortress, les noyaux ennemis ne s'atteignent que par les airs.
 Écarts avec le jeu : un seul noyau par carte, les Nova ne soignent pas et les ennemis ne se noient pas en eau profonde.
+
+## Erekir : les scripts des cartes
+
+Comme dans le jeu, Onset, Aegis, Basin, Marsh, Peaks, Stronghold et Siege commencent sur une partie de la carte,
+qui s'agrandit avec les objectifs. Les usines ennemies (fabricateurs, refabricateurs, assembleurs) produisent des
+unités, certaines seulement à partir d'un objectif ou d'une minute donnée. Les secteurs d'attaque n'ont plus de
+vagues chronométrées ; les frappes et arrivées scénarisées (Onset, Intersect, Basin, Origin) sont reprises.
+
+Écart : la frappe nucléaire de Basin épargne le noyau (le portage n'a pas de noyaux de secours).
 
 ## Logistique ennemie
 Les bases ennemies vivent de leurs convoyeurs, conduits et lignes électriques (`tools/supply.py`). Coupe les

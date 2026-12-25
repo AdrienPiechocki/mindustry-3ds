@@ -13,6 +13,7 @@ static int reached(const Game *g, const Objective *o, int i) {
     int n = 0;
     switch (o->kind) {
     case OBJ_TIMER: return g->goalTicks[i];
+    case OBJ_DESTROYUNITS: return g->unitCount ? 0 : o->count;       // the ones a script sent
     case OBJ_BUILDCOUNT:
         for (int k = 0; k < g->w * g->h && n < o->count; k++)
             if (g->kind[k] == o->what + 1 && !g->todo[k] && anchor(g, k) == k) n++;
@@ -48,8 +49,15 @@ bool gameObjective(const Game *g, int lang, char *out, int size, int *have, int 
         const Objective *o = &list[i];
         if ((g->goalsDone >> i & 1) || (g->goalsDone & o->parents) != o->parents) continue;
         const char *said = o->text[lang];
+        const char *mark = strstr(said, "{0}");
+        if (o->kind == OBJ_TIMER && mark && o->event) {  // a countdown to something scripted
+            int left = (o->ticks - g->goalTicks[i]) / 60;
+            if (left < 0) left = 0;
+            snprintf(out, size, "%.*s%d:%02d%s", (int)(mark - said), said, left / 60, left % 60, mark + 3);
+            *need = *have = 0;
+            return true;
+        }
         if (o->kind == OBJ_TIMER) {                      // drop countdowns to events the port has not got
-            const char *mark = strstr(said, "{0}");
             if (mark) { const char *line = strchr(mark, '\n'); said = line ? line + 1 : ""; }
         }
         if (!*said) continue;

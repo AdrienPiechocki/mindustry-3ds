@@ -121,6 +121,7 @@ static void spawnGroup(Game *g, const SpawnGroup *s, int n, float shield) {
 void gameCallWave(Game *g) {
     const Sector *sector = &SECTORS[g->sector];
     if (g->state != STATE_PLAYING || g->wave >= g->lastWave) return;
+    if (!sector->timed && !g->invaded) return;           // nothing comes on a clock there
     int before = g->unitCount;
     for (int k = 0; k < sector->groups; k++) {
         const SpawnGroup *s = &sector->group[k];
@@ -152,6 +153,7 @@ void gameInvade(Game *g, int waves) {
     g->waveTimer = 2 * 60 * 60 * g->waveScale;                  // time to get ready
     g->unitCount = g->bulletCount = g->heardCount = 0;
     g->tutorial = 0;
+    gameRefreshArea(g);
 }
 
 // ---- path to the core: Dijkstra, player buildings cost more than open ground
@@ -652,8 +654,8 @@ static void tickDrone(Game *g) {
     d->vx += (g->inputX * DRONE_SPEED - d->vx) * 0.1f;
     d->vy += (g->inputY * DRONE_SPEED - d->vy) * 0.1f;
     d->x += d->vx; d->y += d->vy;
-    d->x = d->x < 1 ? 1 : d->x > g->w - 1 ? g->w - 1 : d->x;
-    d->y = d->y < 1 ? 1 : d->y > g->h - 1 ? g->h - 1 : d->y;
+    d->x = d->x < g->areaX0 + 1 ? g->areaX0 + 1 : d->x > g->areaX1 - 1 ? g->areaX1 - 1 : d->x;
+    d->y = d->y < g->areaY0 + 1 ? g->areaY0 + 1 : d->y > g->areaY1 - 1 ? g->areaY1 - 1 : d->y;
     bool moving = hypotf(d->vx, d->vy) > 0.02f;
     if (moving) d->angle = atan2f(d->vy, d->vx);
 
@@ -714,7 +716,8 @@ static void tickDrone(Game *g) {
 
 static void tickCombat(Game *g) {
     tickDrone(g);
-    if (!gameTutorialCalm(g) && g->wave < g->lastWave && --g->waveTimer <= 0) gameCallWave(g);
+    bool timed = SECTORS[g->sector].timed || g->invaded;
+    if (timed && !gameTutorialCalm(g) && g->wave < g->lastWave && --g->waveTimer <= 0) gameCallWave(g);
     tickTutorial(g);
     tickPaths(g);
     listFlyerGoals(g);

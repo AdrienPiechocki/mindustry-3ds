@@ -830,18 +830,21 @@ static void drawMenu(C2D_SpriteSheet sheet, bool paused) {
     // wave panel, with pause and "next wave" buttons
     pane(2, 2, 144, 42);
     sprite(sheet, SPR_ICON[paused ? 0 : 1], 16, 23, 0, 0.6f, NULL);
-    if (SECTORS[game.sector].attack && !game.invaded) snprintf(line, sizeof line, L("Wave %d  Cores %d", "Vague %d  Noyaux %d"), game.wave, game.coreCount);
+    bool timed = SECTORS[game.sector].timed || game.invaded;
+    if (!timed) snprintf(line, sizeof line, L("Enemy cores %d", "Noyaux ennemis %d"), game.coreCount);
+    else if (SECTORS[game.sector].attack && !game.invaded) snprintf(line, sizeof line, L("Wave %d  Cores %d", "Vague %d  Noyaux %d"), game.wave, game.coreCount);
     else snprintf(line, sizeof line, L("Wave %d/%d", "Vague %d/%d"), game.wave, game.lastWave);
     text(32, 7, 0.45f, ACCENT, line);
     int seconds = game.waveTimer / 60;
     if (gameTutorialCalm(&game)) snprintf(line, sizeof line, "%s", L("tutorial", "tutoriel"));
+    else if (!timed) snprintf(line, sizeof line, "%d u.  %s %d", game.allyCount, L("enemies", "ennemis"), game.unitCount);
     else if (game.allyCount)                                  // your units and their order (B)
         snprintf(line, sizeof line, "%d:%02d  %d u. %s", seconds / 60, seconds % 60, game.allyCount,
                  SECTORS[game.sector].attack && !game.invaded ? L("attack", "attaque") : L("guard", "garde"));
     else if (game.wave < game.lastWave) snprintf(line, sizeof line, L("in %d:%02d", "dans %d:%02d"), seconds / 60, seconds % 60);
     else snprintf(line, sizeof line, L("enemies: %d", "ennemis : %d"), game.unitCount);
     text(32, 24, 0.45f, WHITE, line);
-    sprite(sheet, SPR_ICON[0], 130, 23, 0, 0.6f, NULL);
+    if (timed) sprite(sheet, SPR_ICON[0], 130, 23, 0, 0.6f, NULL);    // the next wave, now
 
     // core items and health bars
     pane(2, 46, 144, 50);
@@ -883,7 +886,13 @@ static void drawMinimap(C2D_SpriteSheet mini, float scale, float camX, float cam
     C2D_Image image = C2D_SpriteSheetGetImage(mini, 0);
     float per = (float)mapW / image.subtex->width;       // tiles to a pixel of it
     C2D_DrawImageAt(image, left, top, 0.6f, NULL, scale * per, scale * per);
-    for (int i = 0; i < game.coreCount; i++)
+    u32 shade = C2D_Color32(0, 0, 0, 220);                // the part of the map not yet in play
+    float ax = game.areaX0 * scale, ay = game.areaY0 * scale, bx = game.areaX1 * scale, by = game.areaY1 * scale;
+    if (ay > 0) C2D_DrawRectSolid(left, top, 0.65f, mapW * scale, ay, shade);
+    if (game.areaY1 < mapH) C2D_DrawRectSolid(left, top + by, 0.65f, mapW * scale, mapH * scale - by, shade);
+    if (ax > 0) C2D_DrawRectSolid(left, top + ay, 0.65f, ax, by - ay, shade);
+    if (game.areaX1 < mapW) C2D_DrawRectSolid(left + bx, top + ay, 0.65f, mapW * scale - bx, by - ay, shade);
+    for (int i = 0; i < game.coreCount; i++) if (gameInArea(&game, game.cores[i][0], game.cores[i][1]))
         C2D_DrawCircleSolid(left + game.cores[i][0] * scale, top + game.cores[i][1] * scale, 0.7f, 3,
                             C2D_Color32(240, 70, 70, 255));
     float rx = left + camX / TILE * scale, ry = top + camY / TILE * scale;
@@ -892,7 +901,7 @@ static void drawMinimap(C2D_SpriteSheet mini, float scale, float camX, float cam
     C2D_DrawRectSolid(rx, ry + rh, 0.7f, rw, 1, ACCENT);
     C2D_DrawRectSolid(rx, ry, 0.7f, 1, rh, ACCENT);
     C2D_DrawRectSolid(rx + rw, ry, 0.7f, 1, rh + 1, ACCENT);
-    for (int i = 0; i < spawnCount; i++)
+    for (int i = 0; i < spawnCount; i++) if (gameInArea(&game, spawns[i][0], spawns[i][1]))
         C2D_DrawRectSolid(left + spawns[i][0] * scale - 2, top + spawns[i][1] * scale - 2, 0.75f, 5, 5,
                           C2D_Color32(230, 60, 60, 255));
     C2D_DrawRectSolid(left + coreX * scale - 2, top + coreY * scale - 2, 0.75f, 4, 4, ACCENT);
@@ -1211,6 +1220,7 @@ static void newGame(int sector) {
     if (f && fread(&count, sizeof count, 1, f) != 1) count = 0;
     for (int i = 0; f && i < count && fread(made, sizeof made, 1, f) == 1; i++) gameAddMaker(&game, made);
     if (f) fclose(f);
+    gameRefreshArea(&game);
 }
 
 // The buildings already standing when a sector is begun, as its map has them.
@@ -1955,8 +1965,8 @@ int main(void) {
             game.inputX = abs(pad.dx) > 25 ? clampf(pad.dx / 140.0f, -1, 1) : 0;
             game.inputY = abs(pad.dy) > 25 ? clampf(-pad.dy / 140.0f, -1, 1) : 0;
             if (commanding) {                                // the stick moves the view, not the drone
-                eyeX = clampf(eyeX + game.inputX * 0.4f, 0, mapW);
-                eyeY = clampf(eyeY + game.inputY * 0.4f, 0, mapH);
+                eyeX = clampf(eyeX + game.inputX * 0.4f, game.areaX0, game.areaX1);
+                eyeY = clampf(eyeY + game.inputY * 0.4f, game.areaY0, game.areaY1);
                 game.inputX = game.inputY = 0;
             }
 
@@ -1977,8 +1987,8 @@ int main(void) {
 
             float fx = commanding ? eyeX : look ? lookX : game.drone.x, fy = commanding ? eyeY : look ? lookY : game.drone.y;
             int viewH = buildMode || commanding ? BAR_Y : SCREEN_H;
-            camX = clampf(fx * TILE - viewW / 2, 0, mapW * TILE - viewW);
-            camY = clampf(fy * TILE - viewH / 2, 0, mapH * TILE - SCREEN_H);
+            camX = clampf(fx * TILE - viewW / 2, game.areaX0 * TILE, game.areaX1 * TILE - viewW);
+            camY = clampf(fy * TILE - viewH / 2, game.areaY0 * TILE, game.areaY1 * TILE - SCREEN_H);
             playHeard(&game, (camX + viewW / 2) / TILE, (camY + viewH / 2) / TILE);
         }
 
