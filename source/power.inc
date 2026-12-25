@@ -138,7 +138,11 @@ static void mend(Game *g, const Defense *m) {
 static void tickPower(Game *g) {
     static float supply[MAX_DEFENSES], demand[MAX_DEFENSES];
     int melted = -1;
-    findNetworks(g);
+    // the networks only change with the buildings: looked at again when they do
+    static unsigned seen;
+    static const Game *of;
+    unsigned now = (unsigned)g->defenseCount * 2654435761u ^ (unsigned)g->pendingCount * 40503u ^ layoutClock * 7919u;
+    if (now != seen || of != g) { findNetworks(g); seen = now; of = g; }
     for (int i = 0; i < g->defenseCount; i++) supply[i] = demand[i] = 0;
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];

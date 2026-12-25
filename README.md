@@ -68,6 +68,11 @@ Réglages : « Effacer toute la sauvegarde » (deux touches) repart de zéro.
   En mode build, toucher un trieur ou un déchargeur choisit son objet ; toucher un conteneur montre son contenu.
 - Conteneur, coffre-fort, batteries, grand nœud électrique, panneau solaire.
 
+Confort :
+
+- Hors du mode build, l'écran du bas montre le bloc survolé par le drone (vie, contenu, liquide ; « ? » ouvre sa fiche). La palette de blocs n'est que dans le mode build.
+- L'arbre de recherche se déplace au stylet (glisser) ; un appui bref choisit un bloc.
+
 Écarts : un conteneur collé au noyau n'agrandit pas sa capacité, et le pont garde un peu moins d'objets en route.
 
 ## Tourelles, défenses et matériaux avancés

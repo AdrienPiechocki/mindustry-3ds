@@ -24,6 +24,8 @@ images, index, missing = [], {}, set()
 def sprite(key):
     if key not in index:
         im = Image.open(files[key]).convert("RGBA")
+        if key.startswith("conduit-bottom"):           # white in the files: the game tints it dark
+            im = ImageChops.multiply(im, Image.new("RGBA", im.size, (0x56, 0x56, 0x56, 255)))
         size = (8, 8) if key.startswith("item-") else (max(1, im.width // 2), max(1, im.height // 2))   # 32 px tiles -> 16 px
         images.append(im.resize(size, Image.LANCZOS))
         index[key] = len(images) - 1
@@ -240,8 +242,8 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_RPUMP": [sprite(first("rotary-pump"))],
        "SPR_IPUMP": [sprite(first("impulse-pump"))],
        "SPR_WEXTRACTOR": [sprite(first("water-extractor"))],
-       "SPR_LCONTAINER": [sprite(first("liquid-container"))],
-       "SPR_LTANK": [sprite(first("liquid-tank"))],
+       "SPR_LCONTAINER": [stacked_art("liquid-container-bottom", "liquid-container")],
+       "SPR_LTANK": [stacked_art("liquid-tank-bottom", "liquid-tank")],
        "SPR_PCONDUIT": [sprite(first("pulse-conduit"))],
        "SPR_PLCONDUIT": [sprite(first("plated-conduit"))],
        "SPR_PHCONDUIT": [sprite(first("phase-conduit"))],
@@ -309,9 +311,9 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_CABIG": [sprite(first('carbide-wall-large'))],
        "SPR_ERLJUNCTION": [sprite(first('reinforced-liquid-junction'))],
        "SPR_ERBCONDUIT": [sprite(first('reinforced-bridge-conduit'))],
-       "SPR_ERLROUTER": [sprite(first('reinforced-liquid-router'))],
-       "SPR_ERLCONTAINER": [sprite(first('reinforced-liquid-container'))],
-       "SPR_ERLTANK": [sprite(first('reinforced-liquid-tank'))],
+       "SPR_ERLROUTER": [stacked_art("reinforced-liquid-router-bottom", "reinforced-liquid-router")],
+       "SPR_ERLCONTAINER": [stacked_art("reinforced-liquid-container-bottom", "reinforced-liquid-container")],
+       "SPR_ERLTANK": [stacked_art("reinforced-liquid-tank-bottom", "reinforced-liquid-tank")],
        "SPR_ERCONTAINER": [sprite(first('reinforced-container'))],
        "SPR_ERVAULT": [sprite(first('reinforced-vault'))],
        "SPR_DUNLOADER": [sprite(first('duct-unloader'))],
@@ -335,8 +337,8 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_SHOCKTOWER": [sprite(first('shockwave-tower'))],
        "SPR_CITADEL": [sprite(first('core-citadel'))],
        "SPR_ACROPOLIS": [sprite(first('core-acropolis'))],
-       "SPR_PAYCONVEYOR": [sprite(first('reinforced-payload-conveyor'))],
-       "SPR_PAYROUTER": [sprite(first('reinforced-payload-router'))],
+       "SPR_PAYCONVEYOR": [stacked_art("reinforced-payload-conveyor", "reinforced-payload-conveyor-top")],
+       "SPR_PAYROUTER": [stacked_art("reinforced-payload-router", "reinforced-payload-router-over")],
        "SPR_PAYDRIVER": [sprite(first('payload-mass-driver'))],
        "SPR_LPAYDRIVER": [sprite(first('large-payload-mass-driver'))],
        "SPR_LOADPAY": [sprite(first('payload-loader'))],

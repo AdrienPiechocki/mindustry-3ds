@@ -31,6 +31,8 @@ static bool readUnit(Unit *u, size_t size, FILE *f) {
 }
 
 bool gameSave(const Game *g, FILE *f) {
+    static char buffer[1 << 16];
+    setvbuf(f, buffer, _IOFBF, sizeof buffer);
     uint32_t head[6] = {SAVE_MAGIC, sizeof(Conveyor), sizeof(Drill), sizeof(Defense), sizeof(Unit), sizeof(Drone)};
     PUT(head);
     PUT(g->w); PUT(g->h); PUT(g->sector); PUT(g->wave); PUT(g->waveTimer); PUT(g->state);
@@ -66,6 +68,9 @@ bool gameSave(const Game *g, FILE *f) {
 }
 
 bool gameLoad(Game *g, FILE *f) {
+    static char buffer[1 << 16];
+    setvbuf(f, buffer, _IOFBF, sizeof buffer);
+    layoutClock++;
     uint32_t head[6], want[6] = {SAVE_MAGIC, sizeof(Conveyor), sizeof(Drill), sizeof(Defense), sizeof(Unit), sizeof(Drone)};
     GET(head);
     bool v4 = head[0] == SAVE_V4, v5 = head[0] == SAVE_V5, v6 = head[0] == SAVE_V6, v7 = head[0] == SAVE_V7, v8 = head[0] == SAVE_V8, v9 = head[0] == SAVE_V9, va = head[0] == SAVE_VA, vb = head[0] == SAVE_VB, vc = head[0] == SAVE_VC, vd = head[0] == SAVE_VD, ve = head[0] == SAVE_VE, vf = head[0] == SAVE_VF, latest = head[0] == SAVE_MAGIC || vf;

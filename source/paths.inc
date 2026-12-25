@@ -1,6 +1,6 @@
 // Walking costs to the core (enemies) and to the enemy cores or the rally point (your units).
 // Included by combat.inc. A search is spread over several ticks: its result replaces the old one when done.
-#define SEARCH_BUDGET 1500             // tiles settled per tick
+#define SEARCH_BUDGET 800              // tiles settled per tick
 
 static uint32_t found[MAX_SIDE * MAX_SIDE];
 #define OPEN_SIZE (1 << 17)          // the front of the search, not every tile: the 2DS is short of memory

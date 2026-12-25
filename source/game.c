@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+static unsigned layoutClock;              // counts what is built and pulled down
+
 #define ITEM_SPACE 0.4f
 #define ROUTER_SPEED (BLOCKS[TOOL_ROUTER].speed)
 #define DRILL_STORAGE 10
@@ -24,6 +26,7 @@ static const int HARDNESS[ITEM_COUNT] = {0, 1, 1, 0, 2, 0, 0, 0, 0, 3, 4, 0, 0, 
 #define SAILABLE(tile) (((tile) & 0x60) == 0x40)        // water, not tar
 
 void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles) {
+    layoutClock++;
     memset(g, 0, sizeof *g);
     g->w = w; g->h = h; g->coreX = coreX; g->coreY = coreY; g->tiles = tiles;
     g->inventory[ITEM_COPPER] = 100;
@@ -165,6 +168,7 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
 
 // Point every tile of a block at its list entry.
 static void occupy(Game *g, int x, int y, int kind, int index) {
+    layoutClock++;
     int size = sizeOf(kind);
     for (int dy = 1 - size; dy <= 0; dy++)
         for (int dx = 0; dx < size; dx++) {
@@ -219,6 +223,7 @@ static int bySize(const int *sounds, int size) { return sounds[size < 3 ? size -
 
 // The drone works on the oldest block within reach, one at a time.
 static void finishBuilding(Game *g, int cell) {
+    layoutClock++;
     if (g->removing[cell]) erase(g, cell, true);
     else sound(g, bySize(PLACE_SOUNDS, sizeOf(g->kind[cell])), cell % g->w, cell / g->w);
     compactPending(g);
@@ -307,6 +312,7 @@ static int anchor(const Game *g, int cell) {
 }
 
 static void erase(Game *g, int cell, bool refund) {
+    layoutClock++;
     int kind = g->kind[cell], i = g->index[cell];
     if (kind == CELL_EMPTY) return;
     int at = anchor(g, cell), x = at % g->w, y = at / g->w, size = sizeOf(kind);
