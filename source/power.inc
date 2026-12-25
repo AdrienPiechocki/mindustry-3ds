@@ -1,5 +1,35 @@
 // Power networks, combustion generators and menders. Included by game.c. GPL-3.0.
 // What the newer blocks draw.
+
+// A generator keeps each of its liquids apart, in hundredths; the flux reactor also wants heat, and the
+// neoplasia one a phase fabric now and then. What it makes besides runs out into the pipes around.
+static float generate(Game *g, Defense *d, const GenDef *gen) {
+    int cell = d->y * g->w + d->x;
+    float share = gen->heat ? fminf(1, (float)d->queued[1] / gen->heat) : 1;
+    d->queued[0] = 0;
+    for (int k = 0; k < 2; k++)
+        if (gen->use[k] > 0 && d->held[k] < (int)(gen->use[k] * 100) + 1) return 0;
+    if (gen->item) {
+        if (d->progress <= 0) {
+            if (!d->held[2]) return 0;
+            d->held[2]--;
+            d->progress = gen->item_ticks;
+        }
+        d->progress -= 1;
+    }
+    if (share <= 0) return 0;
+    for (int k = 0; k < 2; k++) {
+        int spent = (int)(gen->use[k] * share * 100 + 0.5f);
+        d->held[k] -= spent < d->held[k] ? spent : d->held[k];
+    }
+    if (gen->made != FLUID_NONE) {
+        g->fluid[cell] = gen->made;
+        g->liquid[cell] = fminf(g->liquid[cell] + gen->made_rate, gen->hold);
+    }
+    d->queued[0] = gen->gives;
+    return gen->power * share;
+}
+
 static float powerUse(int kind) {
     if (erTurret(kind)) return erTurret(kind)->power;
     switch (kind) {
@@ -19,6 +49,9 @@ static float powerUse(int kind) {
     case CELL_INCINERATOR: return INCINERATOR_POWER;
     case CELL_ADVPAD: return ADVPAD_POWER;
     case CELL_BORE: return BORE_POWER;
+    case CELL_LBORE: return LBORE_POWER;
+    case CELL_LCRUSHER: return LCRUSHER_POWER;
+    case CELL_ERUPTION: return ERUPTION_POWER;
     case CELL_CRUSHER: return CRUSHER_POWER;
     case CELL_IMPACTDRILL: return IMPACTDRILL_POWER;
     case CELL_MASSDRIVER: return DRIVER_POWER;
@@ -30,7 +63,7 @@ static float powerUse(int kind) {
 static bool usesPower(int kind) { return kind == CELL_NODE || kind == CELL_GENERATOR || kind == CELL_MENDER
     || kind == CELL_STEAM || kind == CELL_KILN || kind == CELL_SMELTER || kind == CELL_ARC || kind == CELL_LANCER || isFactory(kind)
     || kind == CELL_BATTERY || kind == CELL_BIGBATTERY || kind == CELL_BIGNODE || kind == CELL_SOLAR || kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR
-    || kind == CELL_BIGSOLAR || kind == CELL_SURGETOWER || kind == CELL_CONDENSER || kind == CELL_BEAMNODE || powerUse(kind) > 0; }
+    || kind == CELL_BIGSOLAR || kind == CELL_SURGETOWER || kind == CELL_CONDENSER || kind == CELL_BEAMNODE || genOf(kind) || powerUse(kind) > 0; }
 static float nodeRange(int kind) { return kind == CELL_NODE ? NODE_RANGE : kind == CELL_BIGNODE ? BIG_NODE_RANGE : kind == CELL_SURGETOWER ? SURGETOWER_RANGE : kind == CELL_BEAMNODE ? BEAM_RANGE : 0; }
 static int gap(int a0, int a1, int b0, int b1) { return a0 > b1 ? a0 - b1 : b0 > a1 ? b0 - a1 : 0; }
 
@@ -107,7 +140,8 @@ static void tickPower(Game *g) {
                 g->liquid[cell] -= STEAM_WATER;
                 supply[netOf[i]] += STEAM_POWER;
             }
-        } else if (kind == CELL_CONDENSER) supply[netOf[i]] += CONDENSER_POWER * vents(g, d->x, d->y);
+        } else if (genOf(kind)) supply[netOf[i]] += generate(g, d, genOf(kind));
+        else if (kind == CELL_CONDENSER) supply[netOf[i]] += CONDENSER_POWER * vents(g, d->x, d->y);
         else if (kind == CELL_SOLAR) supply[netOf[i]] += SOLAR_POWER;
         else if (kind == CELL_BIGSOLAR) supply[netOf[i]] += BIGSOLAR_POWER;
         else if (kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR || kind == CELL_IMPACT) {
@@ -149,7 +183,8 @@ static void tickPower(Game *g) {
         float share = netOf[i] >= 0 && demand[netOf[i]] > 0 ? supply[netOf[i]] / demand[netOf[i]] : 0;
         if (share > 1) share = 1;
         if (kind == CELL_ARC || kind == CELL_LANCER) { d->item = (int)(share * 1000); continue; }   // angle is the aim
-        if ((kind >= CELL_ADVPAD && kind <= CELL_MASSDRIVER) || kind == CELL_BORE || kind == CELL_CRUSHER || kind == CELL_IMPACTDRILL) { d->angle = share; continue; }
+        if ((kind >= CELL_ADVPAD && kind <= CELL_MASSDRIVER) || kind == CELL_BORE || kind == CELL_CRUSHER || kind == CELL_IMPACTDRILL
+            || kind == CELL_LBORE || kind == CELL_LCRUSHER || kind == CELL_ERUPTION) { d->angle = share; continue; }
         if (powerUse(kind) > 0 && !isCrafter(kind)) { d->item = (int)(share * 1000); continue; }
         if (kind != CELL_MENDER) { d->angle = share; continue; }
         d->item = share > 0;                                 // powered

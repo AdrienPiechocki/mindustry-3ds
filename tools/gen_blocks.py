@@ -31,7 +31,8 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "sublimate", "titan", "disperse", "afflict", "lustre", "scathe", "smite", "malign",
          "prime-refabricator", "tank-assembler", "ship-assembler", "mech-assembler", "basic-assembler-module",
          "blast-door", "reinforced-surge-wall", "reinforced-surge-wall-large", "shielded-wall", "carbide-wall", "carbide-wall-large", "reinforced-liquid-junction", "reinforced-bridge-conduit", "reinforced-liquid-router", "reinforced-liquid-container", "reinforced-liquid-tank", "reinforced-container", "reinforced-vault", "duct-unloader", "slag-incinerator",
-         "armored-duct", "surge-conveyor", "surge-router", "underflow-duct"]
+         "armored-duct", "surge-conveyor", "surge-router", "underflow-duct",
+         "large-plasma-bore", "eruption-drill", "large-cliff-crusher", "chemical-combustion-chamber", "pyrolysis-generator", "flux-reactor", "neoplasia-reactor"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod",
          "beryllium", "tungsten", "oxide", "carbide"]     # ids from 1
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
@@ -484,6 +485,34 @@ for item in ("beryllium", "tungsten"):
                f"(float){a['speed'] / 8:g}, (float){a['damage']:g}, 0, (float){a.get('rangeChange', 0) / 8:g}, 0}},")
 out.append("};")
 impact, diffuse = blocks["impact-drill"], blocks["diffuse"]
+def liquid_use(b, name):
+    for c in b["consumers"]:
+        if c.get("optional"): continue
+        if c["class"] == "ConsumeLiquid" and c["liquid"] == name: return c["amount"]
+        for l in c.get("liquids", []):
+            if l["liquid"] == name: return l["amount"]
+    return 0
+for key, name in (("LBORE", "large-plasma-bore"), ("LCRUSHER", "large-cliff-crusher"), ("ERUPTION", "eruption-drill")):
+    b = blocks[name]
+    out.append(f"#define {key}_TIME ((float){b['drillTime']:g})")
+    out.append(f"#define {key}_POWER ((float){power_use(b):g})")
+    out.append(f"#define {key}_HYDROGEN ((float){liquid_use(b, 'hydrogen'):.7f})")
+    out.append(f"#define {key}_LIQUID ((float){b['liquidCapacity']:g})")
+out.append(f"#define LBORE_RANGE {int(blocks['large-plasma-bore']['range'])}")
+out.append(f"#define ERUPTION_CAPACITY {int(blocks['eruption-drill']['itemCapacity'])}")
+# the generators: two liquids at most, power for them, and what a reactor gives besides
+out.append("typedef struct { int fluid[2]; float use[2], power; int item, item_ticks, heat, gives, made; float made_rate, hold; } GenDef;")
+FLUID = {"ozone": "FLUID_OZONE", "arkycite": "FLUID_ARKYCITE", "slag": "FLUID_SLAG", "cyanogen": "FLUID_CYANOGEN", "water": "FLUID_WATER"}
+out.append("static const GenDef GENDEFS[4] = {")
+for name, first, second, heat in (("chemical-combustion-chamber", "ozone", "arkycite", 0), ("pyrolysis-generator", "slag", "arkycite", 0),
+                                  ("flux-reactor", "cyanogen", None, 150), ("neoplasia-reactor", "arkycite", "water", 0)):
+    b = blocks[name]
+    neo, made = name == "neoplasia-reactor", b.get("outputLiquid") or {}
+    water = made.get("liquid") == "water"
+    out.append(f"    {{{{{FLUID[first]}, {FLUID[second] if second else 'FLUID_NONE'}}}, {{(float){liquid_use(b, first):.7f}, (float){liquid_use(b, second) if second else 0:.7f}}}, "
+               f"(float){b['powerProduction']:g}, {'ITEM_PHASE' if neo else 'ITEM_NONE'}, {int(b['itemDuration']) if neo else 0}, {heat}, {60 if neo else 0}, "
+               f"{'FLUID_WATER' if water else 'FLUID_NONE'}, (float){made.get('amount', 0) if water else 0:.7f}, (float){b['liquidCapacity']:g}}},    // {name}")
+out.append("};")
 out.append(f"#define IMPACTDRILL_TIME ((float){impact['drillTime']:g})")
 out.append(f"#define IMPACTDRILL_CAPACITY {int(impact['itemCapacity'])}")
 out.append(f"#define IMPACTDRILL_POWER ((float){power_use(impact):g})")

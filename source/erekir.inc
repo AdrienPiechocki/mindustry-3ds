@@ -2,15 +2,15 @@
 #define SIDE_WALL(t) (((t) & 0x80) && !((t) & 0x60))     // rock, not water or tar
 
 // A plasma bore mines the wall ore ahead of one side: the side with the most is taken.
-// Returns how many of its two beams find something, with the item and the side.
-static int boreAim(const Game *g, int x, int y, int *item, int *side) {
+// Returns how many of its beams find something, with the item and the side.
+static int boreAim(const Game *g, int x, int y, int size, int range, int *item, int *side) {
     int best = 0;
     for (int s = 0; s < 4; s++) {
         int found = 0, what = ITEM_NONE;
-        for (int lane = 0; lane < 2; lane++)
-            for (int k = 1; k <= BORE_RANGE; k++) {
-                int tx = s == 0 ? x + 1 + k : s == 2 ? x - k : x + lane;
-                int ty = s == 1 ? y + k : s == 3 ? y - 1 - k : y - lane;
+        for (int lane = 0; lane < size; lane++)
+            for (int k = 1; k <= range; k++) {
+                int tx = s == 0 ? x + size - 1 + k : s == 2 ? x - k : x + lane;
+                int ty = s == 1 ? y + k : s == 3 ? y - size + 1 - k : y - lane;
                 if (!inside(g, tx, ty)) break;
                 uint8_t t = g->tiles[ty * g->w + tx];
                 if (!(t & 0x80)) continue;
@@ -23,12 +23,12 @@ static int boreAim(const Game *g, int x, int y, int *item, int *side) {
 }
 
 // The wall tiles touching one side of a cliff crusher, the best side.
-static int crusherWalls(const Game *g, int x, int y) {
+static int crusherWalls(const Game *g, int x, int y, int size) {
     int best = 0;
     for (int s = 0; s < 4; s++) {
         int found = 0;
-        for (int lane = 0; lane < 2; lane++) {
-            int tx = s == 0 ? x + 2 : s == 2 ? x - 1 : x + lane, ty = s == 1 ? y + 1 : s == 3 ? y - 2 : y - lane;
+        for (int lane = 0; lane < size; lane++) {
+            int tx = s == 0 ? x + size : s == 2 ? x - 1 : x + lane, ty = s == 1 ? y + 1 : s == 3 ? y - size : y - lane;
             found += inside(g, tx, ty) && SIDE_WALL(g->tiles[ty * g->w + tx]);
         }
         if (found > best) best = found;
@@ -56,21 +56,35 @@ static void mineInto(Game *g, Defense *d, int item, float lanes, float time) {
     }
 }
 
+// The big ones need hydrogen to work at all.
+static bool breathe(Game *g, const Defense *d, float amount) {
+    int cell = d->y * g->w + d->x;
+    if (g->fluid[cell] != FLUID_HYDROGEN || g->liquid[cell] < amount) return false;
+    g->liquid[cell] -= amount;
+    return true;
+}
+
 static void tickBore(Game *g, Defense *d) {
-    int item = d->item, side = 0, lanes = boreAim(g, d->x, d->y, &item, &side);
+    bool large = g->kind[d->y * g->w + d->x] == CELL_LBORE;
+    int item = d->item, side = 0;
+    int lanes = boreAim(g, d->x, d->y, large ? 3 : 2, large ? LBORE_RANGE : BORE_RANGE, &item, &side);
     d->from = side;
-    mineInto(g, d, item, lanes, BORE_TIME);
+    if (large && lanes && d->ammo < 10 && !breathe(g, d, LBORE_HYDROGEN * d->angle)) lanes = 0;
+    mineInto(g, d, item, lanes, large ? LBORE_TIME : BORE_TIME);
 }
 
 static void tickCrusher(Game *g, Defense *d) {
-    mineInto(g, d, ITEM_SAND, crusherWalls(g, d->x, d->y), CRUSHER_TIME);
+    bool large = g->kind[d->y * g->w + d->x] == CELL_LCRUSHER;
+    int walls = crusherWalls(g, d->x, d->y, large ? 3 : 2);
+    if (large && walls && d->ammo < 10 && !breathe(g, d, LCRUSHER_HYDROGEN * d->angle)) walls = 0;
+    mineInto(g, d, ITEM_SAND, walls, large ? LCRUSHER_TIME : CRUSHER_TIME);
 }
 
 // The impact drill stands on the ore, and strikes once in a while: one item for every tile of it.
-static int impactOre(const Game *g, int x, int y, int *item) {
+static int impactOre(const Game *g, int x, int y, int size, int *item) {
     int count[ITEM_COUNT] = {0}, best = 0;
-    for (int dy = -3; dy <= 0; dy++)
-        for (int dx = 0; dx < 4; dx++)
+    for (int dy = 1 - size; dy <= 0; dy++)
+        for (int dx = 0; dx < size; dx++)
             if (inside(g, x + dx, y + dy)) count[tileOre(g->tiles[(y + dy) * g->w + x + dx])]++;
     for (int i = 1; i < ITEM_COUNT; i++)                 // tungsten first, as the harder one
         if (count[i] && (i == ITEM_TUNGSTEN || (best != ITEM_TUNGSTEN && count[i] > count[best]))) best = i;
@@ -79,12 +93,15 @@ static int impactOre(const Game *g, int x, int y, int *item) {
 }
 
 static void tickImpact(Game *g, Defense *d) {
-    int cell = d->y * g->w + d->x, item = 0, tiles = impactOre(g, d->x, d->y, &item);
-    float rate = d->angle * boostOf(g, cell), water = IMPACTDRILL_WATER * rate;
+    int cell = d->y * g->w + d->x, item = 0;
+    bool big = g->kind[cell] == CELL_ERUPTION;
+    int tiles = impactOre(g, d->x, d->y, big ? 5 : 4, &item);
+    float rate = d->angle * boostOf(g, cell), use = (big ? ERUPTION_HYDROGEN : IMPACTDRILL_WATER) * rate;
     d->item = item;
-    if (tiles && rate > 0 && d->ammo + tiles <= IMPACTDRILL_CAPACITY && g->fluid[cell] == FLUID_WATER && g->liquid[cell] >= water) {
-        g->liquid[cell] -= water;
-        if ((d->progress += rate) >= IMPACTDRILL_TIME) { d->progress = 0; d->ammo += tiles; }
+    if (tiles && rate > 0 && d->ammo + tiles <= (big ? ERUPTION_CAPACITY : IMPACTDRILL_CAPACITY)
+        && g->fluid[cell] == (big ? FLUID_HYDROGEN : FLUID_WATER) && g->liquid[cell] >= use) {
+        g->liquid[cell] -= use;
+        if ((d->progress += rate) >= (big ? ERUPTION_TIME : IMPACTDRILL_TIME)) { d->progress = 0; d->ammo += tiles; }
     }
     if (++d->reload >= DUMP_TICKS) {
         d->reload = 0;

@@ -8,6 +8,10 @@ static float liquidRoom(int kind) {
     case CELL_CONDUIT: return CONDUIT_LIQUID;
     case CELL_RCONDUIT: return RCONDUIT_LIQUID;
     case CELL_IMPACTDRILL: return IMPACTDRILL_LIQUID;
+    case CELL_LBORE: return LBORE_LIQUID;
+    case CELL_LCRUSHER: return LCRUSHER_LIQUID;
+    case CELL_ERUPTION: return ERUPTION_LIQUID;
+    case CELL_CHEMGEN: case CELL_PYROGEN: case CELL_FLUXGEN: case CELL_NEOGEN: return genOf(kind)->hold;
     case CELL_PCONDUIT: return PCONDUIT_LIQUID;
     case CELL_PLCONDUIT: return PLCONDUIT_LIQUID;
     case CELL_PHCONDUIT: return PHCONDUIT_LIQUID;
@@ -71,6 +75,7 @@ static bool takes(int kind, int fluid) {
     if (kind == CELL_TANKREFAB || kind == CELL_MECHREFAB || kind == CELL_SHIPREFAB || kind == CELL_PRIMEREFAB
         || kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER) return fluid == factoryFluid(kind);
     if (kind == CELL_IMPACTDRILL) return fluid == FLUID_WATER;
+    if (kind == CELL_LBORE || kind == CELL_LCRUSHER || kind == CELL_ERUPTION) return fluid == FLUID_HYDROGEN;
     if (kind == CELL_DIFF || kind == CELL_REACTOR || kind == CELL_IMPACT || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE)
         return fluid == FLUID_CRYO;
     if (isTurret(kind) || kind == CELL_FORCE) return coolantOf(fluid) > 0;
@@ -96,6 +101,17 @@ static void pour(Game *g, int from, int x, int y, int dir, bool level) {
         return;
     }
     int fluid = g->fluid[from];
+    const GenDef *gen = genOf(g->kind[to]);
+    if (gen) {                                             // each liquid into its own store
+        Defense *e = &g->defenses[g->index[cell]];
+        for (int k = 0; k < 2 && to != from; k++) {
+            if (gen->fluid[k] != fluid || gen->use[k] <= 0) continue;
+            float cap = gen->use[k] * 30 > 8 ? gen->use[k] * 30 : 8, space = cap - e->held[k] / 100.0f;
+            float in = g->liquid[from] < space ? g->liquid[from] : space;
+            if (in >= 0.01f) { e->held[k] += (int)(in * 100); g->liquid[from] -= (int)(in * 100) / 100.0f; }
+        }
+        return;
+    }
     if (to == from || room <= 0 || !takes(g->kind[to], fluid)) return;
     if (g->liquid[to] > 0.001f && g->fluid[to] != fluid) return;   // one liquid at a time
     float amount = g->liquid[from], space = room - g->liquid[to];
@@ -116,7 +132,7 @@ static void tickLiquids(Game *g) {
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
         int cell = d->y * g->w + d->x, kind = g->kind[cell];
-        if (!isPump(kind) && !isConduit(kind) && !isTank(kind) && kind != CELL_BCONDUIT && kind != CELL_ERBCONDUIT && kind != CELL_PHCONDUIT) continue;
+        if (!isPump(kind) && !isConduit(kind) && !isTank(kind) && kind != CELL_PYROGEN && kind != CELL_BCONDUIT && kind != CELL_ERBCONDUIT && kind != CELL_PHCONDUIT) continue;
         if (g->todo[cell]) continue;
         if (isPump(kind)) {                                  // the powered ones: item is their share
             int fluid = g->tiles[cell] & TILE_OIL ? FLUID_OIL : FLUID_WATER;

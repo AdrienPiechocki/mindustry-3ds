@@ -170,6 +170,10 @@ Douzième tranche : porte blindée, murs à surtension renforcés, à bouclier (
 jonction, pont, routeur et réservoirs renforcés ; conduit blindé, convoyeur et routeur à surtension,
 sous-déversoir ; conteneur, coffre et déchargeur d'Erekir ; incinérateur à scories.
 
+Treizième tranche : grande foreuse à plasma, foreuse à éruption, grand broyeur de falaise (tous à l'hydrogène),
+chambre de combustion, générateur à pyrolyse, réacteur à flux (à chauffer) et réacteur néoplasique (le néoplasme
+qu'il rejette disparaît).
+
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.
 

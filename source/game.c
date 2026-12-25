@@ -57,6 +57,7 @@ static int floorFluid(uint8_t t) {
     return (t & 0xe0) == 0xa0 ? FLUID_SLAG : (t & 0xe0) == 0x60 ? FLUID_ARKYCITE : (t & 0xe0) == 0x40 ? FLUID_WATER : FLUID_NONE;
 }
 static bool isHeatCarrier(int kind) { return kind == CELL_HEATREDIRECTOR || kind == CELL_SMALLREDIRECTOR || kind == CELL_HEATROUTER; }
+static const GenDef *genOf(int kind) { return kind >= CELL_CHEMGEN && kind <= CELL_NEOGEN ? &GENDEFS[kind - CELL_CHEMGEN] : NULL; }
 // Erekir's heavier turrets, or nothing.
 static const ErTurret *erTurret(int kind) {
     return kind >= CELL_SUBLIMATE && kind <= CELL_MALIGN ? &ER_TURRET[kind - CELL_SUBLIMATE] : NULL;
@@ -148,11 +149,14 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
         return g->defenseCount < MAX_DEFENSES && wet > 0;
     }
     if (isBeltTool(tool)) return g->conveyorCount < MAX_CONVEYORS;
-    if (tool == TOOL_BORE) { int item, side; return g->defenseCount < MAX_DEFENSES && boreAim(g, x, y, &item, &side) > 0; }
-    if (tool == TOOL_CRUSHER) return g->defenseCount < MAX_DEFENSES && crusherWalls(g, x, y) > 0;
+    if (tool == TOOL_BORE || tool == TOOL_LBORE) {
+        int item, side, size = gameSize(tool);
+        return g->defenseCount < MAX_DEFENSES && boreAim(g, x, y, size, tool == TOOL_BORE ? BORE_RANGE : LBORE_RANGE, &item, &side) > 0;
+    }
+    if (tool == TOOL_CRUSHER || tool == TOOL_LCRUSHER) return g->defenseCount < MAX_DEFENSES && crusherWalls(g, x, y, gameSize(tool)) > 0;
     if (tool == TOOL_CONDENSER) return g->defenseCount < MAX_DEFENSES && vents(g, x, y) > 0;
     if (tool == TOOL_VCONDENSER) return g->defenseCount < MAX_DEFENSES && vents(g, x, y) > 0;
-    if (tool == TOOL_IMPACTDRILL) { int item; return g->defenseCount < MAX_DEFENSES && impactOre(g, x, y, &item) > 0; }
+    if (tool == TOOL_IMPACTDRILL || tool == TOOL_ERUPTION) { int item; return g->defenseCount < MAX_DEFENSES && impactOre(g, x, y, gameSize(tool), &item) > 0; }
     if (isDrillTool(tool))
         return g->drillCount < MAX_DRILLS && drillOre(g, x, y, tool, &amount) != ITEM_NONE;
     return g->defenseCount < MAX_DEFENSES;
@@ -268,7 +272,8 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
         if (isPipeTool(tool)) g->defenses[g->defenseCount].from = dir;
         if (tool == TOOL_REACTOR || tool == TOOL_IMPACT) g->defenses[g->defenseCount].angle = 0;
         if (tool == TOOL_KILN || tool == TOOL_SMELTER || isFactory(tool + 1) || isCrafter(tool + 1)) g->defenses[g->defenseCount].angle = 0;
-        if ((tool >= TOOL_ADVPAD && tool <= TOOL_MASSDRIVER) || tool == TOOL_BORE || tool == TOOL_CRUSHER || tool == TOOL_IMPACTDRILL)
+        if ((tool >= TOOL_ADVPAD && tool <= TOOL_MASSDRIVER) || tool == TOOL_BORE || tool == TOOL_CRUSHER || tool == TOOL_IMPACTDRILL
+            || tool == TOOL_LBORE || tool == TOOL_LCRUSHER || tool == TOOL_ERUPTION)
             g->defenses[g->defenseCount].angle = 0;
         occupy(g, x, y, tool + 1, g->defenseCount++);
         if (tool == TOOL_MASSDRIVER) linkDriver(g, y * g->w + x);
@@ -598,6 +603,12 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     }
     if (isCrafter(kind)) return recipeTakes(&g->defenses[g->index[y * g->w + x]], recipeOf(kind), item);
     if (kind >= CELL_ADVPAD && kind <= CELL_MASSDRIVER) return transferTakes(g, &g->defenses[g->index[y * g->w + x]], kind, item);
+    if (kind == CELL_NEOGEN) {
+        Defense *k = &g->defenses[g->index[y * g->w + x]];
+        if (item != ITEM_PHASE || k->held[2] >= 10) return false;
+        k->held[2]++;
+        return true;
+    }
     if (kind == CELL_SLAGINCINERATOR) return g->liquid[y * g->w + x] > 0.001f;
     if (kind == CELL_INCINERATOR) return g->defenses[g->index[y * g->w + x]].item > 0;      // burns anything
     if (kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR || kind == CELL_IMPACT) {
@@ -849,9 +860,9 @@ void gameTick(Game *g) {
         if (g->todo[b->y * g->w + b->x]) continue;
         int kind = g->kind[b->y * g->w + b->x];
         if (isRouter(kind)) tickRouter(g, b);
-        else if (kind == CELL_BORE) tickBore(g, b);
-        else if (kind == CELL_CRUSHER) tickCrusher(g, b);
-        else if (kind == CELL_IMPACTDRILL) tickImpact(g, b);
+        else if (kind == CELL_BORE || kind == CELL_LBORE) tickBore(g, b);
+        else if (kind == CELL_CRUSHER || kind == CELL_LCRUSHER) tickCrusher(g, b);
+        else if (kind == CELL_IMPACTDRILL || kind == CELL_ERUPTION) tickImpact(g, b);
         else if (kind == CELL_DBRIDGE) tickBridge(g, b);
         else if (kind == CELL_JUNCTION) tickJunction(g, b);
         else if (kind == CELL_PRESS) tickPress(g, b);

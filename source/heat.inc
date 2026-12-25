@@ -3,7 +3,7 @@
 #define HEAT_REACH 64
 static int heatNeed(int kind) {
     const Recipe *r = recipeOf(kind);
-    return r ? r->heat : erTurret(kind) ? erTurret(kind)->heat : 0;
+    return r ? r->heat : genOf(kind) ? genOf(kind)->heat : erTurret(kind) ? erTurret(kind)->heat : 0;
 }
 
 static void tickHeat(Game *g) {
@@ -12,13 +12,13 @@ static void tickHeat(Game *g) {
         Defense *d = &g->defenses[i];
         const Recipe *r = recipeOf(g->kind[d->y * g->w + d->x]);
         if (heatNeed(g->kind[d->y * g->w + d->x])) d->queued[1] = 0;
-        if (r && r->gives && d->queued[0]) any = true;
+        if (((r && r->gives) || g->kind[d->y * g->w + d->x] == CELL_NEOGEN) && d->queued[0]) any = true;
     }
     if (!any) return;
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *from = &g->defenses[i];
         const Recipe *r = recipeOf(g->kind[from->y * g->w + from->x]);
-        if (!r || !r->gives || !from->queued[0]) continue;
+        if (!((r && r->gives) || g->kind[from->y * g->w + from->x] == CELL_NEOGEN) || !from->queued[0]) continue;
         int seen[HEAT_REACH], found = 1, takers[HEAT_REACH], takerCount = 0;
         seen[0] = i;
         for (int n = 0; n < found; n++) {

@@ -58,6 +58,7 @@ static void testUnits(void);
 static void testTransfers(void);
 static void testObjectives(void);
 static void testErekir(void);
+static void testErekirWorks(void);
 static void loadMakers(int sector);
 static void flat(int w, int h) {                 // an empty map with the core on the left
     static uint8_t ground[64 * 64];
@@ -907,6 +908,7 @@ int main(void) {
     testTransfers();
     testObjectives();
     testErekir();
+    testErekirWorks();
     puts("all tests passed");
     return 0;
 }
@@ -1699,4 +1701,38 @@ static void testRules(void) {
     g.defenses[0].ammo = 30;
     run(120);
     assert(g.foes[1].hp < 100000);
+}
+
+// the big drills and the generators: fed, they mine and make power
+static void testErekirWorks(void) {
+    field();
+    uint8_t *ground = (uint8_t *)g.tiles;
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 100000;
+    for (int y = 30 - 2; y <= 30; y++) ground[y * 64 + 27] = 0x80 | ITEM_BERYLLIUM;      // a wall face for each
+    for (int y = 40 - 2; y <= 40; y++) ground[y * 64 + 23] = 0x80;
+    for (int y = 50 - 4; y <= 50; y++)
+        for (int x = 20; x < 25; x++) ground[y * 64 + x] = ITEM_BERYLLIUM;
+    build(TOOL_LBORE, 20, 30, 0);
+    build(TOOL_LCRUSHER, 20, 40, 0);
+    build(TOOL_ERUPTION, 20, 50, 0);
+    build(TOOL_CHEMGEN, 40, 30, 0);
+    build(TOOL_FLUXGEN, 40, 45, 0);
+    for (int t = 0; t < 1500; t++) {
+        int at[3] = {30 * 64 + 20, 40 * 64 + 20, 50 * 64 + 20};
+        for (int i = 0; i < 3; i++) {
+            g.fluid[at[i]] = FLUID_HYDROGEN; g.liquid[at[i]] = 10;
+            g.defenses[g.index[at[i]]].angle = 1;
+        }
+        Defense *chem = &g.defenses[g.index[30 * 64 + 40]];
+        chem->held[0] = chem->held[1] = 500;
+        for (int k = 0; k < g.defenseCount; k++) g.damage[g.defenses[k].y * 64 + g.defenses[k].x] = 0;
+        gameTick(&g);
+        for (int i = 0; i < 3; i++) g.defenses[g.index[at[i]]].angle = 1;
+    }
+    for (int i = 0; i < 3; i++) {
+        int cell = (30 + 10 * i) * 64 + 20;
+        if (!g.defenses[g.index[cell]].ammo) fprintf(stderr, "big drill %d mined nothing\n", i);
+        assert(g.defenses[g.index[cell]].ammo);
+    }
+    assert(g.defenses[g.index[30 * 64 + 40]].held[0] < 500);          // the chamber burnt what it was given
 }
