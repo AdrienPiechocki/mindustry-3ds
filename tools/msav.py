@@ -91,7 +91,7 @@ def read(path, teams=None, raws=None, at=False):
 
 def map_of(repo, root, name):
     """Where the map of a sector is: named ones, hand-made numbered ones, or generated ones."""
-    if name in ("onset", "aegis", "lake", "intersect", "atlas", "basin", "marsh", "peaks", "caldera-erekir", "stronghold", "siege", "crossroads", "ravine", "crevice", "karst", "origin"): return repo / f"core/assets/maps/erekir/{name}.msav"
+    if name in ("onset", "aegis", "lake", "intersect", "atlas", "basin", "marsh", "peaks", "caldera-erekir", "stronghold", "siege", "crossroads", "ravine", "crevice", "karst", "origin", "split"): return repo / f"core/assets/maps/erekir/{name}.msav"
     if not name.startswith("sector-"): return repo / f"core/assets/maps/serpulo/{name}.msav"
     hidden = repo / f"core/assets/maps/serpulo/hidden/{name[7:]}.msav"
     return hidden if hidden.exists() else root / f"data/sectors/{name}.msav"

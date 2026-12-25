@@ -456,7 +456,7 @@ def production(w, h, block, teams, raws):
 def convert(number, name):
     teams, raws = {}, {}
     w, h, floor, ore, block = msav.read(msav.map_of(repo, out, name), teams, raws)
-    ENEMIES.clear(); ENEMIES.update({2, 3} if name in ("onset", "aegis", "lake", "intersect", "atlas", "basin", "marsh", "peaks", "caldera-erekir", "stronghold", "siege", "crossroads", "ravine", "crevice", "karst", "origin") else {2})
+    ENEMIES.clear(); ENEMIES.update({2, 3} if name in ("onset", "aegis", "lake", "intersect", "atlas", "basin", "marsh", "peaks", "caldera-erekir", "stronghold", "siege", "crossroads", "ravine", "crevice", "karst", "origin", "split") else {2})
     n = w * h
     makers = production(w, h, block, teams, raws)
     def place(i):                                    # the bottom-left tile of a building, on screen
@@ -495,7 +495,7 @@ def convert(number, name):
         for foe in foes: f.write(struct.pack("<6H", *foe))
     # the base you find already built on Erekir becomes real buildings, placed when the sector is begun
     built = []
-    if name in ("onset", "aegis", "lake", "intersect", "atlas", "basin", "marsh", "peaks", "caldera-erekir", "stronghold", "siege", "crossroads", "ravine", "crevice", "karst", "origin"):
+    if name in ("onset", "aegis", "lake", "intersect", "atlas", "basin", "marsh", "peaks", "caldera-erekir", "stronghold", "siege", "crossroads", "ravine", "crevice", "karst", "origin", "split"):
         for i, b in enumerate(block):
             if teams.get(i) != 1 or b not in NAMES or b.startswith("core"): continue
             x, y = place(i)

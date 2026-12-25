@@ -179,7 +179,7 @@ tissu phasé), tour de construction, tour à onde de choc, noyaux citadelle et a
 les toiles ne sont pas portés (le portage n'a ni brouillard ni texte libre).
 
 Quinzième tranche : le transport de charges. Constructeurs (murs et stockages), convoyeur, routeur et catapultes
-de charges, chargeur, déchargeur et déconstructeurs, chargeur de fret et point de déchargement (les objets
+de charges, chargeur, déchargeur et déconstructeurs, secteur Split, chargeur de fret et point de déchargement (les objets
 passent sans drone visible).
 
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;

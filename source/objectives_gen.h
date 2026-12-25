@@ -266,6 +266,10 @@ static const Objective OBJECTIVES_113[] = {
     {0, 0, 1, 108000, 0, 0, 0x2u, 0, {"Enemy production escalating in {0}", "La production ennemie augmente dans {0}"}},
     {0, 0, 1, 108000, 0, 0, 0x4u, 0, {"Enemy production escalating in {0}", "La production ennemie augmente dans {0}"}},
     {0, 0, 1, 72000, 0, 0, 0x8u, 0, {"Enemy production escalating in {0}", "La production ennemie augmente dans {0}"}}};
+static const Objective OBJECTIVES_114[] = {
+    {3, 18, 100, 0, 0, 0, 0x0u, 0, {"Some blocks can be picked up by the core unit.\nHover above this container, pick it up and place it onto\nthe payload loader.\n(To pick up or drop something, long-press it.)", "Certains blocs peuvent être transportés par des unités du\nnoyau.\nTransportez ce conteneur et placez-le sur le chargeur de\ncharges utiles."}},
+    {1, 210, 2, 0, 0, 0, 0x1u, 0, {"Units must be transported to the other side of the wall.\nResearch the Payload Mass Driver.\nPlace two Payload Mass Drivers, one on each side of the\nwall.", "Ces unités doivent être transportées vers l'autre côté du\nmur.\nPlacez 2 transporteurs de charges utiles, 1 de chaque côté\ndu mur."}},
+    {-1, 0, 1, 0, 0, 0, 0x2u, 0, {"Similar to the container, units can also be transported\nusing a Payload Mass Driver.\nPlace a unit fabricator adjacent to a mass driver to load\nthem,", "Similaires aux conteneurs, les unités peuvent aussi être\ntransportées en utilisant un transporteur de charges\nutiles.\nPlacez un fabricateur d'unités adjacent à un transporteur,"}}};
 static const struct { int sector, count; const Objective *list; } OBJECTIVES[] = {
     {5, 4, OBJECTIVES_5},
     {13, 3, OBJECTIVES_13},
@@ -314,4 +318,5 @@ static const struct { int sector, count; const Objective *list; } OBJECTIVES[] =
     {108, 4, OBJECTIVES_108},
     {109, 4, OBJECTIVES_109},
     {113, 5, OBJECTIVES_113},
+    {114, 3, OBJECTIVES_114},
     {-1, 0, 0}};
