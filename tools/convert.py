@@ -57,6 +57,29 @@ def family(b):
     if b in ("conveyor", "titanium-conveyor", "armored-conveyor", "plastanium-conveyor", "duct", "armored-duct"): return "items"
     return "liquid" if b in ("conduit", "pulse-conduit", "plated-conduit", "reinforced-conduit") else None
 
+def gives(name, what):
+    """Whether a block that is not a belt or a pipe hands this out."""
+    b = BLOCKS.get(name)
+    if not b or family(name): return False
+    if what == "liquid": return bool(b.get("outputsLiquid"))
+    return (bool(b.get("outputItems")) or b.get("class") in ("Drill", "BurstDrill", "BeamDrill", "WallCrafter")
+            or any(word in name for word in ("router", "junction", "bridge", "unloader", "sorter", "overflow", "underflow", "distributor")))
+
+_cover = [None, None]
+def covering(block, w, h):
+    """Every tile a building stands on, whose map only names its centre."""
+    if _cover[0] is not block:
+        tiles = {}
+        for i, name in enumerate(block):
+            if name not in BLOCKS or name == "air": continue
+            size = BLOCKS[name].get("size", 1)
+            for dy in range(size):
+                for dx in range(size):
+                    x, y = i % w - (size - 1) // 2 + dx, i // w - (size - 1) // 2 + dy
+                    if 0 <= x < w and 0 <= y < h: tiles[y * w + x] = name
+        _cover[:] = [block, tiles]
+    return _cover[1]
+
 def turned(i, block, raws, w, h):
     """The belt, duct or pipe at tile i, shaped like the game's and facing its way."""
     b = block[i]
@@ -66,7 +89,9 @@ def turned(i, block, raws, w, h):
         dx, dy = ((1, 0), (0, -1), (-1, 0), (0, 1))[side]                      # the map's y points up
         x, y = i % w + dx, i // w + dy
         j = y * w + x
-        return 0 <= x < w and 0 <= y < h and family(block[j]) == family(b) and facing(j) == (side + 2) % 4
+        if not (0 <= x < w and 0 <= y < h): return False
+        if family(block[j]) == family(b): return facing(j) == (side + 2) % 4
+        return gives(covering(block, w, h).get(j), family(b))           # a machine beside it
     back, right, left = feeds((d + 2) % 4), feeds((d + 1) % 4), feeds((d + 3) % 4)
     shape, flip = ((3, False) if back and right and left else (4, False) if right and left else (2, False) if right and back
                    else (2, True) if left and back else (1, True) if right else (1, False) if left else (0, False))

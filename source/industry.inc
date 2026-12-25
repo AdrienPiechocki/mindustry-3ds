@@ -1,6 +1,11 @@
 // Factories driven by a recipe, far pipes and pumps, and the heavy power blocks. Included by game.c. GPL-3.0.
 static const Recipe *recipeOf(int kind) { return kind != CELL_EMPTY && RECIPE_OF[kind - 1] >= 0 ? &RECIPES[RECIPE_OF[kind - 1]] : NULL; }
 bool isCrafter(int kind) { return recipeOf(kind) != NULL; }
+static bool makesItems(int kind) { const Recipe *r = recipeOf(kind); return r && (r->out != ITEM_NONE || r->results); }
+static bool makesLiquid(int kind) {
+    const Recipe *r = recipeOf(kind);
+    return r && (r->made != FLUID_NONE || r->extra != FLUID_NONE);
+}
 
 static void hurtBuilding(Game *g, int cell, float damage);
 static void sound(Game *g, int id, float x, float y);

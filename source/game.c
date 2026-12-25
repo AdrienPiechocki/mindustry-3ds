@@ -688,6 +688,8 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     return true;
 }
 
+static bool makesItems(int kind), makesLiquid(int kind);
+
 // A neighbour feeds a conveyor if it is a conveyor pointing into it, or a drill.
 static bool feeds(const Game *g, const Conveyor *c, int side) {
     int x = c->x + DX[side], y = c->y + DY[side];
@@ -698,7 +700,7 @@ static bool feeds(const Game *g, const Conveyor *c, int side) {
         || isRouter(kind) || kind == CELL_DOVERFLOW || kind == CELL_DUNDERFLOW || kind == CELL_JUNCTION || (kind >= CELL_BRIDGE && kind <= CELL_DISTRIBUTOR)
         || kind == CELL_UNLOADER || kind == CELL_DUNLOADER || kind == CELL_UNLOADPAY || kind == CELL_DECONSTRUCTOR
         || kind == CELL_SDECONSTRUCTOR || kind == CELL_CARGOPOINT || kind == CELL_ERCONTAINER || kind == CELL_ERVAULT
-        || kind == CELL_PHBRIDGE || isCrafter(kind)) return true;
+        || kind == CELL_PHBRIDGE || makesItems(kind)) return true;
     return isBelt(kind) && g->conveyors[g->index[cell]].dir == (side + 2) % 4;
 }
 
@@ -723,8 +725,9 @@ static bool feedsPipe(const Game *g, const Defense *d, int side) {
     int x = d->x + DX[side], y = d->y + DY[side];
     if (!inside(g, x, y)) return false;
     int cell = y * g->w + x, kind = g->kind[cell];
-    if (isPump(kind) || isTank(kind) || isLiquidJunction(kind) || isBridge(kind) || isCrafter(kind)
-        || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE || kind == CELL_ADVPAD || kind == CELL_LANDPAD) return true;
+    // only what gives liquid bends a pipe: not every machine beside it
+    if (isPump(kind) || isTank(kind) || isLiquidJunction(kind) || kind == CELL_BCONDUIT || kind == CELL_ERBCONDUIT
+        || kind == CELL_PHCONDUIT || kind == CELL_PYROGEN || makesLiquid(kind)) return true;
     return isConduit(kind) && g->defenses[g->index[cell]].from == (side + 2) % 4;
 }
 
