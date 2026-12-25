@@ -98,7 +98,7 @@ static bool logisticsTake(Game *g, int x, int y, int dir, int item) {
         d->item = item;
         return true;
     }
-    if (!isSorter(kind) && kind != CELL_OVERFLOW && kind != CELL_UNDERFLOW && kind != CELL_DOVERFLOW) return false;
+    if (!isSorter(kind) && kind != CELL_OVERFLOW && kind != CELL_UNDERFLOW && kind != CELL_DOVERFLOW && kind != CELL_DUNDERFLOW) return false;
     // these pass the item on at once; a ring of them must not go round for ever
     static int depth;
     if (depth >= 4) return false;

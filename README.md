@@ -167,7 +167,8 @@ qu'on leur livrerait (unités et murs), faute de transport de charges ; les unit
 collé à l'assembleur.
 
 Douzième tranche : porte blindée, murs à surtension renforcés, à bouclier (sans le bouclier) et de carbure ;
-jonction, pont, routeur et réservoirs renforcés ; conteneur, coffre et déchargeur d'Erekir ; incinérateur à scories.
+jonction, pont, routeur et réservoirs renforcés ; conduit blindé, convoyeur et routeur à surtension,
+sous-déversoir ; conteneur, coffre et déchargeur d'Erekir ; incinérateur à scories.
 
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.
