@@ -113,6 +113,15 @@ ducts = [sprite(f"duct-top-{t}") for t in range(5) for k in range(4)] + [flipped
 def first(name):
     return next(k for k in (f"{name}-preview", name, f"{name}-bottom", f"{name}-0-0", f"{name}1", f"{name}-top-0") if k in files)
 
+def stacked_art(under, over):                      # a block the game draws in layers
+    key = f"{under}+{over}"
+    if key not in index:
+        im = images[sprite(under)].copy()
+        im.alpha_composite(images[sprite(over)])
+        index[key] = len(images)
+        images.append(im)
+    return index[key]
+
 # the game's own icon font, for the category buttons
 from PIL import ImageDraw, ImageFont
 font = ImageFont.truetype(str(repo / "core/assets/fonts/icon.ttf"), 16)
@@ -138,7 +147,7 @@ def logo():
 
 MORE_UNITS = ("poly", "mega", "quad", "oct", "quasar", "vela", "corvus", "antumbra", "eclipse", "scepter", "reign",
               "arkyid", "toxopid", "risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires",
-              "navanax", "mono", "stell", "elude", "merui", "avert")
+              "navanax", "mono", "stell", "elude", "merui", "avert", "locus", "cleroi")
 ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_LOGO": [logo()],
        # campaign, custom game, load, editor, settings, about, quit
@@ -266,6 +275,9 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_TUBIG": [sprite(first("tungsten-wall-large"))], "SPR_DIFFUSE": [sprite(first("diffuse"))],
        "SPR_SHIPFAB": [sprite(first("ship-fabricator"))],
        "SPR_MECHFAB": [sprite(first("mech-fabricator"))],
+       "SPR_ELECTROLYZER": [stacked_art("electrolyzer-bottom", "electrolyzer")],
+       "SPR_TANKREFAB": [stacked_art("tank-refabricator", "tank-refabricator-top")],
+       "SPR_MECHREFAB": [stacked_art("mech-refabricator", "mech-refabricator-top")],
        "SPR_RPIPE": [sprite(f"reinforced-conduit-top-{t}") for t in range(5)] + [flipped(f"reinforced-conduit-top-{t}") for t in (1, 2)],
        "SPR_EXPONENTIAL": [sprite(first("exponential-reconstructor"))],
        "SPR_TETRATIVE": [sprite(first("tetrative-reconstructor"))],
@@ -371,7 +383,7 @@ def production(w, h, block, teams, raws):
 def convert(number, name):
     teams, raws = {}, {}
     w, h, floor, ore, block = msav.read(msav.map_of(repo, out, name), teams, raws)
-    ENEMIES.clear(); ENEMIES.update({2, 3} if name in ("onset", "aegis", "lake", "intersect") else {2})
+    ENEMIES.clear(); ENEMIES.update({2, 3} if name in ("onset", "aegis", "lake", "intersect", "atlas") else {2})
     n = w * h
     makers = production(w, h, block, teams, raws)
     def place(i):                                    # the bottom-left tile of a building, on screen
@@ -410,7 +422,7 @@ def convert(number, name):
         for foe in foes: f.write(struct.pack("<6H", *foe))
     # the base you find already built on Erekir becomes real buildings, placed when the sector is begun
     built = []
-    if name in ("onset", "aegis", "lake", "intersect"):
+    if name in ("onset", "aegis", "lake", "intersect", "atlas"):
         for i, b in enumerate(block):
             if teams.get(i) != 1 or b not in NAMES or b.startswith("core"): continue
             x, y = place(i)

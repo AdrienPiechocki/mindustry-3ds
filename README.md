@@ -22,7 +22,7 @@ restent sous cette licence. Version d'origine : commit 40da004 (contenu 160.9). 
 - L'eau accélère les foreuses et refroidit les tourelles. L'arbre de recherche défile avec le stick.
 - Arbre de recherche (coûts du jeu) et sauvegarde sur la carte SD (`/3ds/mindustry-3ds/`).
 
-Pas encore : la suite d'Erekir après Intersect, les autres liquides que l'eau, les unités navales alliées, plastanium, phase et surge.
+Pas encore : la suite d'Erekir après Atlas, les autres liquides que l'eau, les unités navales alliées, plastanium, phase et surge.
 La foreuse laser marche sans courant, et les reconstructeurs transforment une unité à distance.
 Dans les attaques, les tourelles ennemies ne manquent jamais de munitions. Sur Naval Fortress, les noyaux ennemis ne s'atteignent que par les airs.
 Écarts avec le jeu : un seul noyau par carte, les Nova ne soignent pas et les ennemis ne se noient pas en eau profonde.
@@ -140,6 +140,10 @@ déjà construite à l'arrivée sur Aegis et Lake fonctionne.
 
 Quatrième tranche : secteur Intersect (après Lake), fabricateur de robots (Merui, dont les pattes franchissent les
 murs), unité volante Avert dans les vagues. Les gaz (ozone, hydrogène) ne viennent qu'aux secteurs suivants.
+
+Cinquième tranche : secteur Atlas, électrolyseur (hydrogène à partir d'eau ; l'ozone n'est pas produit),
+refabricateurs de chars (Stell → Locus) et de robots (Merui → Cleroi). Le refabricateur de vaisseaux attend
+l'oxyde.
 
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.

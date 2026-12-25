@@ -174,6 +174,8 @@ int factoryPlan(const Game *g, const Defense *d) {
     int kind = g->kind[d->y * g->w + d->x];
     if (factoryChoices(kind))                             // the one it was set to
         return (kind == CELL_FACTORY ? GROUND_PLAN : kind == CELL_AIR ? AIR_PLAN : kind == CELL_TANKFAB ? TANKFAB_PLAN : kind == CELL_SHIPFAB ? SHIPFAB_PLAN : kind == CELL_MECHFAB ? MECHFAB_PLAN : NAVAL_PLAN) + d->ammo % factoryChoices(kind);
+    if (kind == CELL_TANKREFAB) return TANKREFAB_PLAN;
+    if (kind == CELL_MECHREFAB) return MECHREFAB_PLAN;
     int first = kind == CELL_ADDITIVE ? ADDITIVE_PLAN : kind == CELL_MULTI ? MULTIPLICATIVE_PLAN
               : kind == CELL_EXPONENTIAL ? EXPONENTIAL_PLAN : TETRATIVE_PLAN;
     int count = kind == CELL_ADDITIVE ? ADDITIVE_PLANS : kind == CELL_MULTI ? MULTIPLICATIVE_PLANS
@@ -202,8 +204,8 @@ static void tickFactories(Game *g) {
                 if (g->allies[k].type == p->from) old = k;
             if (old < 0) continue;
         } else if (g->allyCount >= MAX_ALLIES) continue;
-        float use = p->liquid * d->angle;                               // the big ones drink cryofluid
-        if (use > 0 && (g->fluid[cell] != FLUID_CRYO || g->liquid[cell] < use)) continue;
+        float use = p->liquid * d->angle;          // the big ones drink cryofluid, Erekir's hydrogen
+        if (use > 0 && (g->fluid[cell] != factoryFluid(kind) || g->liquid[cell] < use)) continue;
         if (use > 0) g->liquid[cell] -= use;
         d->progress += d->angle * SECTORS[g->sector].unitSpeed;       // angle: share of the power
         if (d->progress < p->ticks) continue;

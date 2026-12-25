@@ -1289,7 +1289,8 @@ static void testUnits(void) {
         const UnitPlan *p = &PLANS[i];
         int tool = i < AIR_PLAN ? TOOL_FACTORY : i < NAVAL_PLAN ? TOOL_AIR : i < TANKFAB_PLAN ? TOOL_NAVAL : i < SHIPFAB_PLAN ? TOOL_TANKFAB : i < MECHFAB_PLAN ? TOOL_SHIPFAB : i < ADDITIVE_PLAN ? TOOL_MECHFAB
                  : i < MULTIPLICATIVE_PLAN ? TOOL_ADDITIVE : i < EXPONENTIAL_PLAN ? TOOL_MULTI
-                 : i < TETRATIVE_PLAN ? TOOL_EXPONENTIAL : TOOL_TETRATIVE;
+                 : i < TETRATIVE_PLAN ? TOOL_EXPONENTIAL : i < TANKREFAB_PLAN ? TOOL_TETRATIVE
+                 : i < MECHREFAB_PLAN ? TOOL_TANKREFAB : TOOL_MECHREFAB;
         field();
         for (int k = 1; k < ITEM_COUNT; k++) g.inventory[k] = 100000;
         memset(sea, tool == TOOL_NAVAL ? 0x40 : 0, sizeof sea);
@@ -1306,7 +1307,7 @@ static void testUnits(void) {
             g.allyCount = 1;
         }
         for (int k = 0; k < 4; k++) if (p->amount[k]) d->held[p->item[k]] = p->amount[k];
-        if (p->liquid > 0) g.fluid[30 * 64 + 20] = FLUID_CRYO;
+        if (p->liquid > 0) g.fluid[30 * 64 + 20] = i < TANKREFAB_PLAN ? FLUID_CRYO : FLUID_HYDROGEN;
         int t = 0;
         for (; t < p->ticks * 3 + 60; t++) {
             if (p->liquid > 0) g.liquid[30 * 64 + 20] = 30;

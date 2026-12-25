@@ -57,7 +57,8 @@ static bool isTank(int kind) { return kind == CELL_LROUTER || kind == CELL_LCONT
 bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL || kind == CELL_LDRILL || kind == CELL_BLASTDRILL; }
 bool isFactory(int kind) {
     return kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_ADDITIVE || kind == CELL_MULTI
-        || kind == CELL_NAVAL || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE || kind == CELL_TANKFAB || kind == CELL_SHIPFAB || kind == CELL_MECHFAB;
+        || kind == CELL_NAVAL || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE || kind == CELL_TANKFAB || kind == CELL_SHIPFAB || kind == CELL_MECHFAB
+        || kind == CELL_TANKREFAB || kind == CELL_MECHREFAB;
 }
 // Ships are built on the water.
 static bool onWater(int tool) { return tool == TOOL_PUMP || tool == TOOL_RPUMP || tool == TOOL_IPUMP || tool == TOOL_NAVAL; }

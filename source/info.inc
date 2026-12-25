@@ -94,6 +94,8 @@ static void planRange(int kind, int *first, int *count) {
     case CELL_EXPONENTIAL: *first = EXPONENTIAL_PLAN; *count = EXPONENTIAL_PLANS; break;
     case CELL_SHIPFAB: *first = SHIPFAB_PLAN; *count = SHIPFAB_PLANS; break;
     case CELL_MECHFAB: *first = MECHFAB_PLAN; *count = MECHFAB_PLANS; break;
+    case CELL_TANKREFAB: *first = TANKREFAB_PLAN; *count = TANKREFAB_PLANS; break;
+    case CELL_MECHREFAB: *first = MECHREFAB_PLAN; *count = MECHREFAB_PLANS; break;
     case CELL_TANKFAB: *first = TANKFAB_PLAN; *count = TANKFAB_PLANS; break;
     default: *first = TETRATIVE_PLAN; *count = TETRATIVE_PLANS; break;
     }
@@ -166,8 +168,8 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
         recipe(sheet, y, (int[]){ITEM_COAL}, (int[]){PRESS_COAL}, 1, ITEM_GRAPHITE, PRESS_TIME);
     } else if (isCrafter(kind)) {                            // whatever the recipe says
         const Recipe *r = &RECIPES[RECIPE_OF[tool]];
-        static const char *const LIQUID[2][FLUID_COUNT] = {{"", "water", "oil", "slag", "cryofluid"},
-                                                           {"", "eau", "pétrole", "scories", "cryofluide"}};
+        static const char *const LIQUID[2][FLUID_COUNT] = {{"", "water", "oil", "slag", "cryofluid", "hydrogen"},
+                                                           {"", "eau", "pétrole", "scories", "cryofluide", "hydrogène"}};
         int inputs = 0;
         while (inputs < 4 && r->in[inputs]) inputs++;
         if (r->out) {

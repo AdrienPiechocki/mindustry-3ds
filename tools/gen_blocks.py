@@ -25,7 +25,8 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "core-foundation", "core-nucleus", "advanced-launch-pad", "landing-pad", "interplanetary-accelerator", "mass-driver", "plastanium-conveyor",
          "duct", "duct-router", "duct-bridge", "overflow-duct", "plasma-bore", "cliff-crusher", "turbine-condenser", "beam-node",
          "beryllium-wall", "beryllium-wall-large", "breach", "silicon-arc-furnace", "tank-fabricator",
-         "reinforced-conduit", "vent-condenser", "impact-drill", "tungsten-wall", "tungsten-wall-large", "diffuse", "ship-fabricator", "mech-fabricator"]
+         "reinforced-conduit", "vent-condenser", "impact-drill", "tungsten-wall", "tungsten-wall-large", "diffuse", "ship-fabricator", "mech-fabricator", "electrolyzer", "tank-refabricator",
+         "mech-refabricator"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod",
          "beryllium", "tungsten", "oxide", "carbide"]     # ids from 1
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
@@ -81,7 +82,7 @@ out.append(f"#define FLAK_DELAY {int(ammo['scatter']['lead']['explodeDelay'])}")
 UNIT_NAMES = ["dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar",
               "poly", "mega", "quad", "oct", "quasar", "vela", "corvus", "antumbra", "eclipse", "scepter", "reign",
               "arkyid", "toxopid", "risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires",
-              "navanax", "mono", "stell", "elude", "merui", "avert"]
+              "navanax", "mono", "stell", "elude", "merui", "avert", "locus", "cleroi"]
 NAVAL = ("risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires", "navanax")
 # bullet speeds of the first units, as tuned for them; the others come from their first weapon
 SPEEDS = {"mace": 0.525, "nova": 0.65, "spiroct": 2.0, "pulsar": 2.0, "fortress": 0.25}
@@ -233,7 +234,8 @@ FACTORIES = ["ground-factory", "air-factory", "naval-factory", "tank-fabricator"
 for block in FACTORIES:
     for p in blocks[block]["plans"]:
         plan_of(block, "-1", p["unit"], int(p["time"]), p["requirements"])
-RECONSTRUCTORS = ["additive-reconstructor", "multiplicative-reconstructor", "exponential-reconstructor", "tetrative-reconstructor"]
+RECONSTRUCTORS = ["additive-reconstructor", "multiplicative-reconstructor", "exponential-reconstructor", "tetrative-reconstructor",
+                  "tank-refabricator", "mech-refabricator"]
 for block in RECONSTRUCTORS:
     for source, unit in blocks[block]["upgrades"]:
         plan_of(block, f"UNIT_{source.upper()}", unit, int(blocks[block]["constructTime"]), upgrade(block))
@@ -242,7 +244,7 @@ out.append("static const UnitPlan PLANS[PLAN_COUNT] = {     // the factories' ch
 out += plans
 out.append("};")
 for block in FACTORIES + RECONSTRUCTORS:
-    key = block.replace("-factory", "").replace("-reconstructor", "").replace("tank-fabricator", "tankfab").replace("ship-fabricator", "shipfab").replace("mech-fabricator", "mechfab").upper()
+    key = block.replace("-factory", "").replace("-reconstructor", "").replace("tank-fabricator", "tankfab").replace("ship-fabricator", "shipfab").replace("mech-fabricator", "mechfab").replace("-refabricator", "refab").upper()
     out.append(f"#define {key}_PLAN {ranges[block][0]}")
     out.append(f"#define {key}_PLANS {ranges[block][1]}")
     out.append(f"#define {key}_LIQUID ((float){blocks[block].get('liquidCapacity', 0):g})")
@@ -347,10 +349,10 @@ for key, name in (("POINT", "repair-point"), ("REPAIRTURRET", "repair-turret")):
 # factories with several inputs, or a liquid
 for key, name in (("WAVE", "wave"), ("TSUNAMI", "tsunami")):
     out.append(f"#define {key}_LIQUID ((float){blocks[name]['liquidCapacity']:g})")
-FLUIDS = {"water": "FLUID_WATER", "oil": "FLUID_OIL", "slag": "FLUID_SLAG", "cryofluid": "FLUID_CRYO"}
+FLUIDS = {"water": "FLUID_WATER", "oil": "FLUID_OIL", "slag": "FLUID_SLAG", "cryofluid": "FLUID_CRYO", "hydrogen": "FLUID_HYDROGEN"}
 RECIPES = ["plastanium-compressor", "surge-smelter", "phase-weaver", "oil-extractor", "pyratite-mixer", "blast-mixer", "cultivator",
            "spore-press", "coal-centrifuge", "multi-press", "silicon-crucible", "pulverizer", "melter", "separator", "disassembler",
-           "cryofluid-mixer", "water-extractor", "silicon-arc-furnace", "vent-condenser"]
+           "cryofluid-mixer", "water-extractor", "silicon-arc-furnace", "vent-condenser", "electrolyzer"]
 out.append("typedef struct { int in[4], need[4]; int fluid; float use, power; int ticks, out, count, made; float rate, hold;")
 out.append("                 int results, result[4], weight[4]; } Recipe;")
 out.append(f"static const Recipe RECIPES[{len(RECIPES)}] = {{")
@@ -361,7 +363,11 @@ for n in RECIPES:
     pairs = [(f"ITEM_{ident(s['item'])}", s["amount"]) for s in stacks] + [("ITEM_NONE", 0)] * 4
     liquid = cons.get("ConsumeLiquid")
     made = b.get("outputLiquid")
+    if n == "electrolyzer": made = None
     rate, fluid = (made["amount"], FLUIDS[made["liquid"]]) if made else (0, "FLUID_NONE")
+    if n == "electrolyzer":                             # the ozone has no use here and is let go
+        out_of = next(x for x in b["outputLiquids"] if x["liquid"] == "hydrogen")
+        rate, fluid = out_of["amount"], "FLUID_HYDROGEN"
     if n == "oil-extractor": rate, fluid = b["pumpAmount"], "FLUID_OIL"
     if n == "water-extractor": rate, fluid = b["pumpAmount"], "FLUID_WATER"
     item = b.get("outputItem")

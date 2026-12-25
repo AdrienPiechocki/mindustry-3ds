@@ -14,6 +14,8 @@ static float liquidRoom(int kind) {
     case CELL_LTANK: return LTANK_LIQUID;
     case CELL_EXPONENTIAL: return EXPONENTIAL_LIQUID;
     case CELL_TETRATIVE: return TETRATIVE_LIQUID;
+    case CELL_TANKREFAB: return TANKREFAB_LIQUID;
+    case CELL_MECHREFAB: return MECHREFAB_LIQUID;
     case CELL_ADVPAD: return ADVPAD_LIQUID;
     case CELL_LANDPAD: return LANDING_LIQUID;
     case CELL_DIFF: return DIFF_LIQUID;
@@ -39,12 +41,17 @@ static float liquidRoom(int kind) {
 // Water cools a turret or a drill; cryofluid does it better.
 static float coolantOf(int fluid) { return fluid == FLUID_WATER ? 1 : fluid == FLUID_CRYO ? 2.25f : 0; }
 
+static int factoryFluid(int kind) {
+    return kind == CELL_TANKREFAB || kind == CELL_MECHREFAB ? FLUID_HYDROGEN : FLUID_CRYO;
+}
+
 // Whether a block takes this liquid: pipes take any, the rest what they burn or cool with.
 static bool takes(int kind, int fluid) {
     if (isConduit(kind) || isTank(kind) || isBridge(kind) || kind == CELL_WAVE || kind == CELL_TSUNAMI) return true;
     const Recipe *r = recipeOf(kind);
     if (r) return fluid == r->fluid;
     if (kind == CELL_ADVPAD) return fluid == FLUID_OIL;
+    if (kind == CELL_TANKREFAB || kind == CELL_MECHREFAB) return fluid == factoryFluid(kind);
     if (kind == CELL_IMPACTDRILL) return fluid == FLUID_WATER;
     if (kind == CELL_DIFF || kind == CELL_REACTOR || kind == CELL_IMPACT || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE)
         return fluid == FLUID_CRYO;
