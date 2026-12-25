@@ -238,7 +238,7 @@ static const Objective OBJECTIVES_105[] = {
     {-1, 0, 1, 0, 0, 0, 0x4u, 0, {"", ""}},
     {1, 196, 1, 0, 0, 0, 0x8u, 0, {"", ""}},
     {3, 18, 50, 0, 0, 0, 0x0u, 0, {"", ""}},
-    {-1, 0, 2, 0, 0, 0, 0x1u, 0, {"", ""}},
+    {1, 200, 2, 0, 0, 0, 0x1u, 0, {"", ""}},
     {0, 0, 1, 10800, 0, 0, 0x20u, 0, {"Enemies approaching in {0}", "Arrivée des ennemis dans {0}"}},
     {2, 38, 1, 0, 0, 0, 0x2u, 0, {"", ""}}};
 static const Objective OBJECTIVES_107[] = {

@@ -174,6 +174,10 @@ Treizième tranche : grande foreuse à plasma, foreuse à éruption, grand broye
 chambre de combustion, générateur à pyrolyse, réacteur à flux (à chauffer) et réacteur néoplasique (le néoplasme
 qu'il rejette disparaît).
 
+Quatorzième tranche : tour et liaison à faisceau, tour de réparation, projecteur régénérant (sans le bonus au
+tissu phasé), tour de construction, tour à onde de choc, noyaux citadelle et acropole. Le radar, les messages et
+les toiles ne sont pas portés (le portage n'a ni brouillard ni texte libre).
+
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.
 

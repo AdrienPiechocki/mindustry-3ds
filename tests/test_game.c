@@ -1705,6 +1705,19 @@ static void testRules(void) {
 
 // the big drills and the generators: fed, they mine and make power
 static void testErekirWorks(void) {
+    // a build tower finishes what the drone is too far from
+    field();
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 100000;
+    build(TOOL_BUILDTOWER, 40, 40, 0);
+    g.timed = true;
+    build(TOOL_SHOCKTOWER, 45, 40, 0);
+    assert(!gameReady(&g, 40 * 64 + 45));
+    for (int t = 0; t < 3000 && !gameReady(&g, 40 * 64 + 45); t++) {
+        g.fluid[40 * 64 + 40] = FLUID_NITROGEN; g.liquid[40 * 64 + 40] = 10;
+        g.defenses[g.index[40 * 64 + 40]].item = 1000;
+        gameTick(&g);
+    }
+    assert(gameReady(&g, 40 * 64 + 45));
     field();
     uint8_t *ground = (uint8_t *)g.tiles;
     for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 100000;

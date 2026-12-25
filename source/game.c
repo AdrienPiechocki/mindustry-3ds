@@ -217,6 +217,13 @@ static const int PLACE_SOUNDS[3] = {SND_BLOCK_PLACE_1, SND_BLOCK_PLACE_2, SND_BL
 static int bySize(const int *sounds, int size) { return sounds[size < 3 ? size - 1 : 2]; }
 
 // The drone works on the oldest block within reach, one at a time.
+static void finishBuilding(Game *g, int cell) {
+    if (g->removing[cell]) erase(g, cell, true);
+    else sound(g, bySize(PLACE_SOUNDS, sizeOf(g->kind[cell])), cell % g->w, cell / g->w);
+    compactPending(g);
+    g->pathDirty = true;
+}
+
 static void tickBuilding(Game *g) {
     g->building = -1;
     if (g->drone.respawn) return;
@@ -225,12 +232,7 @@ static void tickBuilding(Game *g) {
         if (!g->todo[cell]) continue;
         if (hypotf(cell % g->w + 0.5f - g->drone.x, cell / g->w + 0.5f - g->drone.y) > BUILD_RANGE) continue;
         g->building = cell;
-        if (--g->todo[cell] == 0) {
-            if (g->removing[cell]) erase(g, cell, true);
-            else sound(g, bySize(PLACE_SOUNDS, sizeOf(g->kind[cell])), cell % g->w, cell / g->w);
-            compactPending(g);
-            g->pathDirty = true;
-        }
+        if (--g->todo[cell] == 0) finishBuilding(g, cell);
         return;
     }
 }
@@ -870,6 +872,7 @@ void gameTick(Game *g) {
         else if (kind == CELL_BRIDGE || (kind == CELL_PHBRIDGE && b->item > 0)) tickBridge(g, b);
         else if (kind >= CELL_ADVPAD && kind <= CELL_MASSDRIVER) tickTransfer(g, b, kind);
         else if (isCrafter(kind)) tickRecipe(g, b, kind);
+        else if (kind >= CELL_UNITTOWER && kind <= CELL_SHOCKTOWER) tickTower(g, b, kind);
         else if (kind >= CELL_MENDPRO && kind <= CELL_REPAIRTURRET) tickDefense(g, b, kind);
         else if (kind == CELL_UNLOADER || kind == CELL_DUNLOADER) tickUnloader(g, b);
         else if (kind == CELL_SLAGINCINERATOR) g->liquid[b->y * g->w + b->x] = fmaxf(0, g->liquid[b->y * g->w + b->x] - 0.01f);

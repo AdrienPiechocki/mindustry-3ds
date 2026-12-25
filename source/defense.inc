@@ -69,6 +69,70 @@ static void repairUnits(Game *g, Defense *d, float cx, float cy, float range, fl
     }
 }
 
+// Erekir's towers: each burns its own gas while it works; progress paces it.
+static bool towerGas(Game *g, const Defense *d, int fluid, float amount) {
+    int cell = d->y * g->w + d->x;
+    if (g->fluid[cell] != fluid || g->liquid[cell] < amount) return false;
+    g->liquid[cell] -= amount;
+    return true;
+}
+
+static void finishBuilding(Game *g, int cell);
+static void tickTower(Game *g, Defense *d, int kind) {
+    float share = d->item / 1000.0f;                      // the power it gets
+    if (share <= 0) return;
+    float cx = d->x + gameSize(kind - 1) * 0.5f, cy = d->y + 1 - gameSize(kind - 1) * 0.5f;
+    if (kind == CELL_UNITTOWER) {
+        bool hurt = false;
+        for (int i = 0; i < g->allyCount; i++) {
+            Unit *u = &g->allies[i];
+            float full = unitHealth(u->type, u->effect);
+            if (u->hp < full && hypotf(u->x - cx, u->y - cy) <= UNITTOWER_RANGE) hurt = true;
+        }
+        if (!hurt || !towerGas(g, d, FLUID_OZONE, UNITTOWER_USE * share)) return;
+        for (int i = 0; i < g->allyCount; i++) {
+            Unit *u = &g->allies[i];
+            if (hypotf(u->x - cx, u->y - cy) <= UNITTOWER_RANGE)
+                u->hp = fminf(u->hp + UNITTOWER_HEAL * share, unitHealth(u->type, u->effect));
+        }
+    } else if (kind == CELL_REGEN) {
+        if (!towerGas(g, d, FLUID_HYDROGEN, REGEN_USE * share) || (d->progress += share) < 30) return;
+        d->progress -= 30;
+        for (int y = d->y - 1 - REGEN_RANGE / 2; y <= d->y - 1 + REGEN_RANGE / 2; y++)
+            for (int x = d->x + 1 - REGEN_RANGE / 2; x <= d->x + 1 + REGEN_RANGE / 2; x++) {
+                if (!inside(g, x, y)) continue;
+                int cell = y * g->w + x;
+                if (g->kind[cell] == CELL_EMPTY || anchor(g, cell) != cell || g->damage[cell] <= 0) continue;
+                float left = g->damage[cell] - BLOCKS[toolOf(g->kind[cell])].health * REGEN_HEAL * 30;
+                g->damage[cell] = left > 0 ? left : 0;
+            }
+    } else if (kind == CELL_BUILDTOWER) {
+        for (int i = 0; i < g->pendingCount; i++) {
+            int cell = g->pending[i];
+            if (!g->todo[cell] || hypotf(cell % g->w + 0.5f - cx, cell / g->w + 0.5f - cy) > BUILDTOWER_RANGE) continue;
+            if (!towerGas(g, d, FLUID_NITROGEN, BUILDTOWER_USE * share)) return;
+            for (d->progress += BUILDTOWER_SPEED * share; d->progress >= 1 && g->todo[cell]; d->progress -= 1)
+                if (--g->todo[cell] == 0) finishBuilding(g, cell);
+            return;
+        }
+    } else if (kind == CELL_SHOCKTOWER) {                 // wears down every shot coming in
+        if (d->progress < SHOCKTOWER_RELOAD) d->progress += share;
+        if (d->progress < SHOCKTOWER_RELOAD) return;
+        bool near = false;
+        for (int i = 0; i < g->bulletCount; i++)
+            near = near || (g->bullets[i].enemy && g->bullets[i].damage > 0
+                            && hypotf(g->bullets[i].x - cx, g->bullets[i].y - cy) <= SHOCKTOWER_RANGE);
+        if (!near || !towerGas(g, d, FLUID_CYANOGEN, SHOCKTOWER_USE * SHOCKTOWER_RELOAD)) return;
+        d->progress = 0;
+        for (int i = 0; i < g->bulletCount; i++) {
+            Bullet *b = &g->bullets[i];
+            if (!b->enemy || b->damage <= 0 || hypotf(b->x - cx, b->y - cy) > SHOCKTOWER_RANGE) continue;
+            if (b->damage > SHOCKTOWER_DAMAGE) b->damage -= SHOCKTOWER_DAMAGE;
+            else g->bullets[i--] = g->bullets[--g->bulletCount];
+        }
+    }
+}
+
 // The force projector's shield: false once it is broken. progress is the damage it has taken.
 static bool shieldUp(const Game *g, const Defense *d) {
     return g->kind[d->y * g->w + d->x] == CELL_FORCE && !d->next && d->item > 0 && !g->todo[d->y * g->w + d->x];

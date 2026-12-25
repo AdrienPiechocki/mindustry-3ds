@@ -1,8 +1,12 @@
 // Core upgrades, launch and landing pads, mass drivers and the accelerator. Included by game.c. GPL-3.0.
 static const int CORE_CAP[3] = {4000, 9000, 13000}, CORE_HP[3] = {1100, 3500, 6000};
-int gameCoreMax(const Game *g) { return SECTORS[g->sector].planet ? BASTION_HEALTH : CORE_HP[g->coreLevel]; }
-int gameCoreCapacity(const Game *g) { return SECTORS[g->sector].planet ? BASTION_CAPACITY : CORE_CAP[g->coreLevel]; }
-static int coreLevelOf(int tool) { return tool == TOOL_FOUNDATION ? 1 : tool == TOOL_NUCLEUS ? 2 : 0; }
+static const int ER_CORE_CAP[3] = {BASTION_CAPACITY, CITADEL_CAPACITY, ACROPOLIS_CAPACITY},
+                 ER_CORE_HP[3] = {BASTION_HEALTH, CITADEL_HEALTH, ACROPOLIS_HEALTH};
+int gameCoreMax(const Game *g) { return SECTORS[g->sector].planet ? ER_CORE_HP[g->coreLevel] : CORE_HP[g->coreLevel]; }
+int gameCoreCapacity(const Game *g) { return SECTORS[g->sector].planet ? ER_CORE_CAP[g->coreLevel] : CORE_CAP[g->coreLevel]; }
+static int coreLevelOf(int tool) {
+    return tool == TOOL_FOUNDATION || tool == TOOL_CITADEL ? 1 : tool == TOOL_NUCLEUS || tool == TOOL_ACROPOLIS ? 2 : 0;
+}
 
 static int heldTotal(const Defense *d) {
     int n = 0;

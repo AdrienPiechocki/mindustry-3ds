@@ -50,6 +50,10 @@ static float powerUse(int kind) {
     case CELL_ADVPAD: return ADVPAD_POWER;
     case CELL_BORE: return BORE_POWER;
     case CELL_LBORE: return LBORE_POWER;
+    case CELL_UNITTOWER: return UNITTOWER_POWER;
+    case CELL_REGEN: return REGEN_POWER;
+    case CELL_BUILDTOWER: return BUILDTOWER_POWER;
+    case CELL_SHOCKTOWER: return SHOCKTOWER_POWER;
     case CELL_LCRUSHER: return LCRUSHER_POWER;
     case CELL_ERUPTION: return ERUPTION_POWER;
     case CELL_CRUSHER: return CRUSHER_POWER;
@@ -63,8 +67,8 @@ static float powerUse(int kind) {
 static bool usesPower(int kind) { return kind == CELL_NODE || kind == CELL_GENERATOR || kind == CELL_MENDER
     || kind == CELL_STEAM || kind == CELL_KILN || kind == CELL_SMELTER || kind == CELL_ARC || kind == CELL_LANCER || isFactory(kind)
     || kind == CELL_BATTERY || kind == CELL_BIGBATTERY || kind == CELL_BIGNODE || kind == CELL_SOLAR || kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR
-    || kind == CELL_BIGSOLAR || kind == CELL_SURGETOWER || kind == CELL_CONDENSER || kind == CELL_BEAMNODE || genOf(kind) || powerUse(kind) > 0; }
-static float nodeRange(int kind) { return kind == CELL_NODE ? NODE_RANGE : kind == CELL_BIGNODE ? BIG_NODE_RANGE : kind == CELL_SURGETOWER ? SURGETOWER_RANGE : kind == CELL_BEAMNODE ? BEAM_RANGE : 0; }
+    || kind == CELL_BIGSOLAR || kind == CELL_SURGETOWER || kind == CELL_CONDENSER || kind == CELL_BEAMNODE || genOf(kind) || kind == CELL_BEAMTOWER || kind == CELL_BEAMLINK || powerUse(kind) > 0; }
+static float nodeRange(int kind) { return kind == CELL_NODE ? NODE_RANGE : kind == CELL_BIGNODE ? BIG_NODE_RANGE : kind == CELL_SURGETOWER ? SURGETOWER_RANGE : kind == CELL_BEAMNODE ? BEAM_RANGE : kind == CELL_BEAMTOWER ? BEAMTOWER_RANGE : 0; }
 static int gap(int a0, int a1, int b0, int b1) { return a0 > b1 ? a0 - b1 : b0 > a1 ? b0 - a1 : 0; }
 
 // As in the game: touching blocks share power, and a node reaches any power block around it.
@@ -75,6 +79,7 @@ bool powerLinked(const Game *g, const Defense *a, const Defense *b) {
     int sa = sizeOf(ka), sb = sizeOf(kb);
     int dx = gap(a->x, a->x + sa - 1, b->x, b->x + sb - 1), dy = gap(a->y - sa + 1, a->y, b->y - sb + 1, b->y);
     if (dx + dy == 1) return true;
+    if (ka == CELL_BEAMLINK && kb == CELL_BEAMLINK) return dx * dx + dy * dy <= BEAMLINK_RANGE * BEAMLINK_RANGE;
     float range = nodeRange(ka) > nodeRange(kb) ? nodeRange(ka) : nodeRange(kb);
     return dx * dx + dy * dy <= range * range;
 }

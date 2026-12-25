@@ -32,7 +32,8 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "prime-refabricator", "tank-assembler", "ship-assembler", "mech-assembler", "basic-assembler-module",
          "blast-door", "reinforced-surge-wall", "reinforced-surge-wall-large", "shielded-wall", "carbide-wall", "carbide-wall-large", "reinforced-liquid-junction", "reinforced-bridge-conduit", "reinforced-liquid-router", "reinforced-liquid-container", "reinforced-liquid-tank", "reinforced-container", "reinforced-vault", "duct-unloader", "slag-incinerator",
          "armored-duct", "surge-conveyor", "surge-router", "underflow-duct",
-         "large-plasma-bore", "eruption-drill", "large-cliff-crusher", "chemical-combustion-chamber", "pyrolysis-generator", "flux-reactor", "neoplasia-reactor"]
+         "large-plasma-bore", "eruption-drill", "large-cliff-crusher", "chemical-combustion-chamber", "pyrolysis-generator", "flux-reactor", "neoplasia-reactor",
+         "beam-tower", "beam-link", "unit-repair-tower", "regen-projector", "build-tower", "shockwave-tower", "core-citadel", "core-acropolis"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod",
          "beryllium", "tungsten", "oxide", "carbide"]     # ids from 1
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
@@ -473,6 +474,32 @@ out.append(f"#define BEAM_RANGE ((float){blocks['beam-node']['range']:g})")
 out.append(f"#define DUCT_BRIDGE_RANGE {int(blocks['duct-bridge']['range'])}")
 out.append(f"#define BASTION_HEALTH {int(blocks['core-bastion']['health'])}")
 out.append(f"#define BASTION_CAPACITY {int(blocks['core-bastion']['itemCapacity'])}")
+for key, name in (("CITADEL", "core-citadel"), ("ACROPOLIS", "core-acropolis")):
+    out.append(f"#define {key}_HEALTH {int(blocks[name]['health'])}")
+    out.append(f"#define {key}_CAPACITY {int(blocks[name]['itemCapacity'])}")
+def use_of(name, liquid):
+    for c in blocks[name]["consumers"]:
+        if c["class"] == "ConsumeLiquid" and c["liquid"] == liquid: return c["amount"]
+        for l in c.get("liquids", []):
+            if l["liquid"] == liquid: return l["amount"]
+    raise KeyError(name)
+for key, name, liquid in (("UNITTOWER", "unit-repair-tower", "ozone"), ("REGEN", "regen-projector", "hydrogen"),
+                          ("BUILDTOWER", "build-tower", "nitrogen"), ("SHOCKTOWER", "shockwave-tower", "cyanogen")):
+    b = blocks[name]
+    out.append(f"#define {key}_POWER ((float){next(c['usage'] for c in b['consumers'] if c['class'] == 'ConsumePower'):g})")
+    out.append(f"#define {key}_USE ((float){use_of(name, liquid):.7f})")
+    out.append(f"#define {key}_LIQUID ((float){b.get('liquidCapacity') or 20:g})")
+out.append(f"#define UNITTOWER_RANGE ((float){blocks['unit-repair-tower']['range'] / 8:g})")
+out.append(f"#define UNITTOWER_HEAL ((float){blocks['unit-repair-tower']['healAmount']:g})")
+out.append(f"#define REGEN_RANGE {int(blocks['regen-projector']['range'])}")
+out.append(f"#define REGEN_HEAL ((float){blocks['regen-projector']['healPercent'] / 100:.7f})")
+out.append(f"#define BUILDTOWER_RANGE ((float){blocks['build-tower']['range'] / 8:g})")
+out.append(f"#define BUILDTOWER_SPEED ((float){blocks['build-tower']['buildSpeed']:g})")
+out.append(f"#define SHOCKTOWER_RANGE ((float){blocks['shockwave-tower']['range'] / 8:g})")
+out.append(f"#define SHOCKTOWER_RELOAD {int(blocks['shockwave-tower']['reload'])}")
+out.append(f"#define SHOCKTOWER_DAMAGE ((float){blocks['shockwave-tower']['bulletDamage']:g})")
+out.append(f"#define BEAMTOWER_RANGE ((float){blocks['beam-tower']['range']:g})")
+out.append(f"#define BEAMLINK_RANGE ((float){blocks['beam-link']['laserRange'] / 8:g})")
 out.append(f"#define BREACH_RELOAD {int(breach['reload'])}")
 out.append(f"#define BREACH_RANGE ((float){breach['range'] / 8:g})")
 out.append(f"#define BREACH_MAX_AMMO {int(breach.get('maxAmmo') or 30)}")

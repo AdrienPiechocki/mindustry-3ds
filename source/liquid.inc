@@ -9,6 +9,10 @@ static float liquidRoom(int kind) {
     case CELL_RCONDUIT: return RCONDUIT_LIQUID;
     case CELL_IMPACTDRILL: return IMPACTDRILL_LIQUID;
     case CELL_LBORE: return LBORE_LIQUID;
+    case CELL_UNITTOWER: return UNITTOWER_LIQUID;
+    case CELL_REGEN: return REGEN_LIQUID;
+    case CELL_BUILDTOWER: return BUILDTOWER_LIQUID;
+    case CELL_SHOCKTOWER: return SHOCKTOWER_LIQUID;
     case CELL_LCRUSHER: return LCRUSHER_LIQUID;
     case CELL_ERUPTION: return ERUPTION_LIQUID;
     case CELL_CHEMGEN: case CELL_PYROGEN: case CELL_FLUXGEN: case CELL_NEOGEN: return genOf(kind)->hold;
@@ -75,6 +79,10 @@ static bool takes(int kind, int fluid) {
     if (kind == CELL_TANKREFAB || kind == CELL_MECHREFAB || kind == CELL_SHIPREFAB || kind == CELL_PRIMEREFAB
         || kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER) return fluid == factoryFluid(kind);
     if (kind == CELL_IMPACTDRILL) return fluid == FLUID_WATER;
+    if (kind == CELL_UNITTOWER) return fluid == FLUID_OZONE;
+    if (kind == CELL_REGEN) return fluid == FLUID_HYDROGEN;
+    if (kind == CELL_BUILDTOWER) return fluid == FLUID_NITROGEN;
+    if (kind == CELL_SHOCKTOWER) return fluid == FLUID_CYANOGEN;
     if (kind == CELL_LBORE || kind == CELL_LCRUSHER || kind == CELL_ERUPTION) return fluid == FLUID_HYDROGEN;
     if (kind == CELL_DIFF || kind == CELL_REACTOR || kind == CELL_IMPACT || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE)
         return fluid == FLUID_CRYO;
