@@ -248,7 +248,10 @@ static void tickFactories(Game *g) {
         made.x = d->x + gameSize(kind - 1) * 0.5f;
         made.y = d->y + 1 - gameSize(kind - 1) * 0.5f;
         if (old >= 0) { made.x = g->allies[old].x; made.y = g->allies[old].y; g->allies[old] = made; }
-        else g->allies[g->allyCount++] = made;
+        else {
+            g->order[g->allyCount] = g->chosen[g->allyCount] = ORDER_NONE;
+            g->allies[g->allyCount++] = made;
+        }
         sound(g, SND_UNIT_CREATE, made.x, made.y);
         g->allyDirty = true;
     }
@@ -262,7 +265,10 @@ static void tickAllies(Game *g) {
         const UnitStats *s = &UNITS[u->type];
         if (u->hp <= 0) {
             sound(g, UNIT_DEATH[u->type], u->x, u->y);
-            *u = g->allies[--g->allyCount];
+            int last = --g->allyCount;                       // the last one takes the slot, with its order
+            *u = g->allies[last];
+            g->order[i] = g->order[last]; g->chosen[i] = g->chosen[last];
+            g->orderX[i] = g->orderX[last]; g->orderY[i] = g->orderY[last];
             i--;
             continue;
         }
@@ -274,16 +280,48 @@ static void tickAllies(Game *g) {
             if (d < best) { best = d; target = &g->units[k]; }
         }
         if (!target && nearestFoe(g, MAX_DEFENSES + 1 + i, u->x, u->y, s->range, &building)) target = &building;
-        if (u->type == UNIT_MONO) { mineAway(g, u); continue; }
-        if (helps(u->type) && !g->rally && assist(g, u, target != NULL)) continue;
-        // march until something is in reach, then close in a little
-        float gather = hypotf(g->rallyX - u->x, g->rallyY - u->y);
-        bool move = g->rally ? gather > 3 : !target || best > s->range * 0.7f;
+        int order = g->order[i];
+        float ox = g->orderX[i], oy = g->orderY[i], away = order ? hypotf(ox - u->x, oy - u->y) : 0;
+        if (order == ORDER_ATTACK) {                          // what was pointed at comes first
+            Unit there;
+            bool left = false;
+            if (inside(g, (int)ox, (int)oy) && g->foeAt[(int)oy * g->w + (int)ox]) {
+                left = true;
+                if (away <= s->range) {
+                    there = (Unit){.x = ox, .y = oy, .hp = 1};
+                    building = there;
+                    target = &building;
+                    best = away;
+                }
+            }
+            for (int k = 0; !left && k < g->unitCount; k++) {      // follow an enemy unit as it moves
+                float d = hypotf(g->units[k].x - ox, g->units[k].y - oy);
+                if (d < 3) { g->orderX[i] = g->units[k].x; g->orderY[i] = g->units[k].y; left = true; }
+            }
+            if (!left) g->order[i] = order = ORDER_MOVE;
+        }
+        if (u->type == UNIT_MONO && !order) { mineAway(g, u); continue; }
+        if (helps(u->type) && !order && assist(g, u, target != NULL)) continue;
+        // told where to go, or marching until something is in reach and then closing in a little
+        bool move = order == ORDER_MOVE ? away > (g->allyCount > 8 ? 3 : 1.5f)
+                  : order == ORDER_ATTACK ? !target || away > s->range * 0.8f : !target || best > s->range * 0.7f;
         int cx = (int)u->x, cy = (int)u->y;
         float tx = u->x, ty = u->y;
         bool direct = unitFlies(u->type) || unitHovers(u->type) || unitLegs(u->type);   // no need for a path on the ground
-        if (move && direct && g->rally) { tx = g->rallyX; ty = g->rallyY; }
-        else if (move && direct) {           // straight to the nearest enemy core
+        if (move && order) {
+            tx = ox; ty = oy;
+            // walkers follow the way to the last ground order; an older one is made straight for
+            if (!direct && !unitSails(u->type) && g->fieldKnown && g->fieldCell == (int)oy * g->w + (int)ox && inside(g, cx, cy)) {
+                uint16_t low = g->orderDist[cy * g->w + cx];
+                int bx = cx, by = cy;
+                for (int d = 0; d < 4; d++) {
+                    int x = cx + DX[d], y = cy + DY[d];
+                    if (inside(g, x, y) && g->orderDist[y * g->w + x] < low) { low = g->orderDist[y * g->w + x]; bx = x; by = y; }
+                }
+                if ((bx != cx || by != cy) && !g->foeAt[by * g->w + bx]) { tx = bx + 0.5f; ty = by + 0.5f; }
+                else if (away > 2) { tx = u->x; ty = u->y; }
+            }
+        } else if (move && direct) {           // straight to the nearest enemy core
             float nearest = 1e9f;
             for (int c = 0; c < g->coreCount; c++) {
                 float d = hypotf(g->cores[c][0] - u->x, g->cores[c][1] - u->y);
@@ -298,8 +336,7 @@ static void tickAllies(Game *g) {
             }
             if ((bx != cx || by != cy) && !g->foeAt[by * g->w + bx]) { tx = bx + 0.5f; ty = by + 0.5f; }
         }
-        if (move && unitSails(u->type) && g->rally) { tx = g->rallyX; ty = g->rallyY; }
-        else if (move && unitSails(u->type) && target) { tx = target->x; ty = target->y; }
+        if (move && !order && unitSails(u->type) && target) { tx = target->x; ty = target->y; }
         steer(g, u, tx, ty);
         if (u->reload > 0) { u->reload--; continue; }
         if (!target || s->damage <= 0) continue;

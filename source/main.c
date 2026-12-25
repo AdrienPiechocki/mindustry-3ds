@@ -400,14 +400,16 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
             C2D_DrawLine(ax, ay, edge, bx, by, edge, 2, 0.81f);
         }
     }
-    if (game.rally)                                     // where your units gather
-        C2D_DrawCircleSolid(game.rallyX * TILE - camX, game.rallyY * TILE - camY, 0.55f, 14,
-                            C2D_Color32(120, 220, 120, 90));
+    for (int i = 0; i < game.allyCount; i++)            // where the selected ones are going
+        if (game.chosen[i] && game.order[i])
+            C2D_DrawCircleSolid(game.orderX[i] * TILE - camX, game.orderY[i] * TILE - camY, 0.55f, 6,
+                                game.order[i] == ORDER_ATTACK ? C2D_Color32(240, 90, 90, 160) : C2D_Color32(120, 220, 120, 160));
     for (int i = 0; i < game.allyCount; i++) {          // your own units, ringed in yellow
         const Unit *u = &game.allies[i];
         float cx = u->x * TILE - camX, cy = u->y * TILE - camY, a = u->angle + (float)M_PI / 2;
         if (cx < -24 || cy < -24 || cx > viewW + 24 || cy > SCREEN_H + 24) continue;
-        C2D_DrawCircleSolid(cx, cy, 0.56f, 7, C2D_Color32(255, 211, 127, 110));
+        C2D_DrawCircleSolid(cx, cy, 0.56f, game.chosen[i] ? 10 : 7,
+                            game.chosen[i] ? C2D_Color32(120, 220, 120, 210) : C2D_Color32(255, 211, 127, 110));
         sprite(sheet, SPR_LEGS[u->type], cx, cy, a, 0.76f, NULL);
         sprite(sheet, SPR_UNIT[u->type], cx, cy, a, 0.78f, NULL);
     }
@@ -835,7 +837,7 @@ static void drawMenu(C2D_SpriteSheet sheet, bool paused) {
     if (gameTutorialCalm(&game)) snprintf(line, sizeof line, "%s", L("tutorial", "tutoriel"));
     else if (game.allyCount)                                  // your units and their order (B)
         snprintf(line, sizeof line, "%d:%02d  %d u. %s", seconds / 60, seconds % 60, game.allyCount,
-                 game.rally ? L("group", "groupe") : SECTORS[game.sector].attack && !game.invaded ? L("attack", "attaque") : L("guard", "garde"));
+                 SECTORS[game.sector].attack && !game.invaded ? L("attack", "attaque") : L("guard", "garde"));
     else if (game.wave < game.lastWave) snprintf(line, sizeof line, L("in %d:%02d", "dans %d:%02d"), seconds / 60, seconds % 60);
     else snprintf(line, sizeof line, L("enemies: %d", "ennemis : %d"), game.unitCount);
     text(32, 24, 0.45f, WHITE, line);
@@ -920,6 +922,22 @@ static int planetBar(void) {
                      EREKIR[RECENT] = {TOOL_DUCT, TOOL_BORE, TOOL_CONDENSER, TOOL_BEAMNODE, TOOL_BREACH};
     memcpy(recent, SECTORS[game.sector].planet ? EREKIR : HOME, sizeof recent);
     return recent[0];
+}
+
+// Command mode's bar, under the map.
+static void drawCommandBar(C2D_SpriteSheet sheet_icons, bool paused) {
+    char line[32];
+    C2D_DrawRectSolid(0, BAR_Y, 0.5f, 320, 240 - BAR_Y, C2D_Color32(14, 14, 16, 255));
+    snprintf(line, sizeof line, "%d/%d u.", gameSelected(&game), game.allyCount);
+    text(6, BAR_Y + 11, 0.45f, ACCENT, line);
+    pane(80, BAR_Y + 2, 72, 32);
+    text(92, BAR_Y + 11, 0.4f, WHITE, L("All", "Toutes"));
+    pane(160, BAR_Y + 2, 72, 32);
+    text(172, BAR_Y + 11, 0.4f, WHITE, L("Free", "Libres"));
+    pane(240, BAR_Y + 2, 76, 32);
+    text(252, BAR_Y + 11, 0.4f, WHITE, L("Back", "Retour"));
+    pane(2, 2, 34, 30);                                   // pause, top left
+    sprite(sheet_icons, SPR_ICON[paused ? 0 : 1], 19, 17, 0, 0.6f, NULL);
 }
 
 static void drawToolbar(C2D_SpriteSheet sheet, int tool, bool erasing, int dir, bool paused, bool palette, int tab) {
@@ -1627,6 +1645,9 @@ int main(void) {
     int curX = 0, curY = 0, tool = TOOL_CONVEYOR, dir = DIR_EAST, frame = 0;
     bool paused = false;
     bool buildMode = false, erasing = false, drawing = false, palette = false;
+    bool commanding = false, boxing = false;          // command mode, and the box being dragged
+    int boxX = 0, boxY = 0, boxToX = 0, boxToY = 0;
+    float eyeX = 0, eyeY = 0;                         // where command mode looks
     int startX = 0, startY = 0;          // where the stylus line began
     int tab = 2;
     bool inMenu = true, treeInGame = false;
@@ -1705,7 +1726,7 @@ int main(void) {
             if (choice >= 0) {
                 ok = startSector(choice);
                 inMenu = false;
-                buildMode = erasing = drawing = palette = paused = false;
+                buildMode = erasing = drawing = palette = paused = commanding = boxing = false;
                 viewW = SCREEN_W;
                 tool = ok ? planetBar() : TOOL_CONVEYOR; dir = DIR_EAST; ticks = 0;
                 if (ok) { scale = (float)MAP_SIZE / (mapW > mapH ? mapW : mapH); curX = (int)game.drone.x; curY = (int)game.drone.y; }
@@ -1797,13 +1818,18 @@ int main(void) {
         }
 
         if (ok) {
-            bool look = false, toggle = down & KEY_R;
+            bool look = false, toggle = (down & KEY_R) && !commanding;
             float lookX = 0, lookY = 0;
             if (buildMode && (down & KEY_L)) { for (int k = 0; k < TOOL_COUNT; k++) { tool = (tool + 1) % TOOL_COUNT; if (bitHas(&game.unlocked, tool)) break; }
                 erasing = false; remember(tool); }
             if (buildMode && (down & KEY_Y)) dir = (dir + 1) % 4;
             if (card && (down & KEY_B)) card = false;
-            else if (!buildMode && (down & KEY_B) && game.allyCount) gameCommand(&game);
+            else if (!buildMode && (down & KEY_B) && (commanding || game.allyCount)) {
+                commanding = !commanding;
+                boxing = card = false;
+                eyeX = game.drone.x; eyeY = game.drone.y;
+                viewW = commanding ? 320 : SCREEN_W;
+            }
             int dirBefore = dir;
             static int skipping;             // holding X ends the tutorial
             skipping = !buildMode && (held & KEY_X) && (game.tutorial || !game.hideGoals) ? skipping + 1 : 0;
@@ -1818,7 +1844,7 @@ int main(void) {
             if (down & KEY_TOUCH) {                         // buttons click, the map does not
                 touchPosition t;
                 hidTouchRead(&t);
-                if (!buildMode || t.py >= BAR_Y) click(SND_UI_BUTTON);
+                if (!(buildMode || commanding) || t.py >= BAR_Y) click(SND_UI_BUTTON);
             }
             if (drawing && !(held & KEY_TOUCH)) {          // stylus lifted: build the line
                 if (buildMode) gameLine(&game, tool, erasing, &dir, startX, startY, curX, curY);
@@ -1862,7 +1888,18 @@ int main(void) {
                     else if (drawing) gameLineEnd(startX, startY, &tx, &ty);
                     curX = tx; curY = ty;
                 }
-            } else if (!buildMode && (held & KEY_TOUCH)) {
+            } else if (commanding && (held & KEY_TOUCH)) {
+                touchPosition t;
+                hidTouchRead(&t);
+                if (down & KEY_TOUCH) {
+                    if (t.py >= BAR_Y) {
+                        if (t.px >= 80 && t.px < 152) gameSelect(&game, 0, 0, game.w, game.h);
+                        if (t.px >= 160 && t.px < 232) gameOrderClear(&game);
+                        if (t.px >= 240) { commanding = false; viewW = SCREEN_W; }
+                    } else if (t.px < 38 && t.py < 34) paused = !paused;
+                    else { boxing = true; boxX = boxToX = t.px; boxY = boxToY = t.py; }
+                } else if (boxing) { boxToX = t.px; boxToY = t.py < BAR_Y ? t.py : BAR_Y - 1; }
+            } else if (!buildMode && !commanding && (held & KEY_TOUCH)) {
                 touchPosition t;
                 hidTouchRead(&t);
                 if ((down & KEY_TOUCH) && t.px >= PANEL_X + 2 && t.px < PANEL_X + 70 && t.py >= 192)
@@ -1888,6 +1925,22 @@ int main(void) {
                 }
             }
             if ((down & (KEY_Y | KEY_TOUCH)) && dir != dirBefore) click(SND_BLOCK_ROTATE);
+            if (boxing && !(held & KEY_TOUCH)) {             // stylus lifted: a box selects, a tap orders
+                boxing = false;
+                float x0 = (camX + (boxX < boxToX ? boxX : boxToX)) / TILE, x1 = (camX + (boxX > boxToX ? boxX : boxToX)) / TILE;
+                float y0 = (camY + (boxY < boxToY ? boxY : boxToY)) / TILE, y1 = (camY + (boxY > boxToY ? boxY : boxToY)) / TILE;
+                if (abs(boxToX - boxX) > 8 || abs(boxToY - boxY) > 8) gameSelect(&game, x0, y0, x1, y1);
+                else {
+                    int near = -1;                           // a tap on one of yours picks it
+                    float reach = 0.8f;
+                    for (int i = 0; i < game.allyCount; i++) {
+                        float d = hypotf(game.allies[i].x - x0, game.allies[i].y - y0);
+                        if (d < reach) { reach = d; near = i; }
+                    }
+                    if (near >= 0) game.chosen[near] = !game.chosen[near];
+                    else if (gameSelected(&game)) gameOrder(&game, x0, y0);
+                }
+            }
             if (toggle) {
                 card = false;
                 window = -1;
@@ -1901,8 +1954,13 @@ int main(void) {
             hidCircleRead(&pad);
             game.inputX = abs(pad.dx) > 25 ? clampf(pad.dx / 140.0f, -1, 1) : 0;
             game.inputY = abs(pad.dy) > 25 ? clampf(-pad.dy / 140.0f, -1, 1) : 0;
+            if (commanding) {                                // the stick moves the view, not the drone
+                eyeX = clampf(eyeX + game.inputX * 0.4f, 0, mapW);
+                eyeY = clampf(eyeY + game.inputY * 0.4f, 0, mapH);
+                game.inputX = game.inputY = 0;
+            }
 
-            game.mineOff = buildMode || !(held & KEY_A);
+            game.mineOff = buildMode || commanding || !(held & KEY_A);
             if (!paused && !card) {
                 int before = game.state;
                 campaignStock();
@@ -1917,8 +1975,8 @@ int main(void) {
                 if (game.state != before || ++ticks >= 3600) { storeGame(); ticks = 0; }
             }
 
-            float fx = look ? lookX : game.drone.x, fy = look ? lookY : game.drone.y;
-            int viewH = buildMode ? BAR_Y : SCREEN_H;
+            float fx = commanding ? eyeX : look ? lookX : game.drone.x, fy = commanding ? eyeY : look ? lookY : game.drone.y;
+            int viewH = buildMode || commanding ? BAR_Y : SCREEN_H;
             camX = clampf(fx * TILE - viewW / 2, 0, mapW * TILE - viewW);
             camY = clampf(fy * TILE - viewH / 2, 0, mapH * TILE - SCREEN_H);
             playHeard(&game, (camX + viewW / 2) / TILE, (camY + viewH / 2) / TILE);
@@ -1926,7 +1984,8 @@ int main(void) {
 
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         C2D_TextBufClear(textBuf);
-        C3D_RenderTarget *mapScreen = buildMode ? bottom : top, *menuScreen = buildMode ? top : bottom;
+        bool low = buildMode || commanding;              // the map is on the touch screen
+        C3D_RenderTarget *mapScreen = low ? bottom : top, *menuScreen = low ? top : bottom;
         C2D_TargetClear(mapScreen, ok ? C2D_Color32(0, 0, 0, 255) : C2D_Color32(160, 0, 0, 255));
         C2D_SceneBegin(mapScreen);
         // draw in order, without the depth test: transparent pixels must not hide what comes next
@@ -1953,18 +2012,27 @@ int main(void) {
                 if (window >= 0 && !isWindow(window % game.w, window / game.w)) window = -1;     // it is gone
                 if (window >= 0) drawPicker(sheet, window);
             }
-            if (!buildMode) { drawObjective(false); drawGuardian(); drawState(paused); }
+            if (commanding) {
+                if (boxing) {
+                    float x = boxX < boxToX ? boxX : boxToX, y = boxY < boxToY ? boxY : boxToY;
+                    float w = abs(boxToX - boxX), h = abs(boxToY - boxY);
+                    C2D_DrawRectSolid(x, y, 0.9f, w, h, C2D_Color32(120, 220, 120, 50));
+                    frameRect(x, y, w, h, C2D_Color32(120, 220, 120, 220));
+                }
+                drawCommandBar(sheet, paused);
+            }
+            if (!low) { drawObjective(false); drawGuardian(); drawState(paused); }
         }
         C2D_TargetClear(menuScreen, C2D_Color32(0, 0, 0, 255));
         C2D_SceneBegin(menuScreen);
         C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
         if (ok) {
-            if (buildMode) C2D_ViewTranslate(40, 0);       // same panel, centred on the wider screen
+            if (low) C2D_ViewTranslate(40, 0);             // same panel, centred on the wider screen
             drawMenu(sheet, paused);
-            drawMinimap(mini, scale, camX, camY, buildMode ? BAR_Y : SCREEN_H);
+            drawMinimap(mini, scale, camX, camY, low ? BAR_Y : SCREEN_H);
             C2D_Flush();
             C2D_ViewReset();
-            if (buildMode) { drawObjective(true); drawState(paused); }   // the menu screen is the top one here
+            if (low) { drawObjective(true); drawState(paused); }         // the menu screen is the top one here
         }
         if (ok && !card) {                               // notes go on the top screen, whatever it shows
             C2D_SceneBegin(top);

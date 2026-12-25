@@ -64,6 +64,7 @@ bool gameSave(const Game *g, FILE *f) {
     // added later, and read only if there
     PUT(g->coreLevel); PUT(g->accelerated); PUT(g->delivered); PUT(g->rate); PUT(g->rateClock);
     PUT(g->goalsDone); PUT(g->goalTicks); PUT(g->hideGoals);
+    for (int i = 0; i < g->allyCount; i++) { PUT(g->order[i]); PUT(g->orderX[i]); PUT(g->orderY[i]); }
     return true;
 }
 
@@ -206,6 +207,13 @@ bool gameLoad(Game *g, FILE *f) {
         GET(g->accelerated); GET(g->delivered); GET(g->rate); GET(g->rateClock);
         if (fread(&g->goalsDone, sizeof g->goalsDone, 1, f) == 1) { GET(g->goalTicks); GET(g->hideGoals); }
     } else g->coreLevel = 0;
+    memset(g->order, 0, sizeof g->order);
+    memset(g->chosen, 0, sizeof g->chosen);
+    for (int i = 0; i < g->allyCount; i++)
+        if (fread(&g->order[i], 1, 1, f) != 1 || fread(&g->orderX[i], sizeof(float), 1, f) != 1
+            || fread(&g->orderY[i], sizeof(float), 1, f) != 1 || g->order[i] > ORDER_ATTACK) { g->order[i] = ORDER_NONE; break; }
+    g->fieldKnown = 0;
+    g->fieldDirty = false;
     g->bulletCount = 0;
     g->search = 0;
     g->pathKnown = g->allyKnown = g->legKnown = false;

@@ -779,16 +779,22 @@ int main(void) {
         for (int s = 0; s < SECTOR_COUNT; s++) assert(bitHas(&all.captured, s));
         for (int t = 0; t < TOOL_COUNT; t++) assert(bitHas(&all.researched, t));
     }
-    // your units gather where you say, then go back to attacking
+    // command mode: the selected units go where they are told, then act by themselves again
     gameInit(&g, 64, 64, 60, 60, ground);
     g.allies[g.allyCount++] = (Unit){.type = UNIT_DAGGER, .hp = 150, .x = 10, .y = 10};
-    g.drone.x = 30; g.drone.y = 12;
-    gameCommand(&g);
-    g.drone.x = g.drone.y = 62;
+    g.allies[g.allyCount++] = (Unit){.type = UNIT_DAGGER, .hp = 150, .x = 10, .y = 40};
+    assert(gameSelect(&g, 8, 8, 12, 12) == 1 && gameSelected(&g) == 1);
+    gameOrder(&g, 30.5f, 12.5f);
+    assert(g.order[0] == ORDER_MOVE && g.order[1] == ORDER_NONE);
     run(900);
-    assert(g.rally && hypotf(g.allies[0].x - 30, g.allies[0].y - 12) < 4);
-    gameCommand(&g);
-    assert(!g.rally);
+    assert(hypotf(g.allies[0].x - 30.5f, g.allies[0].y - 12.5f) < 4);
+    gameAddFoe(&g, 40, 12, 1, FOE_OTHER, 50, 0);
+    gameOrder(&g, 40.5f, 12.5f);
+    assert(g.order[0] == ORDER_ATTACK);
+    run(900);
+    assert(!g.foeCount && g.order[0] == ORDER_MOVE);
+    gameOrderClear(&g);
+    assert(g.order[0] == ORDER_NONE);
     // a path search spread over ticks gives the same result as one done at once
     static uint8_t wide_map[200 * 200];
     gameInit(&g, 200, 200, 100, 100, wide_map);
@@ -1431,7 +1437,8 @@ static void testUnits(void) {
     g.tiles = sea;
     g.allies[0] = (Unit){.type = UNIT_RISSO, .x = 12, .y = 41, .hp = 280};
     g.allyCount = 1;
-    g.rally = true; g.rallyX = 50; g.rallyY = 41;
+    gameSelect(&g, 0, 0, 64, 64);
+    gameOrder(&g, 26.5f, 41.5f);
     run(60 * 20);
     assert(g.allies[0].x > 25 && g.allies[0].x < 30 && sea[(int)g.allies[0].y * 64 + (int)g.allies[0].x] == 0x40);
 }
@@ -1550,14 +1557,16 @@ static void testErekir(void) {
     g.allies[0] = (Unit){.type = UNIT_ELUDE, .x = 10, .y = 10, .hp = 100};
     g.allies[1] = (Unit){.type = UNIT_STELL, .x = 10, .y = 20, .hp = 100};
     g.allyCount = 2;
-    g.rally = true;
-    g.rallyX = 45; g.rallyY = 16;
+    gameSelect(&g, 0, 0, 64, 64);
+    gameOrder(&g, 45.5f, 16.5f);
     for (int t = 0; t < 2000; t++) gameTick(&g);
     assert(g.allies[0].x > 35 && g.allies[1].x < 20);
     // legs step over walls
     for (int y = 0; y < 32; y++)
         for (int x = 20; x < 30; x++) lake[y * 64 + x] = 0x80;
     g.allies[1] = (Unit){.type = UNIT_MERUI, .x = 10, .y = 20, .hp = 100};
+    gameSelect(&g, 0, 0, 64, 64);
+    gameOrder(&g, 45.5f, 16.5f);
     for (int t = 0; t < 3000; t++) gameTick(&g);
     assert(g.allies[1].x > 35);
 

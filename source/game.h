@@ -193,8 +193,12 @@ typedef struct {
     int goalTicks[32], clockTicks;
     bool hideGoals;
     int tutorial, tutorialCount;             // step shown (0: none) and what it has counted
-    bool rally;                              // your units gather at a point instead of attacking
-    float rallyX, rallyY;
+    // command mode: what each of your units was told, and which are selected
+    uint8_t order[MAX_ALLIES], chosen[MAX_ALLIES];
+    float orderX[MAX_ALLIES], orderY[MAX_ALLIES];
+    int fieldCell, fieldKnown;               // the last ground order, and whether the way to it is worked out
+    bool fieldDirty;
+    uint16_t orderDist[MAX_SIDE * MAX_SIDE];
     uint32_t coreSpawns;                     // spawn points that are an enemy core, one bit each
     int coreCount;                           // enemy cores still standing, and their centres
     float cores[MAX_CORES][2];
@@ -280,6 +284,10 @@ void gameStartResearch(Progress *p);                       // what is known from
 Bits gameSectorBlocks(const Progress *p, int sector);      // what may be built there
 void progressProduce(Progress *p, int running);        // the captured sectors keep producing
 int progressTurn(Progress *p, const Bits *eligible, const Bits *near, uint32_t roll);
-void gameCommand(Game *g);             // your units: gather where the drone is, or attack again
+enum { ORDER_NONE, ORDER_MOVE, ORDER_ATTACK };
+int gameSelect(Game *g, float x0, float y0, float x1, float y1);     // your units in the box; returns how many
+int gameSelected(const Game *g);
+void gameOrder(Game *g, float x, float y);   // send the selected units there, or at what stands there
+void gameOrderClear(Game *g);                // the selected ones go back to acting by themselves
 int gameConveyorShape(const Game *g, const Conveyor *c, bool *flip);
 int gameConduitShape(const Game *g, const Defense *d, bool *flip);

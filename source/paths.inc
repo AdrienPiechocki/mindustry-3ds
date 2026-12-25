@@ -1,4 +1,4 @@
-// Walking costs to the core (enemies) and to the enemy cores or the rally point (your units).
+// Walking costs to the core (enemies) and to the enemy cores or a command's target (your units).
 // Included by combat.inc. A search is spread over several ticks: its result replaces the old one when done.
 #define SEARCH_BUDGET 800              // tiles settled per tick
 
@@ -41,8 +41,8 @@ static void startSearch(Game *g, int kind) {
     if (kind == 1 || kind == 3) {
         for (int y = g->coreY - 1; y <= g->coreY + 1; y++)
             for (int x = g->coreX - 1; x <= g->coreX + 1; x++) addSource(y * g->w + x);
-    } else if (g->rally) {
-        addSource((int)g->rallyY * g->w + (int)g->rallyX);
+    } else if (kind == 4) {
+        addSource(g->fieldCell);
     } else {
         for (int i = 0; i < g->foeCount; i++) {
             const Foe *f = &g->foes[i];
@@ -77,7 +77,7 @@ static void runSearch(Game *g, int budget) {
             int x = cell % g->w + DX[d], y = cell / g->w + DY[d];
             if (!inside(g, x, y)) continue;
             int n = y * g->w + x, tile = g->tiles[n];
-            if (kind == 2 ? (tile & 0x80) != 0 : kind == 3 ? legsBlocked(g, x, y) : isWall(tile)) continue;
+            if (kind == 2 || kind == 4 ? (tile & 0x80) != 0 : kind == 3 ? legsBlocked(g, x, y) : isWall(tile)) continue;
             uint32_t extra;
             if (kind == 1) extra = (isDeep(tile) ? 6000 : 0) + (!solidAt(g, n) ? 0 :
                                    BLOCKS[toolOf(g->kind[n])].priority == -3 ? 24 : 8);
@@ -87,6 +87,12 @@ static void runSearch(Game *g, int budget) {
         }
     }
     if (openSize) return;
+    if (kind == 4) {                                 // in 16 bits: the 2DS is short of memory
+        for (int i = 0; i < g->w * g->h; i++) g->orderDist[i] = found[i] > 65535 ? 65535 : found[i];
+        g->fieldKnown = true;
+        g->search = 0;
+        return;
+    }
     memcpy(kind == 1 ? g->dist : kind == 3 ? g->legDist : g->allyDist, found, sizeof found[0] * g->w * g->h);
     if (kind == 1) g->pathKnown = true;
     else if (kind == 3) g->legKnown = true;
@@ -126,6 +132,10 @@ static void tickPaths(Game *g) {
         g->legDirty = false;
         g->legAge = 0;
     }
+    if (!g->search && g->fieldDirty) {
+        startSearch(g, 4);
+        g->fieldDirty = false;
+    }
     if (!g->search) {                        // the one that has waited longer goes first
         if (enemy && g->pathAge >= 30 && (!ours || g->pathAge >= g->allyAge)) {
             startSearch(g, 1);
@@ -137,18 +147,50 @@ static void tickPaths(Game *g) {
             g->allyAge = 0;
         }
     }
-    if (g->search) runSearch(g, SEARCH_BUDGET);
+    if (g->search) runSearch(g, g->search == 4 ? 4 * SEARCH_BUDGET : SEARCH_BUDGET);   // an order cannot wait long
     if (g->unitCount && !g->waterKnown)      // the water never changes: once is enough
         for (int i = 0; i < g->unitCount; i++)
             if (unitSails(g->units[i].type)) { findWaterPaths(g); g->waterKnown = true; break; }
 }
 
-void gameCommand(Game *g) {
-    g->rally = !g->rally;
-    g->rallyX = g->drone.x;
-    g->rallyY = g->drone.y;
-    g->search = 0;                           // a search under way may be for the old order
-    g->allyDirty = true;
-    g->allyKnown = false;
-    g->pathDirty = true;
+int gameSelect(Game *g, float x0, float y0, float x1, float y1) {
+    int n = 0;
+    for (int i = 0; i < g->allyCount; i++) {
+        const Unit *u = &g->allies[i];
+        g->chosen[i] = u->x >= x0 && u->x <= x1 && u->y >= y0 && u->y <= y1;
+        n += g->chosen[i];
+    }
+    return n;
+}
+
+int gameSelected(const Game *g) {
+    int n = 0;
+    for (int i = 0; i < g->allyCount; i++) n += g->chosen[i] != 0;
+    return n;
+}
+
+void gameOrder(Game *g, float x, float y) {
+    if (x < 0 || y < 0 || x >= g->w || y >= g->h) return;
+    int order = ORDER_MOVE, cell = (int)y * g->w + (int)x;
+    if (g->foeAt[cell]) order = ORDER_ATTACK;
+    for (int i = 0; i < g->unitCount; i++)
+        if (hypotf(g->units[i].x - x, g->units[i].y - y) < 1.5f) order = ORDER_ATTACK;
+    bool walkers = false;
+    for (int i = 0; i < g->allyCount; i++) {
+        if (!g->chosen[i]) continue;
+        g->order[i] = order;
+        g->orderX[i] = x; g->orderY[i] = y;
+        int type = g->allies[i].type;
+        walkers = walkers || !(unitFlies(type) || unitHovers(type) || unitLegs(type) || unitSails(type));
+    }
+    if (walkers && (cell != g->fieldCell || !g->fieldKnown)) {
+        if (g->search == 4) g->search = 0;               // one for an older order
+        g->fieldCell = cell;
+        g->fieldKnown = false;
+        g->fieldDirty = true;
+    }
+}
+
+void gameOrderClear(Game *g) {
+    for (int i = 0; i < g->allyCount; i++) if (g->chosen[i]) g->order[i] = ORDER_NONE;
 }

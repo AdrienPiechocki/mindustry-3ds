@@ -56,7 +56,9 @@ ce qui n'est pas explicable au départ reste alimenté.
 Stick : piloter le drone. A (maintenir, hors mode build) : miner. R : mode build au stylet.
 En mode build : glisser le stylet trace une ligne droite, construite quand on le lève (finir sur la barre annule).
 « Blocs » ouvre la grille, L change de bloc, Y tourne.
-Hors mode build, B commande tes unités : elles se regroupent là où est le drone, puis B les renvoie à l'attaque.
+Hors mode build, B ouvre le mode commandement (carte sur l'écran du bas) : encadre tes unités au stylet (ou
+touche-les une à une), puis touche le sol pour les y envoyer, ou un ennemi pour l'attaquer. « Toutes » les
+sélectionne, « Libres » les rend à leur comportement normal, le stick déplace la vue, B ou « Retour » ferme.
 
 La campagne se choisit sur la planète Serpulo : glisser le stylet ou pousser le stick la fait tourner, la croix
 passe d'un secteur à l'autre, L et R zooment, toucher deux fois un secteur (ou A) le lance.
