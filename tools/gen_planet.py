@@ -180,7 +180,7 @@ names = (out / 'tools/sectors.txt').read_text().split()
 for name in names:
     if name.startswith('sector-'): presets[name] = int(name[7:])
 for x in json.load(zipfile.ZipFile(out / 'data/content-160.9.zip').open('sector.json')):    # Erekir: its own grid
-    if x and x['name'] in ('onset', 'aegis', 'lake', 'intersect', 'atlas', 'basin', 'marsh', 'peaks', 'caldera-erekir', 'stronghold', 'siege', 'crossroads'): presets[x['name']] = x['sector']['id']
+    if x and x['name'] in ('onset', 'aegis', 'lake', 'intersect', 'atlas', 'basin', 'marsh', 'peaks', 'caldera-erekir', 'stronghold', 'siege', 'crossroads', 'ravine', 'crevice', 'karst', 'origin'): presets[x['name']] = x['sector']['id']
 ref = next(x for x in json.load(zipfile.ZipFile(out / 'data/content-160.9.zip').open('sector.json')) if x and x['name'] == 'groundZero')
 centre = ref['sector']['rect']['center']
 assert math.dist(sectors[presets['groundZero']].v, norm((centre['x'], centre['y'], centre['z']))) < 1e-3, 'grid order differs from the game'
@@ -203,7 +203,7 @@ for t in tiles:
 h.append('};')
 h.append('static const PlanetSector PLANET_SECTOR[%d] = {   // in the order of sectors.txt' % len(names))
 for name in names:
-    t = (sectors_e if name in ('onset', 'aegis', 'lake', 'intersect', 'atlas', 'basin', 'marsh', 'peaks', 'caldera-erekir', 'stronghold', 'siege', 'crossroads') else sectors)[presets[name]]
+    t = (sectors_e if name in ('onset', 'aegis', 'lake', 'intersect', 'atlas', 'basin', 'marsh', 'peaks', 'caldera-erekir', 'stronghold', 'siege', 'crossroads', 'ravine', 'crevice', 'karst', 'origin') else sectors)[presets[name]]
     ring = [q(c.v, 1.05) for c in t.corners] + ['{0,0,0}'] * (6 - t.n)
     h.append('{%s,{%s},%d},  // %s' % (q(t.v, 1.05), ','.join(ring), t.n, name))
 h.append('};')

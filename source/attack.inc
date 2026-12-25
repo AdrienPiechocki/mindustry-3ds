@@ -172,11 +172,20 @@ static void tickFoes(Game *g) {
 // Factories make units, reconstructors turn one of yours into a stronger one.
 int factoryPlan(const Game *g, const Defense *d) {
     int kind = g->kind[d->y * g->w + d->x];
+    if (kind == CELL_TANKASSEMBLER) return TANKASSEMBLER_PLAN + d->ammo % TANKASSEMBLER_PLANS;
+    if (kind == CELL_SHIPASSEMBLER) return SHIPASSEMBLER_PLAN + d->ammo % SHIPASSEMBLER_PLANS;
+    if (kind == CELL_MECHASSEMBLER) return MECHASSEMBLER_PLAN + d->ammo % MECHASSEMBLER_PLANS;
     if (factoryChoices(kind))                             // the one it was set to
         return (kind == CELL_FACTORY ? GROUND_PLAN : kind == CELL_AIR ? AIR_PLAN : kind == CELL_TANKFAB ? TANKFAB_PLAN : kind == CELL_SHIPFAB ? SHIPFAB_PLAN : kind == CELL_MECHFAB ? MECHFAB_PLAN : NAVAL_PLAN) + d->ammo % factoryChoices(kind);
     if (kind == CELL_TANKREFAB) return TANKREFAB_PLAN;
     if (kind == CELL_MECHREFAB) return MECHREFAB_PLAN;
     if (kind == CELL_SHIPREFAB) return SHIPREFAB_PLAN;
+    if (kind == CELL_PRIMEREFAB) {                        // whichever of its three a unit is waiting for
+        for (int p = PRIMEREFAB_PLAN; p < PRIMEREFAB_PLAN + PRIMEREFAB_PLANS; p++)
+            for (int i = 0; i < g->allyCount; i++)
+                if (g->allies[i].type == PLANS[p].from) return p;
+        return PRIMEREFAB_PLAN;
+    }
     int first = kind == CELL_ADDITIVE ? ADDITIVE_PLAN : kind == CELL_MULTI ? MULTIPLICATIVE_PLAN
               : kind == CELL_EXPONENTIAL ? EXPONENTIAL_PLAN : TETRATIVE_PLAN;
     int count = kind == CELL_ADDITIVE ? ADDITIVE_PLANS : kind == CELL_MULTI ? MULTIPLICATIVE_PLANS
@@ -198,6 +207,16 @@ static void tickFactories(Game *g) {
         if (alike >= UNIT_CAP * (g->coreLevel + 1)) continue;          // a bigger core holds more
         bool ready = d->angle > 0;
         for (int k = 0; k < 4; k++) if (p->amount[k] && d->held[p->item[k]] < p->amount[k]) ready = false;
+        int size = gameSize(kind - 1);                  // the heaviest units take a module against it
+        if (ready && (kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER) && d->ammo % 2) {
+            bool module = false;
+            for (int j = 0; j < 4 * size; j++) {
+                int side = j / size, along = j % size;
+                int x = side == 0 ? d->x + size : side == 2 ? d->x - 1 : d->x + along, y = side == 1 ? d->y + 1 : side == 3 ? d->y - size : d->y - along;
+                module = module || (inside(g, x, y) && g->kind[y * g->w + x] == CELL_ASMMODULE && gameReady(g, y * g->w + x));
+            }
+            ready = module;
+        }
         if (!ready) continue;
         int old = -1;
         if (p->from >= 0) {

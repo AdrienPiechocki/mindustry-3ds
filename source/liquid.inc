@@ -17,6 +17,10 @@ static float liquidRoom(int kind) {
     case CELL_TETRATIVE: return TETRATIVE_LIQUID;
     case CELL_TANKREFAB: return TANKREFAB_LIQUID;
     case CELL_MECHREFAB: return MECHREFAB_LIQUID;
+    case CELL_PRIMEREFAB: return PRIMEREFAB_LIQUID;
+    case CELL_TANKASSEMBLER: return TANKASSEMBLER_LIQUID;
+    case CELL_SHIPASSEMBLER: return SHIPASSEMBLER_LIQUID;
+    case CELL_MECHASSEMBLER: return MECHASSEMBLER_LIQUID;
     case CELL_SHIPREFAB: return SHIPREFAB_LIQUID;
     case CELL_ADVPAD: return ADVPAD_LIQUID;
     case CELL_LANDPAD: return LANDING_LIQUID;
@@ -44,6 +48,8 @@ static float liquidRoom(int kind) {
 static float coolantOf(int fluid) { return fluid == FLUID_WATER ? 1 : fluid == FLUID_CRYO ? 2.25f : 0; }
 
 static int factoryFluid(int kind) {
+    if (kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER) return FLUID_CYANOGEN;
+    if (kind == CELL_PRIMEREFAB) return FLUID_NITROGEN;
     return kind == CELL_TANKREFAB || kind == CELL_MECHREFAB || kind == CELL_SHIPREFAB ? FLUID_HYDROGEN : FLUID_CRYO;
 }
 
@@ -56,7 +62,8 @@ static bool takes(int kind, int fluid) {
     if (er && er->liquid_ammo) return fluid == er->ammo[0].item || fluid == er->ammo[1].item;
     if (er) return fluid == er->fluid;
     if (kind == CELL_ADVPAD) return fluid == FLUID_OIL;
-    if (kind == CELL_TANKREFAB || kind == CELL_MECHREFAB || kind == CELL_SHIPREFAB) return fluid == factoryFluid(kind);
+    if (kind == CELL_TANKREFAB || kind == CELL_MECHREFAB || kind == CELL_SHIPREFAB || kind == CELL_PRIMEREFAB
+        || kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER) return fluid == factoryFluid(kind);
     if (kind == CELL_IMPACTDRILL) return fluid == FLUID_WATER;
     if (kind == CELL_DIFF || kind == CELL_REACTOR || kind == CELL_IMPACT || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE)
         return fluid == FLUID_CRYO;

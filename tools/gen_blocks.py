@@ -28,7 +28,8 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "reinforced-conduit", "vent-condenser", "impact-drill", "tungsten-wall", "tungsten-wall-large", "diffuse", "ship-fabricator", "mech-fabricator", "electrolyzer", "tank-refabricator",
          "mech-refabricator", "ship-refabricator",
          "reinforced-pump", "oxidation-chamber", "electric-heater", "slag-heater", "phase-heater", "heat-redirector", "small-heat-redirector", "heat-router", "carbide-crucible", "surge-crucible", "phase-synthesizer", "atmospheric-concentrator", "cyanogen-synthesizer",
-         "sublimate", "titan", "disperse", "afflict", "lustre", "scathe", "smite", "malign"]
+         "sublimate", "titan", "disperse", "afflict", "lustre", "scathe", "smite", "malign",
+         "prime-refabricator", "tank-assembler", "ship-assembler", "mech-assembler", "basic-assembler-module"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod",
          "beryllium", "tungsten", "oxide", "carbide"]     # ids from 1
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
@@ -84,12 +85,17 @@ out.append(f"#define FLAK_DELAY {int(ammo['scatter']['lead']['explodeDelay'])}")
 UNIT_NAMES = ["dagger", "mace", "flare", "crawler", "zenith", "nova", "atrax", "spiroct", "fortress", "horizon", "pulsar",
               "poly", "mega", "quad", "oct", "quasar", "vela", "corvus", "antumbra", "eclipse", "scepter", "reign",
               "arkyid", "toxopid", "risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires",
-              "navanax", "mono", "stell", "elude", "merui", "avert", "locus", "cleroi"]
+              "navanax", "mono", "stell", "elude", "merui", "avert", "locus", "cleroi",
+              "precept", "anthicus", "obviate", "vanquish", "conquer", "quell", "disrupt", "tecta", "collaris"]
 NAVAL = ("risso", "minke", "bryde", "sei", "omura", "retusa", "oxynoe", "cyerce", "aegires", "navanax")
 # bullet speeds of the first units, as tuned for them; the others come from their first weapon
 SPEEDS = {"mace": 0.525, "nova": 0.65, "spiroct": 2.0, "pulsar": 2.0, "fortress": 0.25}
 for n in UNIT_NAMES[:11]: SPEEDS.setdefault(n, 0.3125)
 def hit(bullet):
+    if bullet.get("spawnUnit"):                        # a missile: what counts is its warhead
+        u = bullet["spawnUnit"]
+        u = units[u if isinstance(u, str) else u["name"]]
+        return max((hit(w["bullet"]) for w in u["weapons"] if w.get("bullet") and not w["bullet"].get("spawnUnit")), default=0)
     return (bullet.get("damage") or 0) + max(bullet.get("splashDamage") or 0, 0)
 out.append(f"#define UNIT_TYPES {len(UNIT_NAMES)}")
 out.append("#define UNIT_STATS_TABLE \\")
@@ -242,16 +248,39 @@ for block in FACTORIES:
         plan_of(block, "-1", p["unit"], int(p["time"]), p["requirements"])
 RECONSTRUCTORS = ["additive-reconstructor", "multiplicative-reconstructor", "exponential-reconstructor", "tetrative-reconstructor",
                   "tank-refabricator", "mech-refabricator",
-                  "ship-refabricator"]
+                  "ship-refabricator", "prime-refabricator"]
 for block in RECONSTRUCTORS:
     for source, unit in blocks[block]["upgrades"]:
         plan_of(block, f"UNIT_{source.upper()}", unit, int(blocks[block]["constructTime"]), upgrade(block))
+def materials(name, amount, into):
+    if name in blocks:
+        for s in blocks[name]["requirements"]: into[s["item"]] = into.get(s["item"], 0) + s["amount"] * amount
+        return
+    for block in FACTORIES:                            # a unit: what building it took, upgrades included
+        for made in blocks[block]["plans"]:
+            if made["unit"] == name:
+                for s in made["requirements"]: into[s["item"]] = into.get(s["item"], 0) + s["amount"] * amount
+                return
+    for block in RECONSTRUCTORS:
+        for source, unit in blocks[block]["upgrades"]:
+            if unit == name:
+                materials(source, amount, into)
+                for s in upgrade(block): into[s["item"]] = into.get(s["item"], 0) + s["amount"] * amount
+                return
+    raise KeyError(name)
+ASSEMBLERS = ["tank-assembler", "ship-assembler", "mech-assembler"]
+for block in ASSEMBLERS:
+    for plan in blocks[block]["plans"]:
+        need = {}
+        for r in plan["requirements"]: materials(r["item"], r["amount"], need)
+        top = sorted(need.items(), key=lambda x: -x[1])[:4]
+        plan_of(block, "-1", plan["unit"], int(plan["time"]), [{"item": i, "amount": n} for i, n in top])
 out.append(f"#define PLAN_COUNT {len(plans)}")
 out.append("static const UnitPlan PLANS[PLAN_COUNT] = {     // the factories' choices, then each reconstructor's upgrades")
 out += plans
 out.append("};")
-for block in FACTORIES + RECONSTRUCTORS:
-    key = block.replace("-factory", "").replace("-reconstructor", "").replace("tank-fabricator", "tankfab").replace("ship-fabricator", "shipfab").replace("mech-fabricator", "mechfab").replace("-refabricator", "refab").upper()
+for block in FACTORIES + RECONSTRUCTORS + ASSEMBLERS:
+    key = block.replace("-factory", "").replace("-reconstructor", "").replace("tank-fabricator", "tankfab").replace("ship-fabricator", "shipfab").replace("mech-fabricator", "mechfab").replace("-refabricator", "refab").replace("-assembler", "assembler").upper()
     out.append(f"#define {key}_PLAN {ranges[block][0]}")
     out.append(f"#define {key}_PLANS {ranges[block][1]}")
     out.append(f"#define {key}_LIQUID ((float){blocks[block].get('liquidCapacity', 0):g})")

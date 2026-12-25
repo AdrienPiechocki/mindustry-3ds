@@ -8,7 +8,8 @@ static bool isStore(int kind) { return kind == CELL_CONTAINER || kind == CELL_VA
 static bool isBridge(int kind) { return kind == CELL_BRIDGE || kind == CELL_BCONDUIT || kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT || kind == CELL_DBRIDGE; }
 static int bridgeRange(int kind) { return kind == CELL_DBRIDGE ? DUCT_BRIDGE_RANGE : kind == CELL_PHBRIDGE || kind == CELL_PHCONDUIT ? PHASE_RANGE : BRIDGE_RANGE; }
 static bool isSorter(int kind) { return kind == CELL_SORTER || kind == CELL_INVSORTER; }
-int factoryChoices(int kind) { return kind == CELL_FACTORY ? GROUND_PLANS : kind == CELL_AIR ? AIR_PLANS : kind == CELL_NAVAL ? NAVAL_PLANS : kind == CELL_TANKFAB ? TANKFAB_PLANS : kind == CELL_SHIPFAB ? SHIPFAB_PLANS : kind == CELL_MECHFAB ? MECHFAB_PLANS : 0; }
+int factoryChoices(int kind) { return kind == CELL_FACTORY ? GROUND_PLANS : kind == CELL_AIR ? AIR_PLANS : kind == CELL_NAVAL ? NAVAL_PLANS : kind == CELL_TANKFAB ? TANKFAB_PLANS : kind == CELL_SHIPFAB ? SHIPFAB_PLANS : kind == CELL_MECHFAB ? MECHFAB_PLANS
+    : kind == CELL_TANKASSEMBLER ? TANKASSEMBLER_PLANS : kind == CELL_SHIPASSEMBLER ? SHIPASSEMBLER_PLANS : kind == CELL_MECHASSEMBLER ? MECHASSEMBLER_PLANS : 0; }
 
 int gameStored(const Game *g, const Defense *d, int item) {
     (void)g;

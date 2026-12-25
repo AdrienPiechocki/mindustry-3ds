@@ -67,7 +67,8 @@ bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL || kin
 bool isFactory(int kind) {
     return kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_ADDITIVE || kind == CELL_MULTI
         || kind == CELL_NAVAL || kind == CELL_EXPONENTIAL || kind == CELL_TETRATIVE || kind == CELL_TANKFAB || kind == CELL_SHIPFAB || kind == CELL_MECHFAB
-        || kind == CELL_TANKREFAB || kind == CELL_MECHREFAB
+        || kind == CELL_TANKREFAB || kind == CELL_MECHREFAB || kind == CELL_PRIMEREFAB
+        || kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER
         || kind == CELL_SHIPREFAB;
 }
 // Ships are built on the water.

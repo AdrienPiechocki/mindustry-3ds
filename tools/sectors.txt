@@ -108,3 +108,7 @@ caldera-erekir
 stronghold
 siege
 crossroads
+ravine
+crevice
+karst
+origin

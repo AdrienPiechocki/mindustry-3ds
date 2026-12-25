@@ -651,6 +651,7 @@ int main(void) {
         for (int k = 0; k < 1200; k++) gameTick(&g);
         printf("%-22s %dx%d, %d spawns, %d enemy buildings, %d cores, %d units\n", SECTORS[sector].name, g.w, g.h,
                g.spawnCount, g.foeCount, g.coreCount, units);
+        fflush(stdout);
         assert(g.spawnCount && units && (!SECTORS[sector].attack || g.coreCount));
     }
     // the late arsenal: laser drill, powered turrets, heavy ammunition, stronger units, many research bits
@@ -1339,7 +1340,9 @@ static void testUnits(void) {
         int tool = i < AIR_PLAN ? TOOL_FACTORY : i < NAVAL_PLAN ? TOOL_AIR : i < TANKFAB_PLAN ? TOOL_NAVAL : i < SHIPFAB_PLAN ? TOOL_TANKFAB : i < MECHFAB_PLAN ? TOOL_SHIPFAB : i < ADDITIVE_PLAN ? TOOL_MECHFAB
                  : i < MULTIPLICATIVE_PLAN ? TOOL_ADDITIVE : i < EXPONENTIAL_PLAN ? TOOL_MULTI
                  : i < TETRATIVE_PLAN ? TOOL_EXPONENTIAL : i < TANKREFAB_PLAN ? TOOL_TETRATIVE
-                 : i < MECHREFAB_PLAN ? TOOL_TANKREFAB : i < SHIPREFAB_PLAN ? TOOL_MECHREFAB : TOOL_SHIPREFAB;
+                 : i < MECHREFAB_PLAN ? TOOL_TANKREFAB : i < SHIPREFAB_PLAN ? TOOL_MECHREFAB : i < PRIMEREFAB_PLAN ? TOOL_SHIPREFAB
+                 : i < TANKASSEMBLER_PLAN ? TOOL_PRIMEREFAB : i < SHIPASSEMBLER_PLAN ? TOOL_TANKASSEMBLER
+                 : i < MECHASSEMBLER_PLAN ? TOOL_SHIPASSEMBLER : TOOL_MECHASSEMBLER;
         field();
         for (int k = 1; k < ITEM_COUNT; k++) g.inventory[k] = 100000;
         memset(sea, tool == TOOL_NAVAL ? 0x40 : 0, sizeof sea);
@@ -1349,14 +1352,18 @@ static void testUnits(void) {
         powerAt(20 + gameSize(tool), 30);
         Defense *d = at(20, 30);
         if (factoryChoices(g.kind[30 * 64 + 20])) {
-            int first = tool == TOOL_FACTORY ? GROUND_PLAN : tool == TOOL_AIR ? AIR_PLAN : tool == TOOL_TANKFAB ? TANKFAB_PLAN : tool == TOOL_SHIPFAB ? SHIPFAB_PLAN : tool == TOOL_MECHFAB ? MECHFAB_PLAN : NAVAL_PLAN;
+            int first = tool == TOOL_FACTORY ? GROUND_PLAN : tool == TOOL_AIR ? AIR_PLAN : tool == TOOL_TANKFAB ? TANKFAB_PLAN : tool == TOOL_SHIPFAB ? SHIPFAB_PLAN : tool == TOOL_MECHFAB ? MECHFAB_PLAN
+                : tool == TOOL_TANKASSEMBLER ? TANKASSEMBLER_PLAN : tool == TOOL_SHIPASSEMBLER ? SHIPASSEMBLER_PLAN
+                : tool == TOOL_MECHASSEMBLER ? MECHASSEMBLER_PLAN : NAVAL_PLAN;
+            if (tool >= TOOL_TANKASSEMBLER && tool <= TOOL_MECHASSEMBLER && (i - first) % 2) build(TOOL_ASMMODULE, 20, 30 - gameSize(tool), 0);
             gameConfigure(&g, 20, 30, i - first);
         } else {
             g.allies[0] = (Unit){.type = p->from, .x = 40, .y = 40, .hp = 100};
             g.allyCount = 1;
         }
         for (int k = 0; k < 4; k++) if (p->amount[k]) d->held[p->item[k]] = p->amount[k];
-        if (p->liquid > 0) g.fluid[30 * 64 + 20] = i < TANKREFAB_PLAN ? FLUID_CRYO : FLUID_HYDROGEN;
+        if (p->liquid > 0) g.fluid[30 * 64 + 20] = i < TANKREFAB_PLAN ? FLUID_CRYO : i < PRIMEREFAB_PLAN ? FLUID_HYDROGEN
+                                          : i < TANKASSEMBLER_PLAN ? FLUID_NITROGEN : FLUID_CYANOGEN;
         int t = 0;
         for (; t < p->ticks * 3 + 60; t++) {
             if (p->liquid > 0) g.liquid[30 * 64 + 20] = 30;

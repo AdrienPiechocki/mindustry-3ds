@@ -87,7 +87,7 @@ for n, key in enumerate(names):
     rules, preset = rules_of(key), presets.get(key, {})
     value = lambda k, default: float((re.findall(k + r":([\d.]+)", rules) or [default])[0])
     erekir = preset.get("planet") == "erekir" or "planet:erekir" in rules     # some maps do not say
-    attack = "attackMode:true" in rules or erekir             # there the aim is the enemy core
+    attack = "attackMode:true" in rules or erekir and key not in ("ravine", "crevice", "karst")     # those three are held against waves
     # the rules of the map itself, apart from those of each team
     start = rules.find("teams:{")
     end, depth = start + 6, 0
