@@ -763,24 +763,28 @@ static bool touchMenu(int px, int py, int *tool, int *dir, bool *paused) {
     return false;
 }
 
+static float mapLeft(float scale) { return MAP_X + (MAP_SIZE - mapW * scale) / 2; }
+static float mapTop(float scale) { return MAP_Y + (MAP_SIZE - mapH * scale) / 2; }
+
 static void drawMinimap(C2D_SpriteSheet mini, float scale, float camX, float camY, int viewH) {
     pane(MAP_X - 2, MAP_Y - 2, MAP_SIZE + 4, MAP_SIZE + 4);
-    C2D_DrawImageAt(C2D_SpriteSheetGetImage(mini, 0), MAP_X, MAP_Y, 0.6f, NULL, MAP_SIZE / (float)mapW, scale);
+    float left = mapLeft(scale), top = mapTop(scale);
+    C2D_DrawImageAt(C2D_SpriteSheetGetImage(mini, 0), left, top, 0.6f, NULL, scale, scale);
     for (int i = 0; i < game.coreCount; i++)
-        C2D_DrawCircleSolid(MAP_X + game.cores[i][0] * scale, MAP_Y + game.cores[i][1] * scale, 0.7f, 3,
+        C2D_DrawCircleSolid(left + game.cores[i][0] * scale, top + game.cores[i][1] * scale, 0.7f, 3,
                             C2D_Color32(240, 70, 70, 255));
-    float rx = MAP_X + camX / TILE * scale, ry = MAP_Y + camY / TILE * scale;
+    float rx = left + camX / TILE * scale, ry = top + camY / TILE * scale;
     float rw = viewW / TILE * scale, rh = viewH / TILE * scale;
     C2D_DrawRectSolid(rx, ry, 0.7f, rw, 1, ACCENT);
     C2D_DrawRectSolid(rx, ry + rh, 0.7f, rw, 1, ACCENT);
     C2D_DrawRectSolid(rx, ry, 0.7f, 1, rh, ACCENT);
     C2D_DrawRectSolid(rx + rw, ry, 0.7f, 1, rh + 1, ACCENT);
     for (int i = 0; i < spawnCount; i++)
-        C2D_DrawRectSolid(MAP_X + spawns[i][0] * scale - 2, MAP_Y + spawns[i][1] * scale - 2, 0.75f, 5, 5,
+        C2D_DrawRectSolid(left + spawns[i][0] * scale - 2, top + spawns[i][1] * scale - 2, 0.75f, 5, 5,
                           C2D_Color32(230, 60, 60, 255));
-    C2D_DrawRectSolid(MAP_X + coreX * scale - 2, MAP_Y + coreY * scale - 2, 0.75f, 4, 4, ACCENT);
+    C2D_DrawRectSolid(left + coreX * scale - 2, top + coreY * scale - 2, 0.75f, 4, 4, ACCENT);
     for (int i = 0; i < game.unitCount; i++)
-        C2D_DrawRectSolid(MAP_X + game.units[i].x * scale - 1, MAP_Y + game.units[i].y * scale - 1,
+        C2D_DrawRectSolid(left + game.units[i].x * scale - 1, top + game.units[i].y * scale - 1,
                           0.8f, 2, 2, C2D_Color32(255, 40, 40, 255));
 }
 
@@ -1460,7 +1464,7 @@ int main(void) {
                 buildMode = erasing = drawing = palette = paused = false;
                 viewW = SCREEN_W;
                 tool = ok ? planetBar() : TOOL_CONVEYOR; dir = DIR_EAST; ticks = 0;
-                if (ok) { scale = (float)MAP_SIZE / mapH; curX = (int)game.drone.x; curY = (int)game.drone.y; }
+                if (ok) { scale = (float)MAP_SIZE / (mapW > mapH ? mapW : mapH); curX = (int)game.drone.x; curY = (int)game.drone.y; }
             }
             if (inMenu) {
                 C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
@@ -1627,8 +1631,8 @@ int main(void) {
                     // hold the minimap to look somewhere else
                     if (!button && t.px >= MAP_X && t.px < MAP_X + MAP_SIZE && t.py >= MAP_Y) {
                         look = true;
-                        lookX = (t.px - MAP_X) / scale;
-                        lookY = (t.py - MAP_Y) / scale;
+                        lookX = (t.px - mapLeft(scale)) / scale;
+                        lookY = (t.py - mapTop(scale)) / scale;
                     }
                 }
             }

@@ -34,7 +34,9 @@ def pick(base, x, y):
     if not v:
         if base != "air": missing.add(base)
         return -1
-    return sprite(v[(x * 7919 + y * 104729) % 13 % len(v)])
+    mixed = (x * 73856093 ^ y * 19349663) & 0xffffffff     # the game picks a variant at random for each tile
+    mixed = ((mixed ^ mixed >> 13) * 0x5bd1e995) & 0xffffffff
+    return sprite(v[(mixed ^ mixed >> 15) % len(v)])
 
 def wall_of(under, ore):
     """A natural wall, darkened to stand out from the ground, with the ore in it on top."""
@@ -46,6 +48,44 @@ def wall_of(under, ore):
         if ore >= 0: shade.alpha_composite(images[ore])
         index[key] = len(images)
         images.append(shade)
+    return index[key]
+
+def family(b):
+    """What a transport block carries, when its shape follows its neighbours."""
+    if b in ("conveyor", "titanium-conveyor", "armored-conveyor", "plastanium-conveyor", "duct", "armored-duct"): return "items"
+    return "liquid" if b in ("conduit", "pulse-conduit", "plated-conduit", "reinforced-conduit") else None
+
+def turned(i, block, raws, w, h):
+    """The belt, duct or pipe at tile i, shaped like the game's and facing its way."""
+    b = block[i]
+    facing = lambda j: (4 - (raws[j][5] & 0x7f)) % 4 if j in raws else 0       # screen: east, south, west, north
+    d = facing(i)
+    def feeds(side):
+        dx, dy = ((1, 0), (0, -1), (-1, 0), (0, 1))[side]                      # the map's y points up
+        x, y = i % w + dx, i // w + dy
+        j = y * w + x
+        return 0 <= x < w and 0 <= y < h and family(block[j]) == family(b) and facing(j) == (side + 2) % 4
+    back, right, left = feeds((d + 2) % 4), feeds((d + 1) % 4), feeds((d + 3) % 4)
+    shape, flip = ((3, False) if back and right and left else (4, False) if right and left else (2, False) if right and back
+                   else (2, True) if left and back else (1, True) if right else (1, False) if left else (0, False))
+    key = f"belt:{b}:{shape}:{flip}:{d}"
+    if key not in index:
+        if family(b) == "liquid":
+            under = f"{b}-bottom-{shape}" if f"{b}-bottom-{shape}" in files else f"conduit-bottom-{shape}"
+            pale = images[sprite(under)]                                       # white in the art: tinted by the game
+            im = Image.eval(pale.convert("RGB"), lambda v: v * 0x56 // 255).convert("RGBA")   # dark when empty
+            im.putalpha(pale.getchannel("A"))
+            top = f"{b}-top-{shape}" if f"{b}-top-{shape}" in files else f"conduit-top-{shape}"
+            im.alpha_composite(images[sprite(top)])
+        elif "duct" in b:
+            im = images[sprite(f"duct-bottom-{shape}")].copy()
+            im.alpha_composite(images[sprite(f"{b}-top-{shape}")])
+        else:
+            name = f"{b}-{shape}-0" if b != "plastanium-conveyor" else f"{b}-{shape if shape < 3 else 0}"
+            im = images[sprite(name)]
+        if flip: im = im.transpose(Image.FLIP_TOP_BOTTOM)
+        index[key] = len(images)
+        images.append(im.rotate(-90 * d))
     return index[key]
 
 def flipped(key):
@@ -320,6 +360,7 @@ def convert(number, name):
         if b in TURRETS:                                    # drawn as a base and a head
             kind = 16 + TURRETS.index(b)
             art = pick(f"{b}-preview" if f"{b}-preview" in files else b, 0, 0)
+        elif family(b): art = turned(i, block_was, raws, w, h)
         else: art = pick(b, i % w, i // w)
         if art >= 0 or kind == 2: foes.append((x, y, size, kind, min(BLOCKS[b]["health"], 65535), max(art, 0)))
         block[i] = "air"
@@ -342,7 +383,7 @@ def convert(number, name):
                                                               for dy in (-1, 0, 1) for dx in (-1, 0, 1)):
                 layers[1][dst] = pick(floor[src], x, y)
             b = block[src]
-            if b != "air": layers[2][dst] = pick(b, x, y)
+            if b != "air": layers[2][dst] = turned(src, block_was, raws, w, h) if family(b) else pick(b, x, y)
             if b.endswith("-wall") and layers[2][dst] >= 0 and not BLOCKS.get(b, {}).get("requirements"):
                 layers[2][dst] = wall_of(layers[2][dst], layers[1][dst] if ore[src].startswith("ore-wall") or b == "graphitic-wall" else -1)
 
