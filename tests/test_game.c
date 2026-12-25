@@ -95,6 +95,7 @@ static void testSupply(void) {
     assert(gameFoeStarved(&g, 0) == 2);
 }
 
+static void testAbilities(void);
 int main(void) {
     for (int y = 9; y <= 10; y++) for (int x = 2; x <= 3; x++) tiles[y * 32 + x] = ITEM_COPPER;
     gameInit(&g, 32, 32, 12, 10, tiles);
@@ -1041,6 +1042,7 @@ int main(void) {
     testErekirWorks();
     testPayloads();
     testSupply();
+    testAbilities();
     puts("all tests passed");
     return 0;
 }
@@ -1974,4 +1976,59 @@ static void testPayloads(void) {
         for (int i = 1; i < ITEM_COUNT; i++) back += apart->held[i];
     }
     assert(back > 0);
+}
+
+static void ally(int type, float x, float y) {
+    g.order[g.allyCount] = ORDER_MOVE; g.orderX[g.allyCount] = x; g.orderY[g.allyCount] = y; g.chosen[g.allyCount] = 0;
+    g.allies[g.allyCount++] = (Unit){.type = type, .x = x, .y = y, .hp = unitHealth(type, 0)};
+}
+static void testAbilities(void) {
+    // a nova mends those around it, a pulsar gives them a shield
+    field();
+    ally(UNIT_NOVA, 30, 30);
+    ally(UNIT_DAGGER, 31, 30);
+    ally(UNIT_PULSAR, 30, 31);
+    g.allies[1].hp = 10;
+    run(700);
+    assert(g.allies[1].hp > 30 && g.allies[1].shield == 40);
+
+    // a quasar's bubble grows and stops a shot coming in
+    field();
+    ally(UNIT_QUASAR, 30, 30);
+    run(600);
+    float full = g.allies[0].shield;
+    assert(full > 200);
+    g.bullets[g.bulletCount++] = (Bullet){.x = 38, .y = 30, .vx = -1, .ttl = 40, .damage = 50, .enemy = true, .target = -1};
+    run(3);
+    assert(!g.bulletCount && g.allies[0].shield < full && g.allies[0].hp == unitHealth(UNIT_QUASAR, 0));
+
+    // burning goes on after the hit; a navanax keeps a mender from working
+    field();
+    ally(UNIT_DAGGER, 30, 30);
+    g.allies[0].burn = 100;
+    run(100);
+    assert(g.allies[0].hp < unitHealth(UNIT_DAGGER, 0) - 15 && !g.allies[0].burn);
+
+    // a mega carries a unit, then a turret with its ammunition, elsewhere
+    field();
+    ally(UNIT_DAGGER, 30.5f, 30.5f);
+    ally(UNIT_MEGA, 30.5f, 30.5f);
+    g.chosen[1] = 1;
+    gamePickUp(&g);
+    assert(g.allyCount == 1 && g.allies[0].type == UNIT_MEGA && gameCarried(&g, 0) == 1);
+    g.allies[0].x = 40.5f; g.chosen[0] = 1;
+    gameSetDown(&g);
+    assert(g.allyCount == 2 && g.allies[1].type == UNIT_DAGGER && g.allies[1].x == 40.5f && !gameCarried(&g, 0));
+    build(TOOL_DUO, 20, 20, 0);
+    g.todo[20 * 64 + 20] = 0;
+    at(20, 20)->held[ITEM_COPPER] = 7;
+    g.damage[20 * 64 + 20] = 30;
+    int copper = g.inventory[ITEM_COPPER];
+    g.allies[0].x = 20.5f; g.allies[0].y = 20.5f;
+    gamePickUp(&g);
+    assert(!g.kind[20 * 64 + 20] && gameCarried(&g, 0) == 1);
+    g.allies[0].x = 25.5f;
+    gameSetDown(&g);
+    assert(g.kind[20 * 64 + 25] == CELL_DUO && at(25, 20)->held[ITEM_COPPER] == 7 && g.damage[20 * 64 + 25] == 30
+           && !g.todo[20 * 64 + 25] && g.inventory[ITEM_COPPER] == copper);
 }

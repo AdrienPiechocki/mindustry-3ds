@@ -111,6 +111,7 @@ static void pour(Game *g, int from, int x, int y, int dir, bool level);
 static float coolantOf(int fluid);
 static bool isShellTurret(int kind);
 static bool feedShells(Defense *t, int kind, int item);
+static bool suppressed(Game *g, float x, float y, bool enemyBuilding);
 #include "logistics.inc"
 #include "defense.inc"
 static bool dump(Game *g, int x, int y, int *next, int item);
@@ -914,6 +915,7 @@ static void tickCrafter(Game *g, Defense *k, int kind) {
 #include "liquid.inc"
 #include "power.inc"
 #include "combat.inc"
+#include "transport.inc"
 #include "objectives.inc"
 #include "scripts.inc"
 #include "save.inc"

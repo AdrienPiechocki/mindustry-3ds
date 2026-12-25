@@ -67,6 +67,9 @@ bool gameSave(const Game *g, FILE *f) {
     for (int i = 0; i < g->allyCount; i++) { PUT(g->order[i]); PUT(g->orderX[i]); PUT(g->orderY[i]); }
     PUT(g->clockTicks); PUT(g->fired);
     PUT(g->coreLeft); PUT(g->coreTop); PUT(g->coreSize);
+    int each = sizeof(Cargo);
+    PUT(each); PUT(g->cargoCount);
+    for (int i = 0; i < g->cargoCount; i++) PUT(g->cargo[i]);
     return true;
 }
 
@@ -223,6 +226,16 @@ bool gameLoad(Game *g, FILE *f) {
     int core[3];                                         // added later: older saves keep the first footprint
     if (fread(core, sizeof core, 1, f) == 1 && core[2] >= 3 && core[2] <= 6) {
         g->coreLeft = core[0]; g->coreTop = core[1]; g->coreSize = core[2];
+    }
+    int load[2];                                         // what carriers hold
+    g->cargoCount = 0;
+    if (fread(load, sizeof load, 1, f) == 1 && load[0] == (int)sizeof(Cargo) && load[1] >= 0 && load[1] <= MAX_CARGO) {
+        for (int i = 0; i < load[1]; i++) {
+            Cargo *c = &g->cargo[i];
+            if (fread(c, sizeof *c, 1, f) != 1 || c->owner < 0 || c->owner >= g->allyCount || c->tool < 0 || c->tool > TOOL_CARGOPOINT + 1
+                || (!c->tool && (c->unit.type < 0 || c->unit.type >= UNIT_TYPES))) break;
+            g->cargoCount++;
+        }
     }
     gameRefreshArea(g);
     for (int i = 0; i < g->defenseCount; i++) {          // wall drills saved before they had a facing

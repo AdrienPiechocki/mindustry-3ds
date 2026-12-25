@@ -77,6 +77,7 @@ static void tickMend(Game *g, Foe *f) {
     if (++f->reload < MEND_RELOAD) return;
     f->reload = 0;
     float cx = f->x + f->size * 0.5f, cy = f->y + 1 - f->size * 0.5f;
+    if (suppressed(g, cx, cy, true)) return;
     int r = (int)MEND_RANGE + 1;
     for (int y = (int)cy - r; y <= (int)cy + r; y++)
         for (int x = (int)cx - r; x <= (int)cx + r; x++) {

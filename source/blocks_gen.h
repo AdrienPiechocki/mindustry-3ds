@@ -264,7 +264,7 @@ static const FlakDef FLAK[3] = {
     {(float)320, (float)0.0875, (float)4, (float)8.125, (float)45, 36, (float)2, 0}, \
     {(float)400, (float)0.325, (float)0, (float)16.25, (float)24, 60, (float)0.5, 1}, \
     {(float)460, (float)0.3125, (float)3, (float)22.25, (float)45.6, 48, (float)0.65, 1}, \
-    {(float)6000, (float)0.15, (float)10, (float)17.5, (float)374, 55, (float)2, 5}, \
+    {(float)6000, (float)0.15, (float)10, (float)3.75, (float)374, 55, (float)2, 5}, \
     {(float)24000, (float)0.1, (float)20, (float)8.75, (float)0, 60, (float)0.3125, 1}, \
     {(float)640, (float)0.0625, (float)9, (float)18.25, (float)90, 110, (float)2, 0}, \
     {(float)8200, (float)0.055, (float)16, (float)22, (float)190, 155, (float)2, 0}, \
@@ -302,6 +302,59 @@ static const FlakDef FLAK[3] = {
     {(float)6500, (float)0.075, (float)5, (float)28.375, (float)589.5, 80, (float)0.525, 8}, \
     {(float)18000, (float)0.1375, (float)9, (float)47.625, (float)630, 260, (float)0.6875, 12}, \
 
+static const float UNIT_SPLASH[UNIT_TYPES][2] = {
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.517f, 3.125f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.800f, 4.375f},
+    {0.667f, 3.125f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.588f, 10.000f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.326f, 2.500f},
+    {0.698f, 3.125f},
+    {0.000f, 0.000f},
+    {0.184f, 1.625f},
+    {0.133f, 8.750f},
+    {0.045f, 10.000f},
+    {0.254f, 3.125f},
+    {0.848f, 2.812f},
+    {0.592f, 5.000f},
+    {0.415f, 4.375f},
+    {0.000f, 0.000f},
+    {0.458f, 4.000f},
+    {0.000f, 0.000f},
+    {0.227f, 3.750f},
+    {0.000f, 0.000f},
+    {0.421f, 12.500f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.500f, 2.375f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.253f, 3.750f},
+    {0.357f, 2.500f},
+    {0.993f, 3.125f},
+    {0.000f, 0.000f},
+    {0.122f, 2.500f},
+    {0.000f, 0.000f},
+    {0.000f, 0.000f},
+    {0.993f, 3.125f},
+    {0.611f, 3.750f},
+    {0.381f, 4.500f},
+};
+static const float UNIT_HIT[UNIT_TYPES] = {(float)8, (float)10, (float)9, (float)8, (float)20, (float)8, (float)13, (float)15, (float)13, (float)11, (float)11, (float)9, (float)16.05, (float)36, (float)66, (float)13, (float)24, (float)29, (float)46, (float)58, (float)22, (float)30, (float)23, (float)26, (float)10, (float)13, (float)20, (float)39, (float)58, (float)11, (float)14, (float)20, (float)44, (float)58, (float)6, (float)12, (float)11, (float)9, (float)12, (float)18, (float)14, (float)24, (float)21, (float)25, (float)28, (float)46, (float)36, (float)46, (float)30, (float)44};
 typedef struct { float range, speed, damage; int reload, air, ground; float rotate, cone, spread; } FoeTurret;
 static const FoeTurret FOE_TURRETS[28] = {
     {(float)20, (float)0.3125, (float)9, 20, 1, 1, (float)0.17453, (float)0.26180, (float)0.03491},     // duo

@@ -57,13 +57,14 @@ static const uint16_t *shipWay(const Game *g, int order, float x, float y) {
     return *way;
 }
 
+static float boostOfUnit(int type);
 // A step toward a point. Ships stay on the water and hovering units off the walls; both slide along them.
 static void steer(Game *g, Unit *u, float tx, float ty) {
     const UnitStats *s = &UNITS[u->type];
     float dx = tx - u->x, dy = ty - u->y, len = hypotf(dx, dy);
     u->vx = u->vy = 0;
     if (len <= 0.01f) return;
-    float step = len < s->speed ? len : s->speed, angle = atan2f(dy, dx);
+    float speed = s->speed * unitSpeedMul(u) * (u->aloft ? boostOfUnit(u->type) : 1), step = len < speed ? len : speed, angle = atan2f(dy, dx);
     static const float TURN[5] = {0, 0.8f, -0.8f, 1.5708f, -1.5708f};
     bool sails = unitSails(u->type), hovers = unitHovers(u->type);
     for (int i = 0; i < (sails || hovers ? 5 : 1); i++) {

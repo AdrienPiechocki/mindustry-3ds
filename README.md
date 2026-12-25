@@ -46,6 +46,25 @@ vagues chronométrées ; les frappes et arrivées scénarisées (Onset, Intersec
 - Les noyaux améliorés prennent leur vraie taille (le Bastion fait 4×4).
 - Les assembleurs se nourrissent d'unités (amenées dessus) et de grands murs (livrés par convoyeur de charges).
 
+## Capacités des unités
+
+Comme dans le jeu, pour tes unités et celles de l'ennemi :
+
+- Nova, Poly et Oct soignent autour d'eux ; Pulsar, Bryde et Scepter rechargent des boucliers.
+- Quasar et Oct portent une bulle qui arrête les tirs, Tecta un arc devant lui.
+- Oxynoe accélère ses voisins ; Aegires frappe et soigne tout autour.
+- Navanax, Quell et Disrupt empêchent les bâtiments de se réparer.
+- Oxynoe, Cleroi et Aegires abattent les tirs et les missiles.
+- Vela, Retusa et Cyerce réparent au rayon.
+- Les bombes et obus ont des dégâts de zone ; Mace, Atrax, les araignées et Navanax laissent brûlure,
+  fonte, sève ou électrification.
+
+En mode commandement, des boutons apparaissent selon la sélection :
+
+- **Voler** : Nova, Pulsar, Quasar et Vela passent par-dessus le terrain (sans tirer).
+- **Charger / Poser** : Mega, Quad, Oct, Quell et Disrupt soulèvent l'unité ou le bloc sous eux (avec
+  son contenu) et le reposent ailleurs.
+
 ## Logistique ennemie
 Les bases ennemies vivent de leurs convoyeurs, conduits et lignes électriques (`tools/supply.py`). Coupe les
 générateurs ou les nœuds : les tourelles électriques, les usines, les réparateurs et les boucliers s'arrêtent (point

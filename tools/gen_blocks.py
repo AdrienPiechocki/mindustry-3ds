@@ -120,12 +120,33 @@ for n in UNIT_NAMES:
         damage = bullet.get("splashDamage") if n == "crawler" else bullet["damage"] * shots
         reload = int(reload)
     speed = SPEEDS.get(n) or (min(max((weapons[0]["bullet"].get("speed") or 16) / 8, 0.2), 2.0) if weapons else 0.3125)
-    reach = (20 if n == "horizon" else u["range"]) / 8
+    reach = (20 if n == "horizon" else 30 if n == "quad" else u["range"]) / 8
     legs = u.get("allowLegStep") and u.get("hovering")
     flags = (1 if u.get("flying") else 0) | (2 if n in NAVAL else 0) | (0 if u.get("targetAir", True) else 4) | (8 if legs else 0) | (16 if u.get("hovering") and not legs else 0)
     out.append(f"    {{(float){u['health']:g}, (float){u['speed'] / 8:g}, (float){u['armor']:g}, (float){reach:g}, "
                f"(float){damage:.4g}, {round(reload)}, (float){speed:g}, {flags}}}, \\")
 out.append("")
+# the share of a unit's damage that spreads around where its shot lands, and how far (tiles)
+out.append("static const float UNIT_SPLASH[UNIT_TYPES][2] = {")
+for n in UNIT_NAMES:
+    total = spread = radius = 0.0
+    for w in units[n]["weapons"]:
+        b = w.get("bullet")
+        if not b or n == "crawler": continue
+        if b.get("spawnUnit"):
+            m = b["spawnUnit"]
+            m = units[m if isinstance(m, str) else m["name"]]
+            b = max((x["bullet"] for x in m["weapons"] if x.get("bullet")), key=hit)
+        rate = ((w.get("shoot") or {}).get("shots") or 1) / max(float(w.get("reload") or 60), 1)
+        area = max(b.get("splashDamage") or 0, 0)
+        total += hit(b) * rate
+        spread += area * rate
+        if area: radius = max(radius, (b.get("splashDamageRadius") or 0) / 8)
+    out.append(f"    {{{spread / total if total else 0:.3f}f, {radius:.3f}f}},")
+out.append("};")
+
+out.append("static const float UNIT_HIT[UNIT_TYPES] = {" + ", ".join(f"(float){units[n].get('hitSize') or 8:g}" for n in UNIT_NAMES) + "};")
+
 # every turret an enemy base may hold
 TURRET_NAMES = ["duo", "scatter", "scorch", "hail", "arc", "wave", "lancer", "salvo", "swarmer", "cyclone", "ripple",
                 "fuse", "spectre", "meltdown", "foreshadow", "parallax", "segment", "tsunami", "breach", "diffuse", "sublimate", "disperse",

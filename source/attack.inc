@@ -119,9 +119,13 @@ static void flameFoes(Game *g, float x, float y, float angle) {
     }
 }
 
-static void hitAlly(Game *g, float x, float y, float damage) {
+static void hitAlly(Game *g, float x, float y, float damage, int source) {
     for (int i = 0; i < g->allyCount; i++)
-        if (hypotf(g->allies[i].x - x, g->allies[i].y - y) < 1.2f) { hurtUnit(&g->allies[i], damage); return; }
+        if (hypotf(g->allies[i].x - x, g->allies[i].y - y) < 1.2f) {
+            hurtUnit(&g->allies[i], damage);
+            if (source) afflict(&g->allies[i], source - 1);
+            return;
+        }
 }
 
 #include "works.inc"
@@ -260,6 +264,10 @@ static const Defense *fedBy(const Game *g, const Defense *d, int type) {
 
 static void removeAlly(Game *g, int i) {               // the last one takes the slot, with its order
     int last = --g->allyCount;
+    for (int k = g->cargoCount - 1; k >= 0; k--) {       // what it carried is lost with it
+        if (g->cargo[k].owner == i) g->cargo[k] = g->cargo[--g->cargoCount];
+    }
+    for (int k = 0; k < g->cargoCount; k++) if (g->cargo[k].owner == last) g->cargo[k].owner = i;
     g->allies[i] = g->allies[last];
     g->order[i] = g->order[last]; g->chosen[i] = g->chosen[last];
     g->orderX[i] = g->orderX[last]; g->orderY[i] = g->orderY[last];
@@ -393,7 +401,7 @@ static void tickAllies(Game *g) {
                   : order == ORDER_ATTACK ? !target || away > s->range * 0.8f : !target || best > s->range * 0.7f;
         int cx = (int)u->x, cy = (int)u->y;
         float tx = u->x, ty = u->y;
-        bool direct = unitFlies(u->type) || unitHovers(u->type) || unitLegs(u->type);   // no need for a path on the ground
+        bool direct = u->aloft || unitFlies(u->type) || unitHovers(u->type) || unitLegs(u->type);   // no need for a path on the ground
         if (move && order) {
             tx = ox; ty = oy;
             // walkers follow the way to the last ground order; an older one is made straight for
@@ -434,11 +442,12 @@ static void tickAllies(Game *g) {
             else if (!order && target) { tx = target->x; ty = target->y; }
         }
         steer(g, u, tx, ty);
+        if (u->aloft) continue;                              // boosting units cannot shoot
         if (u->reload > 0) { u->reload--; continue; }
         if (!target || s->damage <= 0) continue;
         u->angle = atan2f(target->y - u->y, target->x - u->x);
-        shoot(g, u->x, u->y, target->x, target->y, s->shot, s->damage, -1, false, false);
-        u->reload = s->reload;
+        unitShot(g, u, target->x, target->y, s->damage, -1, false);
+        u->reload = (int)(s->reload / unitReloadMul(u));
         sound(g, UNIT_SHOT[u->type], u->x, u->y);
     }
 }

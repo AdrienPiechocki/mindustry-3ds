@@ -39,6 +39,7 @@ static bool fuelled(Defense *d, bool both, int ticks) {
 }
 
 static void mendAround(Game *g, const Defense *m, float range, float part) {
+    if (suppressed(g, m->x + 0.5f, m->y + 0.5f, false)) return;
     int r = (int)range + 1;
     for (int y = m->y - r; y <= m->y + r; y++)
         for (int x = m->x - r; x <= m->x + r; x++) {
@@ -98,6 +99,7 @@ static void tickTower(Game *g, Defense *d, int kind) {
     } else if (kind == CELL_REGEN) {
         if (!towerGas(g, d, FLUID_HYDROGEN, REGEN_USE * share) || (d->progress += share) < 30) return;
         d->progress -= 30;
+        if (suppressed(g, cx, cy, false)) return;
         for (int y = d->y - 1 - REGEN_RANGE / 2; y <= d->y - 1 + REGEN_RANGE / 2; y++)
             for (int x = d->x + 1 - REGEN_RANGE / 2; x <= d->x + 1 + REGEN_RANGE / 2; x++) {
                 if (!inside(g, x, y)) continue;

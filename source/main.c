@@ -215,6 +215,21 @@ static void drawMissiles(int camX, int camY) {
     }
 }
 
+// A unit's shield (bubble, arc or glow) and the effect on it.
+static void drawAura(const Unit *u, float cx, float cy) {
+    if (u->shield > 0 && (u->type == UNIT_QUASAR || u->type == UNIT_OCT))
+        C2D_DrawCircleSolid(cx, cy, 0.785f, (u->type == UNIT_OCT ? 17.5f : 7.5f) * TILE, C2D_Color32(255, 211, 127, 38));
+    else if (u->shield > 0) C2D_DrawCircleSolid(cx, cy, 0.785f, 9, C2D_Color32(255, 211, 127, 70));
+    if (u->type == UNIT_TECTA && u->arc > 0)
+        for (int k = -6; k <= 6; k++) {
+            float turn = u->angle + k * 0.119f;
+            C2D_DrawCircleSolid(cx + cosf(turn) * 5.625f * TILE, cy + sinf(turn) * 5.625f * TILE, 0.786f, 3, C2D_Color32(255, 160, 130, 170));
+        }
+    u32 tint = u->burn ? C2D_Color32(255, 150, 60, 200) : u->melt ? C2D_Color32(255, 90, 60, 200) : u->sap ? C2D_Color32(190, 110, 230, 200)
+             : u->zap ? C2D_Color32(150, 255, 180, 200) : u->hype ? C2D_Color32(255, 230, 120, 200) : 0;
+    if (tint) C2D_DrawCircleSolid(cx + 6, cy - 6, 0.787f, 2.5f, tint);
+}
+
 static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
     for (int i = 0; i < MAX_PUDDLES; i++) {
         if (!game.puddles[i].ticks) continue;
@@ -441,8 +456,11 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
         if (cx < -24 || cy < -24 || cx > viewW + 24 || cy > SCREEN_H + 24) continue;
         C2D_DrawCircleSolid(cx, cy, 0.56f, game.chosen[i] ? 10 : 7,
                             game.chosen[i] ? C2D_Color32(120, 220, 120, 210) : C2D_Color32(255, 211, 127, 110));
-        sprite(sheet, SPR_LEGS[u->type], cx, cy, a, 0.76f, NULL);
-        sprite(sheet, SPR_UNIT[u->type], cx, cy, a, 0.78f, NULL);
+        if (!u->aloft) sprite(sheet, SPR_LEGS[u->type], cx, cy, a, 0.76f, NULL);
+        else C2D_DrawCircleSolid(cx + 3, cy + 6, 0.57f, 5, C2D_Color32(0, 0, 0, 90));      // its shadow
+        sprite(sheet, SPR_UNIT[u->type], cx, u->aloft ? cy - 4 : cy, a, 0.78f, NULL);
+        drawAura(u, cx, cy);
+        for (int k = gameCarried(&game, i); k-- > 0;) C2D_DrawCircleSolid(cx - 6 + 4 * k, cy + 9, 0.79f, 2, C2D_Color32(255, 211, 127, 255));
     }
     for (int i = 0; i < game.unitCount; i++) {
         const Unit *u = &game.units[i];
@@ -452,6 +470,7 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
         if (game.soak[i]) C2D_DrawCircleSolid(cx, cy, 0.757f, 8, liquidTint(game.soak[i] >> 8, 130));
         if (!unitFlies(u->type)) sprite(sheet, SPR_LEGS[u->type], cx, cy, a, 0.76f, NULL);
         sprite(sheet, SPR_UNIT[u->type], cx, cy, a, 0.78f, NULL);
+        drawAura(u, cx, cy);
     }
     const Drone *p = &game.drone;
     if (!p->respawn) {
@@ -974,12 +993,18 @@ static void drawCommandBar(C2D_SpriteSheet sheet_icons, bool paused) {
     C2D_DrawRectSolid(0, BAR_Y, 0.5f, 320, 240 - BAR_Y, C2D_Color32(14, 14, 16, 255));
     snprintf(line, sizeof line, "%d/%d u.", gameSelected(&game), game.allyCount);
     text(6, BAR_Y + 11, 0.45f, ACCENT, line);
-    pane(80, BAR_Y + 2, 72, 32);
-    text(92, BAR_Y + 11, 0.4f, WHITE, L("All", "Toutes"));
-    pane(160, BAR_Y + 2, 72, 32);
-    text(172, BAR_Y + 11, 0.4f, WHITE, L("Free", "Libres"));
-    pane(240, BAR_Y + 2, 76, 32);
-    text(252, BAR_Y + 11, 0.4f, WHITE, L("Back", "Retour"));
+    const char *name[6] = {L("All", "Toutes"), L("Free", "Libres"), L("Load", "Charger"), L("Drop", "Poser"),
+                           L("Boost", "Voler"), L("Back", "Retour")};
+    bool carry = false, boost = false;                   // only what the chosen units can do
+    for (int i = 0; i < game.allyCount; i++) {
+        carry = carry || (game.chosen[i] && gameCanCarry(game.allies[i].type));
+        boost = boost || (game.chosen[i] && gameCanBoost(game.allies[i].type));
+    }
+    for (int k = 0; k < 6; k++) {
+        if ((k == 2 || k == 3) ? !carry : k == 4 && !boost) continue;
+        pane(56 + 44 * k, BAR_Y + 2, 43, 32);
+        text(59 + 44 * k, BAR_Y + 11, 0.36f, WHITE, name[k]);
+    }
     pane(2, 2, 34, 30);                                   // pause, top left
     sprite(sheet_icons, SPR_ICON[paused ? 0 : 1], 19, 17, 0, 0.6f, NULL);
 }
@@ -1942,9 +1967,13 @@ int main(void) {
                 hidTouchRead(&t);
                 if (down & KEY_TOUCH) {
                     if (t.py >= BAR_Y) {
-                        if (t.px >= 80 && t.px < 152) gameSelect(&game, 0, 0, game.w, game.h);
-                        if (t.px >= 160 && t.px < 232) gameOrderClear(&game);
-                        if (t.px >= 240) { commanding = false; viewW = SCREEN_W; }
+                        int k = t.px < 56 ? -1 : (t.px - 56) / 44;
+                        if (k == 0) gameSelect(&game, 0, 0, game.w, game.h);
+                        if (k == 1) gameOrderClear(&game);
+                        if (k == 2) gamePickUp(&game);
+                        if (k == 3) gameSetDown(&game);
+                        if (k == 4) gameBoost(&game);
+                        if (k >= 5) { commanding = false; viewW = SCREEN_W; }
                     } else if (t.px < 38 && t.py < 34) paused = !paused;
                     else { boxing = true; boxX = boxToX = t.px; boxY = boxToY = t.py; }
                 } else if (boxing) { boxToX = t.px; boxToY = t.py < BAR_Y ? t.py : BAR_Y - 1; }

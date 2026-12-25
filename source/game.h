@@ -90,9 +90,10 @@ typedef struct {
 } Defense;
 // The wave effects of the game, numbered as in gen_sectors.py.
 enum { STATUS_NONE, STATUS_BOSS, STATUS_FAST, STATUS_SLOW, STATUS_OVERDRIVE, STATUS_OVERCLOCK };
-typedef struct { int type, reload; float x, y, hp, angle, vx, vy; int effect; } Unit;   // position and speed in tiles
+typedef struct { int type, reload; float x, y, hp, angle, vx, vy; int effect;
+                 float shield, arc; uint16_t burn, melt, sap, zap, hype, aloft; } Unit;   // position and speed in tiles
 typedef struct { float x, y, vx, vy, damage; int ttl, target; bool enemy, flame; int flak; float homing;
-                 float splash, radius, fragDamage; int frags, pierce; } Bullet;    // flak: 1 + FLAK index, -1 - HAIL_AMMO index; then heavy shells
+                 float splash, radius, fragDamage; int frags, pierce; uint8_t source; } Bullet;    // flak: 1 + FLAK index, -1 - HAIL_AMMO index; then heavy shells
 
 // An enemy building, with its bottom-left tile.
 enum { FOE_OTHER, FOE_WALL, FOE_CORE, FOE_MEND, FOE_SHIELD, FOE_REPAIR, FOE_BIGREPAIR, FOE_FACTORY,
@@ -103,6 +104,10 @@ typedef struct { int x, y, size, type, sprite, reload; float hp, max, angle; } F
 #define MAX_MAKERS 128
 #define MAX_MISSILES 32
 typedef struct { float x, y, angle, tx, ty, hp; int kind, life; } Missile;     // Scathe's
+
+#define MAX_CARGO 16
+// What a carrier holds: one of your units (tool 0), or a block with its contents (tool: kind).
+typedef struct { int owner, tool, dir; float damage, liquid; int fluid; Unit unit; Defense block; } Cargo;
 #define MAX_PUDDLES 64
 typedef struct { int cell; uint16_t fluid, ticks; } Puddle;
 typedef struct { int cell, unit, ticks, x, y, stages, stage[3], better[3], time[3]; } Maker;
@@ -201,6 +206,9 @@ typedef struct {
     int tutorial, tutorialCount;             // step shown (0: none) and what it has counted
     // command mode: what each of your units was told, and which are selected
     uint8_t order[MAX_ALLIES], chosen[MAX_ALLIES];
+    Cargo cargo[MAX_CARGO];
+    int cargoCount;
+    unsigned pulse;                          // paces the unit abilities
     uint16_t soak[MAX_UNITS];                // the liquid on each enemy: which << 8 | ticks left
     Missile missiles[MAX_MISSILES];
     int coreLeft, coreTop, coreSize;         // the tiles the core covers, which grows when upgraded
@@ -303,6 +311,12 @@ Bits gameSectorBlocks(const Progress *p, int sector);      // what may be built 
 void progressProduce(Progress *p, int running);        // the captured sectors keep producing
 int progressTurn(Progress *p, const Bits *eligible, const Bits *near, uint32_t roll);
 enum { ORDER_NONE, ORDER_MOVE, ORDER_ATTACK };
+bool gameCanBoost(int type);
+bool gameCanCarry(int type);
+void gameBoost(Game *g);                     // the chosen units that can, up or down
+void gamePickUp(Game *g);                    // the chosen carriers pick up what is under them
+void gameSetDown(Game *g);                   // and set it down where they are
+int gameCarried(const Game *g, int ally);
 int gameSelect(Game *g, float x0, float y0, float x1, float y1);     // your units in the box; returns how many
 int gameSelected(const Game *g);
 void gameOrder(Game *g, float x, float y);   // send the selected units there, or at what stands there

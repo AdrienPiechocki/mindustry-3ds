@@ -224,7 +224,7 @@ static int pickTarget(const Game *g, float x, float y, float range, bool air, bo
         if (d < best) { best = d; target = -2; *ax = g->drone.x; *ay = g->drone.y; }
     }
     for (int i = 0; i < g->allyCount; i++) {
-        if (unitFlies(g->allies[i].type) ? !air : !ground) continue;
+        if (unitFlies(g->allies[i].type) || g->allies[i].aloft ? !air : !ground) continue;
         float d = hypotf(g->allies[i].x - x, g->allies[i].y - y);
         if (d < best) { best = d; target = -3 - i; *ax = g->allies[i].x; *ay = g->allies[i].y; }
     }
@@ -338,6 +338,9 @@ static void listFlyerGoals(const Game *g) {
 }
 
 static void soak(Game *g, const Unit *u, int fluid);
+static float unitSpeedMul(const Unit *u);
+static float unitReloadMul(const Unit *u);
+static void unitShot(Game *g, Unit *u, float tx, float ty, float damage, int target, bool enemy);
 static void removeUnit(Game *g, int i);
 
 static void tickUnit(Game *g, Unit *u) {
@@ -365,7 +368,7 @@ static void tickUnit(Game *g, Unit *u) {
             float x = goal[i] % g->w + 0.5f, y = goal[i] / g->w + 0.5f, d = hypotf(x - u->x, y - u->y);
             if (d < near) { near = d; tx = x; ty = y; }
         }
-        move = hypotf(tx - u->x, ty - u->y) > (u->type == UNIT_HORIZON ? 1.0f : 7.0f);
+        move = hypotf(tx - u->x, ty - u->y) > (u->type == UNIT_HORIZON || u->type == UNIT_QUAD ? 1.0f : 7.0f);
     } else {
         bool legs = unitLegs(u->type);
         const uint32_t *way = sails ? g->waterDist : legs && g->legKnown ? g->legDist : g->dist;
@@ -390,7 +393,7 @@ static void tickUnit(Game *g, Unit *u) {
     if (move) {
         float dx = tx - u->x, dy = ty - u->y, len = hypotf(dx, dy);
         if (len > 0.01f) {
-            float speed = s->speed * e->speed;
+            float speed = s->speed * e->speed * unitSpeedMul(u);
             int on = g->soak[u - g->units] >> 8;
             speed *= on == FLUID_WATER ? 0.94f : on == FLUID_CRYO || on == FLUID_OIL ? 0.6f : on == FLUID_SLAG ? 0.8f : 1;
             float step = len < speed ? len : speed;
@@ -410,16 +413,13 @@ static void tickUnit(Game *g, Unit *u) {
     if (target <= -3) target = -3;
     intercept(g, u->x, u->y, &ax, &ay, &target);
     if (!move) u->angle = atan2f(ay - u->y, ax - u->x);
-    shoot(g, u->x, u->y, ax, ay, s->shot, s->damage * e->damage, target, true, u->type == UNIT_MACE);
-    u->reload = (int)(s->reload / e->reload);
+    unitShot(g, u, ax, ay, s->damage * e->damage, target, true);
+    u->reload = (int)(s->reload / (e->reload * unitReloadMul(u)));
     sound(g, UNIT_SHOT[u->type], u->x, u->y);
 }
 
-// Blast of a flak shell: every flying unit around takes the splash damage.
-static void hurtUnit(Unit *u, float damage) {
-    float dealt = damage - UNITS[u->type].armor;
-    u->hp -= dealt > damage * 0.1f ? dealt : damage * 0.1f;
-}
+static void flash(Game *g, float x, float y, float tx, float ty);
+#include "abilities.inc"
 
 #include "attack.inc"
 #include "paths.inc"
@@ -760,12 +760,13 @@ static void tickCombat(Game *g) {
     tickFactories(g);
     tickAllies(g);
     tickFoes(g);
+    tickAbilities(g);
     for (int i = 0; i < g->bulletCount; i++) {
         Bullet *b = &g->bullets[i];
         b->x += b->vx; b->y += b->vy;
         bool done = --b->ttl <= 0;
         if (b->enemy) {
-            if (b->damage > 0 && absorbed(g, b)) {         // stopped by a force projector
+            if (b->damage > 0 && (absorbed(g, b) || warded(g, b, b->damage))) {     // stopped by a shield
                 g->bullets[i--] = g->bullets[--g->bulletCount];
                 continue;
             }
@@ -775,12 +776,12 @@ static void tickCombat(Game *g) {
                 g->drone.hp -= b->damage;
                 if (g->drone.hp <= 0) { g->drone.respawn = 180; g->drone.carried = 0; }
             }
-            if (done && b->target == -3) hitAlly(g, b->x, b->y, b->damage);
+            if (done && b->target == -3) hitAlly(g, b->x, b->y, b->damage, b->source);
         } else {
             float harm = b->flak > 0 ? FLAK[b->flak - 1].damage + FLAK[b->flak - 1].splash : b->damage + b->splash;
             if (b->flak < 0) harm = -b->flak - 1 < HAIL_AMMOS ? HAIL_AMMO[-b->flak - 1].damage
                                                              : RIPPLE_AMMO[-b->flak - 1 - HAIL_AMMOS].damage;
-            if (shielded(g, b->x, b->y, harm)) {             // stopped: no burst, no blast
+            if (shielded(g, b->x, b->y, harm) || (harm > 0 && warded(g, b, harm))) {       // stopped: no burst, no blast
                 g->bullets[i--] = g->bullets[--g->bulletCount];
                 continue;
             }
@@ -807,6 +808,7 @@ static void tickCombat(Game *g) {
                 if (hypotf(u->x - b->x, u->y - b->y) > 0.7f) continue;
                 if (b->flak && !unitFlies(u->type)) continue;
                 hurtUnit(u, b->damage);
+                if (b->source) afflict(u, b->source - 1);
                 if (u->hp <= 0) {
                     Unit dead = *u;
                     removeUnit(g, u - g->units);
@@ -830,6 +832,8 @@ static void tickCombat(Game *g) {
             Bullet gone = *b;                                // fragments are added to the list
             g->bullets[i--] = g->bullets[--g->bulletCount];
             if (!gone.enemy && !gone.flak && (gone.radius > 0 || gone.frags)) shellBurst(g, &gone);
+            if (gone.enemy && gone.source && gone.radius > 0) splashYours(g, &gone);
+            if (gone.source && gone.radius > 0) bombHeals(g, &gone);
             if (gone.flak > 0) burst(g, &gone);
             if (gone.flak < 0) land(g, &gone);               // dead units are removed next tick
         }
