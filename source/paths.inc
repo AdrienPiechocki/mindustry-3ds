@@ -3,12 +3,13 @@
 #define SEARCH_BUDGET 1500             // tiles settled per tick
 
 static uint32_t found[MAX_SIDE * MAX_SIDE];
-static uint64_t openHeap[MAX_SIDE * MAX_SIDE];
+#define OPEN_SIZE (1 << 17)          // the front of the search, not every tile: the 2DS is short of memory
+static uint64_t openHeap[OPEN_SIZE];
 static int openSize;
 
 static void openPush(uint32_t cost, int cell) {
     uint64_t key = (uint64_t)cost << 32 | (uint32_t)cell;
-    if (openSize >= MAX_SIDE * MAX_SIDE) return;
+    if (openSize >= OPEN_SIZE) return;
     int i = openSize++;
     while (i && openHeap[(i - 1) / 2] > key) { openHeap[i] = openHeap[(i - 1) / 2]; i = (i - 1) / 2; }
     openHeap[i] = key;

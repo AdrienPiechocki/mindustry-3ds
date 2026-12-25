@@ -580,6 +580,8 @@ def convert(number, name):
     header += b"".join(struct.pack("<2H", sx, sy) for sx, sy in spawns + [(0, 0)] * (32 - len(spawns)))
     body = b"".join(struct.pack(f"<{n}h", *layer) for layer in layers) + bytes(ranks)
     (out / f"romfs/map{number}.bin").write_bytes(header + zlib.compress(body, 9))
+    if max(w, h) > 512:                                # a texture past 512 takes four times the memory
+        minimap = minimap.resize((w // 2, h // 2), Image.BOX)
     minimap.save(gfx / f"minimap{number}.png")
     (gfx / f"minimap{number}.t3s").write_text(f"-f rgb565 -z auto\nminimap{number}.png\n")
     print(f"{name}: {w}x{h}, core {core}, spawns {spawns}")

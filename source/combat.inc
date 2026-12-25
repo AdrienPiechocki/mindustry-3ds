@@ -155,7 +155,7 @@ void gameInvade(Game *g, int waves) {
 }
 
 // ---- path to the core: Dijkstra, player buildings cost more than open ground
-#define HEAP_SIZE (MAX_SIDE * MAX_SIDE * 2)
+#define HEAP_SIZE (1 << 16)          // every step costs the same: only the front of the search waits here
 static uint64_t heapKey[HEAP_SIZE];
 static int heapSize;
 static void heapPush(uint32_t cost, int cell) {

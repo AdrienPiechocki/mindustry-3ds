@@ -51,25 +51,22 @@ static void loadEdges(void) {
     if (f) fclose(f);
 }
 
+static const char *failed = "";      // what could not be loaded, for the red screen
+
 static bool loadMap(const char *path) {
     FILE *f = fopen(path, "rb");
-    if (!f) return false;
+    if (!f) { failed = "map file"; return false; }
     u16 head[5];
     bool ok = fread(head, sizeof(u16), 5, f) == 5 && fread(spawns, sizeof spawns, 1, f) == 1;
     mapW = head[0]; mapH = head[1]; coreX = head[2]; coreY = head[3]; spawnCount = head[4];
     ok = ok && mapW <= MAX_SIDE && mapH <= MAX_SIDE && spawnCount <= MAX_SPAWNS;
     size_t n = (size_t)mapW * mapH;
-    for (int l = 0; ok && l < 3; l++) {
-        free(layers[l]);
-        layers[l] = malloc(n * sizeof(s16));
-        ok = layers[l] != NULL;
-    }
-    if (ok) { free(ranks); ranks = malloc(n); ok = ranks != NULL; }
-    s16 *all = ok ? malloc(3 * n * sizeof(s16) + n) : NULL;       // the three layers and the ranks, packed together
+    free(layers[0]);                                 // the three layers and the ranks are one block
+    s16 *all = ok ? malloc(3 * n * sizeof(s16) + n) : NULL;
+    for (int l = 0; l < 3; l++) layers[l] = all ? all + l * n : NULL;
+    ranks = all ? (u8 *)(all + 3 * n) : NULL;
     ok = all && unpack(f, all, 3 * n * sizeof(s16) + n);
-    if (ok) memcpy(ranks, all + 3 * n, n);
-    for (int l = 0; ok && l < 3; l++) memcpy(layers[l], all + l * n, n * sizeof(s16));
-    free(all);
+    if (!ok) failed = all ? "map data" : "map memory";
     fclose(f);
     return ok;
 }
@@ -832,7 +829,9 @@ static float mapTop(float scale) { return MAP_Y + (MAP_SIZE - mapH * scale) / 2;
 static void drawMinimap(C2D_SpriteSheet mini, float scale, float camX, float camY, int viewH) {
     pane(MAP_X - 2, MAP_Y - 2, MAP_SIZE + 4, MAP_SIZE + 4);
     float left = mapLeft(scale), top = mapTop(scale);
-    C2D_DrawImageAt(C2D_SpriteSheetGetImage(mini, 0), left, top, 0.6f, NULL, scale, scale);
+    C2D_Image image = C2D_SpriteSheetGetImage(mini, 0);
+    float per = (float)mapW / image.subtex->width;       // tiles to a pixel of it
+    C2D_DrawImageAt(image, left, top, 0.6f, NULL, scale * per, scale * per);
     for (int i = 0; i < game.coreCount; i++)
         C2D_DrawCircleSolid(left + game.cores[i][0] * scale, top + game.cores[i][1] * scale, 0.7f, 3,
                             C2D_Color32(240, 70, 70, 255));
@@ -1227,13 +1226,13 @@ static bool startSector(int sector) {
     if (!loadMap(path)) return false;
     snprintf(path, sizeof path, "romfs:/tiles%d.bin", sector);
     FILE *f = fopen(path, "rb");
-    if (!f) return false;
+    if (!f) { failed = "tiles file"; return false; }
     bool ok = unpack(f, tileData, (size_t)mapW * mapH);
     fclose(f);
     if (mini) C2D_SpriteSheetFree(mini);
     snprintf(path, sizeof path, "romfs:/gfx/minimap%d.t3x", sector);
     mini = C2D_SpriteSheetLoad(path);
-    if (!ok || !mini) return false;
+    if (!ok || !mini) { failed = ok ? "minimap" : "tiles data"; return false; }
     newGame(sector);
     savePath(path, sizeof path, sector);
     if ((f = fopen(path, "rb"))) {
@@ -1821,6 +1820,15 @@ int main(void) {
         C2D_SceneBegin(mapScreen);
         // draw in order, without the depth test: transparent pixels must not hide what comes next
         C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+        if (!ok) {                                       // the red screen says what went wrong
+            char line[96];
+            snprintf(line, sizeof line, "Loading failed: %s", failed);
+            text(20, 90, 0.55f, C2D_Color32(255, 255, 255, 255), line);
+            snprintf(line, sizeof line, "heap %lu KB, linear free %lu KB", (unsigned long)(envGetHeapSize() / 1024),
+                     (unsigned long)(linearSpaceFree() / 1024));
+            text(20, 120, 0.45f, C2D_Color32(255, 255, 255, 255), line);
+            text(20, 160, 0.45f, C2D_Color32(255, 255, 255, 255), "START: quit");
+        }
         if (ok && card) drawInfo(sheet, tool, game.inventory);
         else if (ok) {
             drawMap(sheet, (int)camX, (int)camY);
@@ -1855,8 +1863,7 @@ int main(void) {
     }
 
     if (ok && !inMenu) storeGame();         // closing from the HOME menu keeps the game
-    for (int l = 0; l < 3; l++) free(layers[l]);
-    free(ranks);
+    free(layers[0]);                                     // one block with the ranks
     free(edges);
     C2D_TextBufDelete(textBuf);
     if (font) C2D_FontFree(font);
