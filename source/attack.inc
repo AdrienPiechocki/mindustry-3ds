@@ -246,8 +246,9 @@ static void tickAllies(Game *g) {
         bool move = g->rally ? gather > 3 : !target || best > s->range * 0.7f;
         int cx = (int)u->x, cy = (int)u->y;
         float tx = u->x, ty = u->y;
-        if (move && unitFlies(u->type) && g->rally) { tx = g->rallyX; ty = g->rallyY; }
-        else if (move && unitFlies(u->type)) {           // straight to the nearest enemy core
+        bool direct = unitFlies(u->type) || unitHovers(u->type);     // no need for a path on the ground
+        if (move && direct && g->rally) { tx = g->rallyX; ty = g->rallyY; }
+        else if (move && direct) {           // straight to the nearest enemy core
             float nearest = 1e9f;
             for (int c = 0; c < g->coreCount; c++) {
                 float d = hypotf(g->cores[c][0] - u->x, g->cores[c][1] - u->y);

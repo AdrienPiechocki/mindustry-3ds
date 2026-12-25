@@ -219,6 +219,9 @@ static const Objective OBJECTIVES_98[] = {
     {-1, 0, 1, 0, 0, 0, 0x1000u, 0, {"Supply Turret\nSupply the turret with beryllium as ammo, using ducts.", "Approvisionnez la tourelle\nApprovisionnez les tourelles avec du béryllium."}}};
 static const Objective OBJECTIVES_99[] = {
     {3, 18, 100, 0, 0, 0, 0x0u, 0, {"Tungsten can be mined using an impact drill.\nThis structure requires water and power.", "Le tungstène peut être miné en utilisant une foreuse à\nimpact.\nCette structure requiert de l'eau et de l'énergie."}}};
+static const Objective OBJECTIVES_100[] = {
+    {1, 142, 1, 0, 0, 0, 0x0u, 0, {"", ""}},
+    {2, 36, 1, 0, 0, 0, 0x1u, 0, {"", ""}}};
 static const struct { int sector, count; const Objective *list; } OBJECTIVES[] = {
     {5, 4, OBJECTIVES_5},
     {13, 3, OBJECTIVES_13},
@@ -259,4 +262,5 @@ static const struct { int sector, count; const Objective *list; } OBJECTIVES[] =
     {74, 10, OBJECTIVES_74},
     {98, 20, OBJECTIVES_98},
     {99, 1, OBJECTIVES_99},
+    {100, 2, OBJECTIVES_100},
     {-1, 0, 0}};

@@ -323,6 +323,7 @@ def pieces(rank):
 
 # what the working buildings of an enemy base do, by their FOE_ number
 WORKERS = {"mend-projector": 3, "force-projector": 4, "repair-point": 5, "repair-turret": 6}
+NAMES = re.findall(r'"([\w-]+)"', re.search(r"\bNAMES = \[(.*?)\]", (out / "tools/gen_blocks.py").read_text(), re.S).group(1))
 UNIT_NAMES = re.findall(r'"([\w-]+)"', re.search(r"UNIT_NAMES = \[(.*?)\]", (out / "tools/gen_blocks.py").read_text(), re.S).group(1))
 DIRS = ((1, 0), (0, 1), (-1, 0), (0, -1))             # rotations, y pointing up as in the map
 
@@ -369,7 +370,7 @@ def production(w, h, block, teams, raws):
 def convert(number, name):
     teams, raws = {}, {}
     w, h, floor, ore, block = msav.read(msav.map_of(repo, out, name), teams, raws)
-    ENEMIES.clear(); ENEMIES.update({2, 3} if name in ("onset", "aegis") else {2})
+    ENEMIES.clear(); ENEMIES.update({2, 3} if name in ("onset", "aegis", "lake") else {2})
     n = w * h
     makers = production(w, h, block, teams, raws)
     def place(i):                                    # the bottom-left tile of a building, on screen
@@ -406,6 +407,17 @@ def convert(number, name):
     with open(out / f"romfs/foe{number}.bin", "wb") as f:
         f.write(struct.pack("<H", len(foes)))
         for foe in foes: f.write(struct.pack("<6H", *foe))
+    # the base you find already built on Erekir becomes real buildings, placed when the sector is begun
+    built = []
+    if name in ("onset", "aegis", "lake"):
+        for i, b in enumerate(block):
+            if teams.get(i) != 1 or b not in NAMES or b.startswith("core"): continue
+            x, y = place(i)
+            built.append((NAMES.index(b), x, y, (4 - (raws[i][5] & 0x7f)) % 4 if i in raws else 0))
+            block[i] = "air"
+    with open(out / f"romfs/pre{number}.bin", "wb") as f:
+        f.write(struct.pack("<H", len(built)))
+        for one in built: f.write(struct.pack("<4H", *one))
     # layers, row 0 = top of screen (Mindustry's y axis points up)
     layers = [[-1] * n for _ in range(3)]
     ranks = bytearray(n)
@@ -445,7 +457,8 @@ def convert(number, name):
             water = "water" in floor[src]
             tar = floor[src] == "tar"
             solid = solid or tar or "slag" in floor[src] or (water and "deep" in floor[src])
-            tiles[dst] = code | (0x40 if water else 0) | (0x60 if tar else 0) | (0x80 if solid else 0)
+            slag = "slag" in floor[src] and b == "air"                    # hovering units cross it
+            tiles[dst] = code | (0x40 if water else 0) | (0x60 if tar else 0) | (0x20 if slag else 0) | (0x80 if solid else 0)
     # multiblocks are stored on their centre only: mark the whole core
     for i, b in enumerate(block):
         if b.startswith("core"):

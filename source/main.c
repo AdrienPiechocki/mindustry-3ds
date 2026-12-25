@@ -1061,6 +1061,35 @@ static void newGame(int sector) {
     if (f) fclose(f);
 }
 
+// The buildings already standing when a sector is begun, as its map has them.
+static void prebuild(int sector) {
+    char path[64];
+    snprintf(path, sizeof path, "romfs:/pre%d.bin", sector);
+    FILE *f = fopen(path, "rb");
+    u16 count = 0, one[4];
+    if (f && fread(&count, sizeof count, 1, f) != 1) count = 0;
+    static int inventory[ITEM_COUNT], stock[ITEM_COUNT], taken[ITEM_COUNT];
+    memcpy(inventory, game.inventory, sizeof inventory);
+    memcpy(stock, game.stock, sizeof stock);
+    memcpy(taken, game.taken, sizeof taken);
+    bool timed = game.timed;
+    game.timed = false;                                  // they are there at once, and cost nothing
+    for (int i = 0; i < count && fread(one, sizeof one, 1, f) == 1; i++) {
+        for (int k = 1; k < ITEM_COUNT; k++) game.inventory[k] = 100000;
+        if (one[0] < TOOL_COUNT) gameBuild(&game, one[0], one[1], one[2], one[3]);
+    }
+    if (f) fclose(f);
+    game.timed = timed;
+    memcpy(game.inventory, inventory, sizeof inventory);
+    memcpy(game.stock, stock, sizeof stock);
+    memcpy(game.taken, taken, sizeof taken);
+}
+
+static void freshGame(int sector) {
+    newGame(sector);
+    prebuild(sector);
+}
+
 // Back to a captured base under attack. Its stock comes out of the reserve, where it went at capture.
 static void defend(int sector) {
     char path[64];
@@ -1069,7 +1098,7 @@ static void defend(int sector) {
     bool loaded = f && gameLoad(&game, f);
     if (f) fclose(f);
     if (!loaded) {                                       // no base left to defend
-        newGame(sector);
+        freshGame(sector);
         bitClear(&progress.contested, sector);
         writeProgress();
         return;
@@ -1148,9 +1177,10 @@ static bool startSector(int sector) {
     newGame(sector);
     savePath(path, sizeof path, sector);
     if ((f = fopen(path, "rb"))) {
-        if (!gameLoad(&game, f)) newGame(sector);           // unreadable save: start over
+        if (!gameLoad(&game, f)) freshGame(sector);         // unreadable save: start over
         fclose(f);
     } else if (bitHas(&progress.contested, sector)) defend(sector);
+    else prebuild(sector);
     return true;
 }
 
@@ -1596,7 +1626,7 @@ int main(void) {
             if (down & KEY_SELECT) {
                 if (game.state == STATE_PLAYING) { if (!paused && !gameTutorialCalm(&game)) gameCallWave(&game); }
                 else {
-                    newGame(game.sector);
+                    freshGame(game.sector);
                     curX = (int)game.drone.x; curY = (int)game.drone.y;
                 }
             }

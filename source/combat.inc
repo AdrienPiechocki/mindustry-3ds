@@ -1,12 +1,15 @@
 // Waves, enemy units, turrets and bullets. Included by game.c. GPL-3.0.
 // Unit, turret and wave values come from Mindustry (groundZero.msav rules).
-typedef struct { float hp, speed, armor, range, damage; int reload; float shot; int flags; } UnitStats;   // flags: 1 flies, 2 sails, 4 cannot hit flyers, 8 legs
+typedef struct { float hp, speed, armor, range, damage; int reload; float shot; int flags; } UnitStats;   // flags: 1 flies, 2 sails, 4 cannot hit flyers, 8 legs, 16 hovers
 static const UnitStats UNITS[UNIT_TYPES] = { UNIT_STATS_TABLE };
 static const uint8_t UNIT_SHOT[UNIT_TYPES] = UNIT_SHOTS, UNIT_DEATH[UNIT_TYPES] = UNIT_DEATHS,
                      TURRET_SOUND[] = TURRET_SOUNDS;
 
 bool unitFlies(int type) { return UNITS[type].flags & 1; }
 static bool unitSails(int type) { return UNITS[type].flags & 2; }
+static bool unitHovers(int type) { return UNITS[type].flags & 16; }
+// Hovering units cross liquids, slag included; only walls stop them.
+#define HOVERABLE(tile) (!((tile) & 0x80) || ((tile) & 0x60))
 static bool unitAimsAir(int type) { return !(UNITS[type].flags & 4); }
 static bool unitLegs(int type) { return UNITS[type].flags & 8; }
 
@@ -363,6 +366,7 @@ static void tickUnit(Game *g, Unit *u) {
                 float away = hypotf(tx - u->x, ty - u->y);
                 if (away > 1) { bx = (int)(u->x + (tx - u->x) / away); by = (int)(u->y + (ty - u->y) / away); }
             }
+            if (inside(g, bx, by) && (g->tiles[by * g->w + bx] & 0xe0) == 0xa0 && !unitHovers(u->type)) move = false;
             // blocked by a building (legs step over them): shoot it
             if (inside(g, bx, by) && (isCore(g, bx, by) || (!legs && solidAt(g, by * g->w + bx)))) move = false;
         }

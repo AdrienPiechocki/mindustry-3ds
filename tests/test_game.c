@@ -1451,6 +1451,52 @@ static void testErekir(void) {
     Bits there = gameSectorBlocks(&p, SECTOR_COUNT - 1), home = gameSectorBlocks(&p, 0);
     assert(bitHas(&there, TOOL_DUCT) && !bitHas(&there, TOOL_DUO));
     assert(bitHas(&home, TOOL_DUO) && !bitHas(&home, TOOL_DUCT));
+
+    // a lake of slag: elude units hover over it, tanks stay on their side
+    static uint8_t lake[64 * 32];
+    memset(lake, 0, sizeof lake);
+    for (int y = 0; y < 32; y++)
+        for (int x = 20; x < 30; x++) lake[y * 64 + x] = 0xa0;
+    flat(64, 32);
+    g.tiles = lake;
+    g.allies[0] = (Unit){.type = UNIT_ELUDE, .x = 10, .y = 10, .hp = 100};
+    g.allies[1] = (Unit){.type = UNIT_STELL, .x = 10, .y = 20, .hp = 100};
+    g.allyCount = 2;
+    g.rally = true;
+    g.rallyX = 45; g.rallyY = 16;
+    for (int t = 0; t < 2000; t++) gameTick(&g);
+    assert(g.allies[0].x > 35 && g.allies[1].x < 20);
+
+    // the bases already standing on Aegis and Lake can all be built where their maps have them
+    for (int sector = 99; sector <= 100; sector++) {
+        char path[64];
+        uint16_t head[5], count = 0, one[4];
+        static uint8_t data[MAX_SIDE * MAX_SIDE];
+        snprintf(path, sizeof path, "romfs/map%d.bin", sector);
+        FILE *mf = fopen(path, "rb");
+        assert(mf && fread(head, 2, 5, mf) == 5);
+        fclose(mf);
+        snprintf(path, sizeof path, "romfs/tiles%d.bin", sector);
+        FILE *tf = fopen(path, "rb");
+        assert(tf && loadTiles(tf, data, (size_t)head[0] * head[1]) == (size_t)head[0] * head[1]);
+        fclose(tf);
+        gameInit(&g, head[0], head[1], head[2], head[3], data);
+        gameSetSector(&g, sector);
+        snprintf(path, sizeof path, "romfs/pre%d.bin", sector);
+        FILE *pf = fopen(path, "rb");
+        assert(pf && fread(&count, 2, 1, pf) == 1 && count > 100);
+        int refused = 0;
+        for (int i = 0; i < count; i++) {
+            assert(fread(one, sizeof one, 1, pf) == 1);
+            for (int k = 1; k < ITEM_COUNT; k++) g.inventory[k] = 100000;
+            if (!gameBuild(&g, one[0], one[1], one[2], one[3])) {
+                fprintf(stderr, "refused: sector %d tool %d at %d,%d\n", sector, one[0], one[1], one[2]);
+                refused++;
+            }
+        }
+        fclose(pf);
+        assert(!refused);
+    }
 }
 
 static void testRules(void) {

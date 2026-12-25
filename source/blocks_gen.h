@@ -210,7 +210,7 @@ static const FlakDef FLAK[3] = {
     {(float)20000, (float)0.08125, (float)20, (float)11.375, (float)522.6, 130, (float)0.625, 2}, \
     {(float)100, (float)0.1875, (float)0, (float)6.25, (float)0, 60, (float)0.3125, 1}, \
     {(float)850, (float)0.09375, (float)6, (float)19.5, (float)30, 50, (float)0.5, 0}, \
-    {(float)600, (float)0.225, (float)1, (float)18.25, (float)48, 80, (float)0.625, 0}, \
+    {(float)600, (float)0.225, (float)1, (float)18.25, (float)48, 80, (float)0.625, 16}, \
 
 typedef struct { float range, speed, damage; int reload, air, ground; float rotate, cone, spread; } FoeTurret;
 static const FoeTurret FOE_TURRETS[20] = {

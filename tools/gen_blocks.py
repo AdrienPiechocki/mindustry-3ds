@@ -108,7 +108,7 @@ for n in UNIT_NAMES:
     speed = SPEEDS.get(n) or (min(max((weapons[0]["bullet"].get("speed") or 16) / 8, 0.2), 2.0) if weapons else 0.3125)
     reach = (20 if n == "horizon" else u["range"]) / 8
     legs = u.get("allowLegStep") and u.get("hovering")
-    flags = (1 if u.get("flying") else 0) | (2 if n in NAVAL else 0) | (0 if u.get("targetAir", True) else 4) | (8 if legs else 0)
+    flags = (1 if u.get("flying") else 0) | (2 if n in NAVAL else 0) | (0 if u.get("targetAir", True) else 4) | (8 if legs else 0) | (16 if u.get("hovering") and not legs else 0)
     out.append(f"    {{(float){u['health']:g}, (float){u['speed'] / 8:g}, (float){u['armor']:g}, (float){reach:g}, "
                f"(float){damage:.4g}, {round(reload)}, (float){speed:g}, {flags}}}, \\")
 out.append("")

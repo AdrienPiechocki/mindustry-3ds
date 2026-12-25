@@ -1,6 +1,6 @@
 // What your units do besides shooting: move over land, water or air, mine, repair and build. GPL-3.0.
 
-// A step toward a point. Ships stay on the water and slide along the shore.
+// A step toward a point. Ships stay on the water and hovering units off the walls; both slide along them.
 static void steer(Game *g, Unit *u, float tx, float ty) {
     const UnitStats *s = &UNITS[u->type];
     float dx = tx - u->x, dy = ty - u->y, len = hypotf(dx, dy);
@@ -8,9 +8,11 @@ static void steer(Game *g, Unit *u, float tx, float ty) {
     if (len <= 0.01f) return;
     float step = len < s->speed ? len : s->speed, angle = atan2f(dy, dx);
     static const float TURN[5] = {0, 0.8f, -0.8f, 1.5708f, -1.5708f};
-    for (int i = 0; i < (unitSails(u->type) ? 5 : 1); i++) {
+    bool sails = unitSails(u->type), hovers = unitHovers(u->type);
+    for (int i = 0; i < (sails || hovers ? 5 : 1); i++) {
         float x = u->x + cosf(angle + TURN[i]) * step, y = u->y + sinf(angle + TURN[i]) * step;
-        if (unitSails(u->type) && !(inside(g, (int)x, (int)y) && SAILABLE(g->tiles[(int)y * g->w + (int)x]))) continue;
+        if (sails && !(inside(g, (int)x, (int)y) && SAILABLE(g->tiles[(int)y * g->w + (int)x]))) continue;
+        if (hovers && !(inside(g, (int)x, (int)y) && HOVERABLE(g->tiles[(int)y * g->w + (int)x]))) continue;
         u->vx = x - u->x; u->vy = y - u->y;
         u->x = x; u->y = y;
         u->angle = angle + TURN[i];
