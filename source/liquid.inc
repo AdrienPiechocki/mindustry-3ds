@@ -10,6 +10,7 @@ static float liquidRoom(int kind) {
     case CELL_IMPACTDRILL: return IMPACTDRILL_LIQUID;
     case CELL_LBORE: return LBORE_LIQUID;
     case CELL_UNITTOWER: return UNITTOWER_LIQUID;
+    case CELL_CARGOLOADER: return 40;
     case CELL_REGEN: return REGEN_LIQUID;
     case CELL_BUILDTOWER: return BUILDTOWER_LIQUID;
     case CELL_SHOCKTOWER: return SHOCKTOWER_LIQUID;
@@ -80,6 +81,7 @@ static bool takes(int kind, int fluid) {
         || kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER) return fluid == factoryFluid(kind);
     if (kind == CELL_IMPACTDRILL) return fluid == FLUID_WATER;
     if (kind == CELL_UNITTOWER) return fluid == FLUID_OZONE;
+    if (kind == CELL_CARGOLOADER) return fluid == FLUID_NITROGEN;
     if (kind == CELL_REGEN) return fluid == FLUID_HYDROGEN;
     if (kind == CELL_BUILDTOWER) return fluid == FLUID_NITROGEN;
     if (kind == CELL_SHOCKTOWER) return fluid == FLUID_CYANOGEN;

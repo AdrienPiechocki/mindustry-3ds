@@ -82,10 +82,10 @@ static void tickTransfer(Game *g, Defense *d, int kind) {
 // A new mass driver receives from the last one still without a target.
 static void linkDriver(Game *g, int cell) {
     int from = g->lastDriver - 1;
-    if (from >= 0 && g->kind[from] == CELL_MASSDRIVER) {
+    if (from >= 0 && g->kind[from] == g->kind[cell]) {
         Defense *a = &g->defenses[g->index[from]];
         float away = hypotf(from % g->w - cell % g->w, from / g->w - cell / g->w);
-        if (!a->ammo && away <= DRIVER_RANGE) { a->ammo = cell + 1; g->lastDriver = 0; return; }
+        if (!a->ammo && away <= (g->kind[cell] == CELL_PAYDRIVER ? 87 : g->kind[cell] == CELL_LPAYDRIVER ? 262 : DRIVER_RANGE)) { a->ammo = cell + 1; g->lastDriver = 0; return; }
     }
     g->lastDriver = cell + 1;
 }

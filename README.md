@@ -178,6 +178,10 @@ Quatorzième tranche : tour et liaison à faisceau, tour de réparation, project
 tissu phasé), tour de construction, tour à onde de choc, noyaux citadelle et acropole. Le radar, les messages et
 les toiles ne sont pas portés (le portage n'a ni brouillard ni texte libre).
 
+Quinzième tranche : le transport de charges. Constructeurs (murs et stockages), convoyeur, routeur et catapultes
+de charges, chargeur, déchargeur et déconstructeurs, chargeur de fret et point de déchargement (les objets
+passent sans drone visible).
+
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.
 

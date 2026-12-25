@@ -59,6 +59,7 @@ static void testTransfers(void);
 static void testObjectives(void);
 static void testErekir(void);
 static void testErekirWorks(void);
+static void testPayloads(void);
 static void loadMakers(int sector);
 static void flat(int w, int h) {                 // an empty map with the core on the left
     static uint8_t ground[64 * 64];
@@ -909,6 +910,7 @@ int main(void) {
     testObjectives();
     testErekir();
     testErekirWorks();
+    testPayloads();
     puts("all tests passed");
     return 0;
 }
@@ -1748,4 +1750,24 @@ static void testErekirWorks(void) {
         assert(g.defenses[g.index[cell]].ammo);
     }
     assert(g.defenses[g.index[30 * 64 + 40]].held[0] < 500);          // the chamber burnt what it was given
+}
+
+// a constructor's wall rides the conveyor to the deconstructor, which gives its materials back
+static void testPayloads(void) {
+    field();
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 100000;
+    build(TOOL_CONSTRUCTOR, 20, 30, 0);
+    build(TOOL_PAYCONVEYOR, 23, 30, 0);
+    build(TOOL_SDECONSTRUCTOR, 26, 30, 0);
+    Defense *make = &g.defenses[g.index[30 * 64 + 20]], *apart = &g.defenses[g.index[30 * 64 + 26]];
+    int wall = gameBuildChoice(CELL_CONSTRUCTOR, 0);
+    for (int i = 1; i < ITEM_COUNT; i++) make->held[i] = BLOCKS[wall].cost[i];
+    int back = 0;
+    for (int t = 0; t < 3000 && !back; t++) {
+        make->item = apart->item = 1000;                 // powered
+        gameTick(&g);
+        make->item = apart->item = 1000;
+        for (int i = 1; i < ITEM_COUNT; i++) back += apart->held[i];
+    }
+    assert(back > 0);
 }

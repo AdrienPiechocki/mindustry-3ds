@@ -33,7 +33,8 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "blast-door", "reinforced-surge-wall", "reinforced-surge-wall-large", "shielded-wall", "carbide-wall", "carbide-wall-large", "reinforced-liquid-junction", "reinforced-bridge-conduit", "reinforced-liquid-router", "reinforced-liquid-container", "reinforced-liquid-tank", "reinforced-container", "reinforced-vault", "duct-unloader", "slag-incinerator",
          "armored-duct", "surge-conveyor", "surge-router", "underflow-duct",
          "large-plasma-bore", "eruption-drill", "large-cliff-crusher", "chemical-combustion-chamber", "pyrolysis-generator", "flux-reactor", "neoplasia-reactor",
-         "beam-tower", "beam-link", "unit-repair-tower", "regen-projector", "build-tower", "shockwave-tower", "core-citadel", "core-acropolis"]
+         "beam-tower", "beam-link", "unit-repair-tower", "regen-projector", "build-tower", "shockwave-tower", "core-citadel", "core-acropolis",
+         "reinforced-payload-conveyor", "reinforced-payload-router", "payload-mass-driver", "large-payload-mass-driver", "payload-loader", "payload-unloader", "constructor", "large-constructor", "small-deconstructor", "deconstructor", "unit-cargo-loader", "unit-cargo-unload-point"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod",
          "beryllium", "tungsten", "oxide", "carbide"]     # ids from 1
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
@@ -474,6 +475,24 @@ out.append(f"#define BEAM_RANGE ((float){blocks['beam-node']['range']:g})")
 out.append(f"#define DUCT_BRIDGE_RANGE {int(blocks['duct-bridge']['range'])}")
 out.append(f"#define BASTION_HEALTH {int(blocks['core-bastion']['health'])}")
 out.append(f"#define BASTION_CAPACITY {int(blocks['core-bastion']['itemCapacity'])}")
+out.append(f"#define PAYLOAD_TIME {int(blocks['reinforced-payload-conveyor']['moveTime'])}")
+out.append(f"#define PAYDRIVER_RELOAD {int(blocks['payload-mass-driver']['reload'])}")
+out.append(f"#define LPAYDRIVER_RELOAD {int(blocks['large-payload-mass-driver']['reload'])}")
+for key, name in (("CONSTRUCTOR", "constructor"), ("LCONSTRUCTOR", "large-constructor")):
+    out.append(f"#define {key}_SPEED ((float){blocks[name]['buildSpeed']:g})")
+for key, name in (("DECONSTRUCTOR", "deconstructor"), ("SDECONSTRUCTOR", "small-deconstructor")):
+    out.append(f"#define {key}_SPEED ((float){blocks[name]['deconstructSpeed']:g})")
+for key, name in (("PAYDRIVER", "payload-mass-driver"), ("LPAYDRIVER", "large-payload-mass-driver"), ("CONSTRUCTOR", "constructor"),
+                  ("LCONSTRUCTOR", "large-constructor"), ("DECONSTRUCTOR", "deconstructor"), ("SDECONSTRUCTOR", "small-deconstructor"),
+                  ("LOADPAY", "payload-loader"), ("UNLOADPAY", "payload-unloader"), ("CARGOLOADER", "unit-cargo-loader")):
+    out.append(f"#define {key}_POWER ((float){next((c.get('usage', 0) for c in blocks[name].get('consumers', []) if c['class'].startswith('ConsumePower')), 0) or 1:g})")
+out.append(f"#define PAYLOAD_LOAD {int(blocks['payload-loader']['loadTime'])}")
+out.append(f"#define PAYLOAD_HOLD {int(blocks['payload-loader']['itemCapacity'])}")
+out.append(f"#define CARGOLOADER_CAPACITY {int(blocks['unit-cargo-loader']['itemCapacity'])}")
+out.append(f"#define CARGOPOINT_CAPACITY {int(blocks['unit-cargo-unload-point']['itemCapacity'])}")
+out.append("#define CARGO_LOAD 20")
+out.append("#define CARGO_TIME 60")
+out.append("#define CARGO_NITROGEN ((float)1.5)")
 for key, name in (("CITADEL", "core-citadel"), ("ACROPOLIS", "core-acropolis")):
     out.append(f"#define {key}_HEALTH {int(blocks[name]['health'])}")
     out.append(f"#define {key}_CAPACITY {int(blocks[name]['itemCapacity'])}")

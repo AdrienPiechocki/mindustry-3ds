@@ -25,6 +25,7 @@ bool gameConfigurable(const Game *g, int x, int y) {
     if (!inside(g, x, y)) return false;
     int kind = g->kind[y * g->w + x];
     return isSorter(kind) || kind == CELL_UNLOADER || kind == CELL_DUNLOADER || kind == CELL_DOOR || kind == CELL_BIGDOOR || kind == CELL_BLASTDOOR
+        || kind == CELL_CONSTRUCTOR || kind == CELL_LCONSTRUCTOR || kind == CELL_CARGOPOINT
         || kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_NAVAL || kind == CELL_LANDPAD
         || kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER;    // which unit, or what to land
 }
@@ -32,12 +33,15 @@ bool gameConfigurable(const Game *g, int x, int y) {
 void gameConfigure(Game *g, int x, int y, int item) {
     if (!gameConfigurable(g, x, y) || item < 0 || item >= ITEM_COUNT) return;
     if (isFactory(g->kind[y * g->w + x]) && item >= factoryChoices(g->kind[y * g->w + x])) return;
+    int made = gameBuildChoices(g->kind[y * g->w + x]);
+    if (made && item >= made) return;
     int kind = g->kind[y * g->w + x];
     Defense *d = &g->defenses[g->index[y * g->w + x]];
     if (kind == CELL_DOOR || kind == CELL_BIGDOOR || kind == CELL_BLASTDOOR) {      // a door is opened (1) or shut (0)
         d->item = item != 0;
         g->pathDirty = g->allyDirty = true;
-    } else d->ammo = item;
+    } else if (kind == CELL_CARGOPOINT) d->item = item;
+    else d->ammo = item;
 }
 
 // Whether a bridge of this kind could reach from one tile to the other: straight, four tiles at most.

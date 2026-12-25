@@ -107,6 +107,7 @@ static int vents(const Game *g, int x, int y);
 #include "heat.inc"
 #include "erekir.inc"
 #include "transfer.inc"
+#include "payload.inc"
 
 // Which item a drill with this bottom-left tile would mine, and on how many tiles.
 static int drillOre(const Game *g, int x, int y, int tool, int *amount) {
@@ -239,7 +240,7 @@ static void tickBuilding(Game *g) {
 
 bool gameBuild(Game *g, int tool, int x, int y, int dir) {
     // building a conduit on a conduit turns it, as for conveyors
-    if (isPipeTool(tool) && inside(g, x, y) && g->kind[y * g->w + x] == tool + 1) {
+    if ((isPipeTool(tool) || isPayTool(tool)) && inside(g, x, y) && g->kind[y * g->w + x] == tool + 1) {
         g->defenses[g->index[y * g->w + x]].from = dir;
         return true;
     }
@@ -271,14 +272,14 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
         occupy(g, x, y, tool + 1, g->drillCount++);
     } else {
         g->defenses[g->defenseCount] = (Defense){.x = x, .y = y, .angle = -1.5708f};
-        if (isPipeTool(tool)) g->defenses[g->defenseCount].from = dir;
+        if (isPipeTool(tool) || isPayTool(tool)) g->defenses[g->defenseCount].from = dir;
         if (tool == TOOL_REACTOR || tool == TOOL_IMPACT) g->defenses[g->defenseCount].angle = 0;
         if (tool == TOOL_KILN || tool == TOOL_SMELTER || isFactory(tool + 1) || isCrafter(tool + 1)) g->defenses[g->defenseCount].angle = 0;
         if ((tool >= TOOL_ADVPAD && tool <= TOOL_MASSDRIVER) || tool == TOOL_BORE || tool == TOOL_CRUSHER || tool == TOOL_IMPACTDRILL
             || tool == TOOL_LBORE || tool == TOOL_LCRUSHER || tool == TOOL_ERUPTION)
             g->defenses[g->defenseCount].angle = 0;
         occupy(g, x, y, tool + 1, g->defenseCount++);
-        if (tool == TOOL_MASSDRIVER) linkDriver(g, y * g->w + x);
+        if (tool == TOOL_MASSDRIVER || tool == TOOL_PAYDRIVER || tool == TOOL_LPAYDRIVER) linkDriver(g, y * g->w + x);
         if (isBridge(tool + 1)) {                              // led from the bridge placed before
             if (g->lastBridge) linkBridge(g, g->lastBridge - 1, y * g->w + x);
             g->lastBridge = y * g->w + x + 1;
@@ -611,6 +612,7 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
         k->held[2]++;
         return true;
     }
+    if (isPayload(kind) || kind == CELL_CARGOLOADER) return payloadAccepts(g, &g->defenses[g->index[y * g->w + x]], kind, item);
     if (kind == CELL_SLAGINCINERATOR) return g->liquid[y * g->w + x] > 0.001f;
     if (kind == CELL_INCINERATOR) return g->defenses[g->index[y * g->w + x]].item > 0;      // burns anything
     if (kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR || kind == CELL_IMPACT) {
@@ -688,7 +690,8 @@ static bool feeds(const Game *g, const Conveyor *c, int side) {
     int kind = g->kind[cell];
     if (isDrill(kind) || kind == CELL_PRESS || kind == CELL_KILN || kind == CELL_SMELTER
         || isRouter(kind) || kind == CELL_DOVERFLOW || kind == CELL_DUNDERFLOW || kind == CELL_JUNCTION || (kind >= CELL_BRIDGE && kind <= CELL_DISTRIBUTOR)
-        || kind == CELL_UNLOADER || kind == CELL_DUNLOADER || kind == CELL_ERCONTAINER || kind == CELL_ERVAULT
+        || kind == CELL_UNLOADER || kind == CELL_DUNLOADER || kind == CELL_UNLOADPAY || kind == CELL_DECONSTRUCTOR
+        || kind == CELL_SDECONSTRUCTOR || kind == CELL_CARGOPOINT || kind == CELL_ERCONTAINER || kind == CELL_ERVAULT
         || kind == CELL_PHBRIDGE || isCrafter(kind)) return true;
     return isBelt(kind) && g->conveyors[g->index[cell]].dir == (side + 2) % 4;
 }
@@ -872,6 +875,8 @@ void gameTick(Game *g) {
         else if (kind == CELL_BRIDGE || (kind == CELL_PHBRIDGE && b->item > 0)) tickBridge(g, b);
         else if (kind >= CELL_ADVPAD && kind <= CELL_MASSDRIVER) tickTransfer(g, b, kind);
         else if (isCrafter(kind)) tickRecipe(g, b, kind);
+        else if (isPayload(kind)) tickPayload(g, b, kind);
+        else if (kind == CELL_CARGOLOADER || kind == CELL_CARGOPOINT) tickCargo(g, b, kind);
         else if (kind >= CELL_UNITTOWER && kind <= CELL_SHOCKTOWER) tickTower(g, b, kind);
         else if (kind >= CELL_MENDPRO && kind <= CELL_REPAIRTURRET) tickDefense(g, b, kind);
         else if (kind == CELL_UNLOADER || kind == CELL_DUNLOADER) tickUnloader(g, b);
