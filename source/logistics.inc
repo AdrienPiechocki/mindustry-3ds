@@ -22,7 +22,8 @@ bool gameConfigurable(const Game *g, int x, int y) {
     if (!inside(g, x, y)) return false;
     int kind = g->kind[y * g->w + x];
     return isSorter(kind) || kind == CELL_UNLOADER || kind == CELL_DOOR || kind == CELL_BIGDOOR
-        || kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_NAVAL || kind == CELL_LANDPAD;    // which unit, or what to land
+        || kind == CELL_FACTORY || kind == CELL_AIR || kind == CELL_NAVAL || kind == CELL_LANDPAD
+        || kind == CELL_TANKASSEMBLER || kind == CELL_SHIPASSEMBLER || kind == CELL_MECHASSEMBLER;    // which unit, or what to land
 }
 
 void gameConfigure(Game *g, int x, int y, int item) {

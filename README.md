@@ -161,6 +161,11 @@ Dixième tranche : toutes les tourelles d'Erekir se construisent (Sublimate, Tit
 Scathe, Smite, Malign). La Breach et la Diffuse construites par le joueur ne tiraient pas : corrigé. Les
 boosts optionnels ne sont pas portés, et les missiles de la Scathe sont des obus.
 
+Onzième tranche : les unités restantes (Precept à Collaris), le refabricateur primaire, les trois assembleurs et
+leur module, et les secteurs Ravine, Crevice, Karst et Origin. Les assembleurs prennent les matières de ce
+qu'on leur livrerait (unités et murs), faute de transport de charges ; les unités lourdes demandent un module
+collé à l'assembleur.
+
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.
 

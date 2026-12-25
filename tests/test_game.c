@@ -455,7 +455,9 @@ int main(void) {
         for (int k = 0; k < head[4]; k++) {
             int cell = spawn[k][1] * head[0] + spawn[k][0];
             printf("%s spawn %d: path cost %u\n", SECTORS[s].name, k, g.dist[cell]);
-            assert(g.dist[cell] != NO_PATH || (data[cell] & 0x80) || SECTORS[s].attack || s == 7);
+            fflush(stdout);
+            assert(g.dist[cell] != NO_PATH || (data[cell] & 0x80) || SECTORS[s].attack || s == 7
+                   || !strcmp(SECTORS[s].name, "Ravine"));      // its far spawns only send what flies
         }
     }
     // a pump on water fills conduits, which feed a junction, a router, a drill and a turret
