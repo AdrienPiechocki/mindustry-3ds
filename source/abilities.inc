@@ -201,6 +201,16 @@ static void energyField(Game *g, Unit *u, bool enemy) {
         mendBuilding(g, enemy, hurt, (enemy ? g->foes[hurt].max : BLOCKS[toolOf(g->kind[hurt])].health) * 0.015f);
 }
 
+// A walker in deep water, tar or slag goes under, the bigger ones more slowly.
+static void drown(Game *g, Unit *u) {
+    int x = (int)u->x, y = (int)u->y;
+    if (u->aloft || unitFlies(u->type) || unitSails(u->type) || unitHovers(u->type) || unitLegs(u->type) || !inside(g, x, y)) return;
+    int tile = g->tiles[y * g->w + x];
+    if (!(tile & 0x80) || !(tile & 0x60) || g->kind[y * g->w + x]) { u->sunk = 0; return; }
+    int time = (tile & 0x40) && !(tile & 0x20) ? 200 : 230;
+    if (++u->sunk >= time * fmaxf(1, UNIT_HIT[u->type] / 8)) u->hp = 0;
+}
+
 static void tickTeam(Game *g, bool enemy) {
     int count;
     Unit *list = teamUnits(g, enemy, &count);
@@ -263,6 +273,7 @@ static void tickTeam(Game *g, bool enemy) {
             }
         }
         tickStatus(u);
+        drown(g, u);
     }
 }
 

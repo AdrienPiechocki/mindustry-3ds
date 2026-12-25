@@ -225,6 +225,14 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
             y += 15;
         }
         powerLine(y, false, r->power);
+    } else if (kind == CELL_THERMAL) {
+        powerLine(y, true, THERMAL_POWER);
+        text(14, y + 16, 0.4f, GRAY, L("Only on hot floors: more heat, more power.", "Sur sol chaud seulement : plus de chaleur, plus de courant."));
+    } else if (kind == CELL_DIODE) {
+        text(14, y, 0.4f, GRAY, L("Battery charge flows one way, towards its arrow.", "La charge des batteries ne passe que dans le sens de la flèche."));
+    } else if (kind == CELL_RADAR) {
+        powerLine(y, false, RADAR_POWER);
+        text(14, y + 16, 0.4f, GRAY, L("Uncovers the fog far around it.", "Dissipe le brouillard loin autour de lui."));
     } else if (kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR || kind == CELL_IMPACT) {
         powerLine(y, true, kind == CELL_DIFF ? DIFF_POWER : kind == CELL_RTG ? RTG_POWER : kind == CELL_REACTOR ? REACTOR_POWER : IMPACT_POWER);
         text(14, y + 15, 0.4f, GRAY, kind == CELL_DIFF ? L("Burns pyratite, cooled with cryofluid.", "Brûle de la pyratite, refroidi au cryofluide.")

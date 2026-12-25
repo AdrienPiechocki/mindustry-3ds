@@ -34,7 +34,7 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "armored-duct", "surge-conveyor", "surge-router", "underflow-duct",
          "large-plasma-bore", "eruption-drill", "large-cliff-crusher", "chemical-combustion-chamber", "pyrolysis-generator", "flux-reactor", "neoplasia-reactor",
          "beam-tower", "beam-link", "unit-repair-tower", "regen-projector", "build-tower", "shockwave-tower", "core-citadel", "core-acropolis",
-         "reinforced-payload-conveyor", "reinforced-payload-router", "payload-mass-driver", "large-payload-mass-driver", "payload-loader", "payload-unloader", "constructor", "large-constructor", "small-deconstructor", "deconstructor", "unit-cargo-loader", "unit-cargo-unload-point"]
+         "reinforced-payload-conveyor", "reinforced-payload-router", "payload-mass-driver", "large-payload-mass-driver", "payload-loader", "payload-unloader", "constructor", "large-constructor", "small-deconstructor", "deconstructor", "unit-cargo-loader", "unit-cargo-unload-point", "thermal-generator", "diode", "radar"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod",
          "beryllium", "tungsten", "oxide", "carbide"]     # ids from 1
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
@@ -311,6 +311,10 @@ for block in FACTORIES + RECONSTRUCTORS + ASSEMBLERS:
     out.append(f"#define {key}_PLAN {ranges[block][0]}")
     out.append(f"#define {key}_PLANS {ranges[block][1]}")
     out.append(f"#define {key}_LIQUID ((float){blocks[block].get('liquidCapacity', 0):g})")
+out.append(f"#define THERMAL_POWER ((float){blocks['thermal-generator']['powerProduction']:g})")
+out.append(f"#define RADAR_POWER ((float){power_use(blocks['radar']):g})")
+out.append(f"#define RADAR_RANGE {int(blocks['radar']['fogRadius'])}")
+out.append(f"#define RADAR_TICKS {int(blocks['radar']['discoveryTime'])}")
 out.append(f"#define PAD_CAPACITY {int(blocks['advanced-launch-pad']['itemCapacity'])}")
 out.append(f"#define ADVPAD_TICKS ((float){blocks['advanced-launch-pad']['launchTime']:g})")
 out.append(f"#define ADVPAD_OIL ((float){next(c['amount'] for c in blocks['advanced-launch-pad']['consumers'] if c['class'] == 'ConsumeLiquid'):g})")

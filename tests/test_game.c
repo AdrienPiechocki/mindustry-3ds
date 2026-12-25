@@ -96,6 +96,7 @@ static void testSupply(void) {
 }
 
 static void testAbilities(void);
+static void testGround(void);
 int main(void) {
     for (int y = 9; y <= 10; y++) for (int x = 2; x <= 3; x++) tiles[y * 32 + x] = ITEM_COPPER;
     gameInit(&g, 32, 32, 12, 10, tiles);
@@ -1043,6 +1044,7 @@ int main(void) {
     testPayloads();
     testSupply();
     testAbilities();
+    testGround();
     puts("all tests passed");
     return 0;
 }
@@ -1981,6 +1983,38 @@ static void testPayloads(void) {
 static void ally(int type, float x, float y) {
     g.order[g.allyCount] = ORDER_MOVE; g.orderX[g.allyCount] = x; g.orderY[g.allyCount] = y; g.chosen[g.allyCount] = 0;
     g.allies[g.allyCount++] = (Unit){.type = type, .x = x, .y = y, .hp = unitHealth(type, 0)};
+}
+static void testGround(void) {
+    // hot rock powers a thermal generator, and only there can it be built
+    field();
+    assert(!gameCanBuild(&g, TOOL_THERMAL, 20, 30));
+    for (int k = 0; k < 4; k++) g.hot[(29 + k / 2) * 64 + 20 + k % 2] = 10;
+    build(TOOL_THERMAL, 20, 30, 0);
+    build(TOOL_BATTERY, 22, 30, 0);
+    run(600);
+    assert(at(22, 30)->progress > 100);
+    // a diode passes that charge on, one way only
+    build(TOOL_DIODE, 23, 30, 0);
+    build(TOOL_BATTERY, 24, 30, 0);
+    run(120);
+    assert(at(24, 30)->progress > 50);
+    at(22, 30)->progress = 0;
+    gameRemove(&g, 20, 30);
+    run(600);
+    float ahead = at(24, 30)->progress;
+    run(120);
+    assert(at(24, 30)->progress == ahead && at(22, 30)->progress == 0);
+
+    // a dagger set in deep water drowns
+    field();
+    static uint8_t deep[64 * 64];
+    memset(deep, 0xc0, sizeof deep);
+    g.tiles = deep;
+    ally(UNIT_DAGGER, 30, 30);
+    run(150);
+    assert(g.allyCount == 1);
+    run(150);
+    assert(!g.allyCount);
 }
 static void testAbilities(void) {
     // a nova mends those around it, a pulsar gives them a shield

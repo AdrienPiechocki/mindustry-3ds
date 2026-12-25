@@ -48,10 +48,18 @@ static int wallDrillYield(const Game *g, int tool, int x, int y, int dir) {
     return boreAim(g, x, y, size, tool == TOOL_BORE ? BORE_RANGE : LBORE_RANGE, &item, dir);
 }
 
-bool gameDirected(int tool) { return isWallDrill(tool); }
+bool gameDirected(int tool) { return isWallDrill(tool) || tool == TOOL_DIODE; }
 bool gameFaces(const Game *g, int tool, int x, int y, int dir) { return !isWallDrill(tool) || wallDrillYield(g, tool, x, y, dir) > 0; }
 
 // The vent tiles under a turbine condenser.
+// The heat under a thermal generator, its four tiles added up.
+static float heatUnder(const Game *g, int x, int y) {
+    int n = 0;
+    for (int dy = -1; dy <= 0; dy++)
+        for (int dx = 0; dx < 2; dx++) n += inside(g, x + dx, y + dy) ? g->hot[(y + dy) * g->w + x + dx] : 0;
+    return n / 20.0f;
+}
+
 static int vents(const Game *g, int x, int y) {
     int n = 0;
     for (int dy = -2; dy <= 0; dy++)

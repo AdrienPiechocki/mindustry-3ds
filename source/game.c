@@ -116,6 +116,7 @@ static bool suppressed(Game *g, float x, float y, bool enemyBuilding);
 #include "defense.inc"
 static bool dump(Game *g, int x, int y, int *next, int item);
 static int vents(const Game *g, int x, int y);
+static float heatUnder(const Game *g, int x, int y);
 #include "industry.inc"
 #include "heat.inc"
 #include "erekir.inc"
@@ -171,6 +172,7 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
     }
     if (tool == TOOL_CRUSHER || tool == TOOL_LCRUSHER) return g->defenseCount < MAX_DEFENSES && wallDrillYield(g, tool, x, y, -1) > 0;
     if (tool == TOOL_CONDENSER) return g->defenseCount < MAX_DEFENSES && vents(g, x, y) > 0;
+    if (tool == TOOL_THERMAL) return g->defenseCount < MAX_DEFENSES && heatUnder(g, x, y) > 0;
     if (tool == TOOL_VCONDENSER) return g->defenseCount < MAX_DEFENSES && vents(g, x, y) > 0;
     if (tool == TOOL_IMPACTDRILL || tool == TOOL_ERUPTION) { int item; return g->defenseCount < MAX_DEFENSES && impactOre(g, x, y, gameSize(tool), &item) > 0; }
     if (isDrillTool(tool))
@@ -266,7 +268,7 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
         g->conveyors[g->index[y * g->w + x]].dir = dir;
         return true;
     }
-    if (isWallDrill(tool) && inside(g, x, y) && g->kind[y * g->w + x] == tool + 1) {      // turned in place
+    if (gameDirected(tool) && inside(g, x, y) && g->kind[y * g->w + x] == tool + 1) {      // turned in place
         Defense *d = &g->defenses[g->index[y * g->w + x]];
         if (!gameFaces(g, tool, d->x, d->y, dir)) return false;
         d->from = dir;
@@ -297,7 +299,7 @@ bool gameBuild(Game *g, int tool, int x, int y, int dir) {
         occupy(g, x, y, tool + 1, g->drillCount++);
     } else {
         g->defenses[g->defenseCount] = (Defense){.x = x, .y = y, .angle = -1.5708f};
-        if (isPipeTool(tool) || isPayTool(tool) || isWallDrill(tool)) g->defenses[g->defenseCount].from = dir;
+        if (isPipeTool(tool) || isPayTool(tool) || gameDirected(tool)) g->defenses[g->defenseCount].from = dir;
         if (tool == TOOL_REACTOR || tool == TOOL_IMPACT) g->defenses[g->defenseCount].angle = 0;
         if (tool == TOOL_KILN || tool == TOOL_SMELTER || isFactory(tool + 1) || isCrafter(tool + 1)) g->defenses[g->defenseCount].angle = 0;
         if ((tool >= TOOL_ADVPAD && tool <= TOOL_MASSDRIVER) || tool == TOOL_BORE || tool == TOOL_CRUSHER || tool == TOOL_IMPACTDRILL

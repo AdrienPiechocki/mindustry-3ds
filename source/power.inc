@@ -70,13 +70,14 @@ static float powerUse(int kind) {
     case CELL_MASSDRIVER: return DRIVER_POWER;
     case CELL_ACCELERATOR: return ACCELERATOR_POWER;
     case CELL_IMPACT: return IMPACT_INPUT;
+    case CELL_RADAR: return RADAR_POWER;
     default: return recipeOf(kind) ? recipeOf(kind)->power : 0;
     }
 }
 static bool usesPower(int kind) { return kind == CELL_NODE || kind == CELL_GENERATOR || kind == CELL_MENDER
     || kind == CELL_STEAM || kind == CELL_KILN || kind == CELL_SMELTER || kind == CELL_ARC || kind == CELL_LANCER || isFactory(kind)
     || kind == CELL_BATTERY || kind == CELL_BIGBATTERY || kind == CELL_BIGNODE || kind == CELL_SOLAR || kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR
-    || kind == CELL_BIGSOLAR || kind == CELL_SURGETOWER || kind == CELL_CONDENSER || kind == CELL_BEAMNODE || genOf(kind) || kind == CELL_BEAMTOWER || kind == CELL_BEAMLINK || powerUse(kind) > 0; }
+    || kind == CELL_BIGSOLAR || kind == CELL_SURGETOWER || kind == CELL_CONDENSER || kind == CELL_BEAMNODE || genOf(kind) || kind == CELL_BEAMTOWER || kind == CELL_BEAMLINK || kind == CELL_THERMAL || powerUse(kind) > 0; }
 static float nodeRange(int kind) { return kind == CELL_NODE ? NODE_RANGE : kind == CELL_BIGNODE ? BIG_NODE_RANGE : kind == CELL_SURGETOWER ? SURGETOWER_RANGE : kind == CELL_BEAMNODE ? BEAM_RANGE : kind == CELL_BEAMTOWER ? BEAMTOWER_RANGE : 0; }
 static int gap(int a0, int a1, int b0, int b1) { return a0 > b1 ? a0 - b1 : b0 > a1 ? b0 - a1 : 0; }
 
@@ -119,6 +120,51 @@ static void findNetworks(Game *g) {
             }
         }
         nets++;
+    }
+}
+
+// What a network's batteries hold, and the room they have in all.
+static float charge(const Game *g, int net, float *room) {
+    float held = 0;
+    *room = 0;
+    for (int i = 0; i < g->defenseCount; i++) {
+        const Defense *d = &g->defenses[i];
+        int kind = g->kind[d->y * g->w + d->x];
+        if ((kind != CELL_BATTERY && kind != CELL_BIGBATTERY) || netOf[i] != net) continue;
+        held += d->progress;
+        *room += kind == CELL_BATTERY ? BATTERY_CAPACITY : BIG_BATTERY_CAPACITY;
+    }
+    return held;
+}
+static void shareCharge(Game *g, int net, float part) {      // every battery of a network, as full
+    for (int i = 0; i < g->defenseCount; i++) {
+        Defense *d = &g->defenses[i];
+        int kind = g->kind[d->y * g->w + d->x];
+        if ((kind == CELL_BATTERY || kind == CELL_BIGBATTERY) && netOf[i] == net)
+            d->progress = part * (kind == CELL_BATTERY ? BATTERY_CAPACITY : BIG_BATTERY_CAPACITY);
+    }
+}
+
+// A diode lets the charge of the batteries behind it flow to those in front, never back.
+static void moveThroughDiodes(Game *g) {
+    for (int i = 0; i < g->defenseCount; i++) {
+        const Defense *d = &g->defenses[i];
+        int cell = d->y * g->w + d->x;
+        if (g->kind[cell] != CELL_DIODE || g->todo[cell]) continue;
+        int net[2] = {-1, -1};
+        for (int side = 0; side < 2; side++) {
+            int x = d->x + (side ? DX[d->from] : -DX[d->from]), y = d->y + (side ? DY[d->from] : -DY[d->from]);
+            if (!inside(g, x, y) || g->kind[y * g->w + x] == CELL_EMPTY) continue;
+            int at = anchor(g, y * g->w + x), kind = g->kind[at];
+            if (usesPower(kind) && !isDrill(kind)) net[side] = netOf[g->index[at]];
+        }
+        if (net[0] < 0 || net[1] < 0 || net[0] == net[1]) continue;
+        float backRoom, frontRoom, back = charge(g, net[0], &backRoom), front = charge(g, net[1], &frontRoom);
+        if (backRoom <= 0 || frontRoom <= 0 || back / backRoom <= front / frontRoom) continue;
+        float amount = back * (back / backRoom - front / frontRoom) / 2;
+        amount = fminf(amount, frontRoom - front);
+        shareCharge(g, net[0], (back - amount) / backRoom);
+        shareCharge(g, net[1], (front + amount) / frontRoom);
     }
 }
 
@@ -190,6 +236,7 @@ static void tickPower(Game *g) {
         } else if (genOf(kind)) supply[netOf[i]] += generate(g, d, genOf(kind));
         else if (kind == CELL_CONDENSER) supply[netOf[i]] += CONDENSER_POWER * vents(g, d->x, d->y);
         else if (kind == CELL_SOLAR) supply[netOf[i]] += SOLAR_POWER;
+        else if (kind == CELL_THERMAL) supply[netOf[i]] += THERMAL_POWER * heatUnder(g, d->x, d->y);
         else if (kind == CELL_BIGSOLAR) supply[netOf[i]] += BIGSOLAR_POWER;
         else if (kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR || kind == CELL_IMPACT) {
             float made = heavyPower(g, d, kind, d->item > 500);       // item: an impact reactor's own supply
@@ -207,6 +254,7 @@ static void tickPower(Game *g) {
     }
     for (int k = 0; k < g->drillCount; k++)
         if (drillNet[k] >= 0 && g->drills[k].stored < DRILL_STORAGE) demand[drillNet[k]] += drillDraw(g->drills[k].tool);
+    moveThroughDiodes(g);
     // batteries take what is left over, and make up what is missing; progress is what each holds
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];

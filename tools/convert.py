@@ -374,6 +374,9 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_DECONSTRUCTOR": [sprite(first('deconstructor'))],
        "SPR_CARGOLOADER": [sprite(first('unit-cargo-loader'))],
        "SPR_CARGOPOINT": [sprite(first('unit-cargo-unload-point'))],
+       "SPR_THERMAL": [sprite(first('thermal-generator'))],
+       "SPR_DIODE": [stacked_art("diode", "diode-arrow")],
+       "SPR_RADAR": [stacked_art("radar-base", "radar")],
        "SPR_ELECTROLYZER": [stacked_art("electrolyzer-bottom", "electrolyzer")],
        "SPR_TANKREFAB": [stacked_art("tank-refabricator", "tank-refabricator-top")],
        "SPR_MECHREFAB": [stacked_art("mech-refabricator", "mech-refabricator-top")],
@@ -592,6 +595,11 @@ def convert(number, name):
             for dy in range(-(size // 2), (size - 1) // 2 + 1):
                 for dx in range(-((size - 1) // 2), size // 2 + 1): tiles[(y + dy) * w + x + dx] |= 0x80
     (out / f"romfs/tiles{number}.bin").write_bytes(zlib.compress(bytes(tiles), 9))
+    HEAT = {"hotrock": 10, "magmarock": 15}                  # in twentieths, from the game's floors
+    heat = bytes(HEAT.get(floor[(h - 1 - y) * w + x], 0) for y in range(h) for x in range(w))
+    hot = out / f"romfs/heat{number}.bin"
+    if any(heat): hot.write_bytes(zlib.compress(heat, 9))
+    else: hot.unlink(missing_ok=True)
 
     blank = Image.new("RGBA", (TILE, TILE))
     minimap = Image.new("RGB", (w, h))
