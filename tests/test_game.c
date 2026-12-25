@@ -421,7 +421,7 @@ int main(void) {
     fwrite(&old, sizeof old, 1, pf);
     rewind(pf);
     assert(progressRead(&back, pf) && back.captured.word[0] == 1 && back.researched.word[0] == 5);
-    assert(back.reserve[ITEM_COPPER] == 70 && back.reserve[ITEM_LEAD] == 8 && back.paid[2][ITEM_COPPER] == 50);
+    assert(back.reserve[0][ITEM_COPPER] == 70 && back.reserve[0][ITEM_LEAD] == 8 && back.paid[2][ITEM_COPPER] == 50);
     fclose(pf);
     // a generator fed with coal powers a mender through a node; without power nothing heals
     gameInit(&g, 64, 64, 50, 50, ground);
@@ -458,7 +458,7 @@ int main(void) {
     fwrite(v2, sizeof v2, 1, old2);
     rewind(old2);
     assert(progressRead(&back, old2) && back.captured.word[0] == 3 && back.researched.word[0] == 5);
-    assert(back.reserve[ITEM_COPPER] == 90 && back.paid[TOOL_DUO][ITEM_COPPER] == 50);
+    assert(back.reserve[0][ITEM_COPPER] == 90 && back.paid[TOOL_DUO][ITEM_COPPER] == 50);
     fclose(old2);
 
     // on every map, each spawn can walk to the core
@@ -1583,12 +1583,18 @@ static void testTransfers(void) {
     bitSet(&p.captured, 3); bitSet(&p.captured, 4); bitSet(&p.contested, 4);
     p.produce[3][ITEM_COPPER] = 100; p.produce[4][ITEM_COPPER] = 50;
     progressProduce(&p, -1);
-    assert(p.reserve[ITEM_COPPER] == 200);
+    assert(p.reserve[0][ITEM_COPPER] == 200);
     f = tmpfile();
     assert(progressWrite(&p, f));
     rewind(f);
     static Progress back;
-    assert(progressRead(&back, f) && back.produce[3][ITEM_COPPER] == 100 && back.reserve[ITEM_COPPER] == 200);
+    assert(progressRead(&back, f) && back.produce[3][ITEM_COPPER] == 100 && back.reserve[0][ITEM_COPPER] == 200);
+    // Erekir keeps its own reserve, and saves it
+    p.reserve[1][ITEM_BERYLLIUM] = 55;
+    rewind(f);
+    assert(progressWrite(&p, f));
+    rewind(f);
+    assert(progressRead(&back, f) && back.reserve[1][ITEM_BERYLLIUM] == 55 && back.reserve[0][ITEM_BERYLLIUM] == 0);
     fclose(f);
 }
 

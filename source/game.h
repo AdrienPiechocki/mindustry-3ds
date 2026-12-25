@@ -124,7 +124,7 @@ typedef struct {
 typedef struct {
     Bits captured;                     // one bit per sector
     Bits researched;                   // one bit per block
-    int reserve[ITEM_COUNT];           // brought back from captured sectors
+    int reserve[2][ITEM_COUNT];        // brought back from captured sectors, one per planet
     int paid[TOOL_COUNT][ITEM_COUNT];  // partial research, as in the game
     Bits contested;                    // captured sectors under attack, one bit each
     uint16_t held[SECTOR_COUNT];       // turns since each sector was taken or defended

@@ -230,14 +230,25 @@ bool gameSaveUsable(FILE *f) {
     return fread(&magic, sizeof magic, 1, f) == 1 && (magic == SAVE_MAGIC || magic == SAVE_VF || magic == SAVE_VE || magic == SAVE_VD || magic == SAVE_VC || magic == SAVE_VB || magic == SAVE_VA || magic == SAVE_V9 || magic == SAVE_V8 || magic == SAVE_V7 || magic == SAVE_V6 || magic == SAVE_V5 || magic == SAVE_V4);
 }
 
+// Saves from when both planets shared one reserve: what only Erekir has goes to it.
+static void splitReserve(Progress *p) {
+    static const int THEIRS[] = {ITEM_BERYLLIUM, ITEM_TUNGSTEN, ITEM_OXIDE, ITEM_CARBIDE};
+    for (int k = 0; k < 4; k++) {
+        p->reserve[1][THEIRS[k]] += p->reserve[0][THEIRS[k]];
+        p->reserve[0][THEIRS[k]] = 0;
+    }
+}
+
 bool progressWrite(const Progress *p, FILE *f) {
     uint32_t magic = PROGRESS_MAGIC, tools = TOOL_COUNT, items = ITEM_COUNT;
     uint32_t sectors = SECTOR_COUNT;
-    PUT(magic); PUT(tools); PUT(items); PUT(sectors); PUT(p->captured); PUT(p->researched); PUT(p->reserve);
+    PUT(magic); PUT(tools); PUT(items); PUT(sectors); PUT(p->captured); PUT(p->researched); PUT(p->reserve[0]);
     for (int t = 0; t < TOOL_COUNT; t++) PUT(p->paid[t]);
     PUT(p->contested); PUT(p->held);
     if (SECTOR_COUNT & 1) { uint16_t pad = 0; PUT(pad); }      // the reader counts in words
     PUT(p->clock); PUT(p->produce);
+    if (sizeof p->produce % 4) { uint16_t pad = 0; PUT(pad); }
+    PUT(p->reserve[1]);                                        // added later: Erekir's own reserve
     return true;
 }
 
@@ -255,7 +266,7 @@ bool progressRead(Progress *p, FILE *f) {
         memcpy(p->captured.word, at, words * 4);
         memcpy(p->researched.word, at + words, words * 4);
         at += 2 * words;
-        memcpy(p->reserve, at, items * 4);
+        memcpy(p->reserve[0], at, items * 4);
         for (size_t t = 0; t < tools; t++) memcpy(p->paid[t], at + items * (t + 1), items * 4);
         at += items * (tools + 1);
         memcpy(p->contested.word, at, words * 4);
@@ -264,6 +275,9 @@ bool progressRead(Progress *p, FILE *f) {
         at += words + held + 1;                      // production, if saved: items kinds by sector
         if (got >= (size_t)(at - data) * 4 + sectors * items * 2)
             for (size_t s = 0; s < sectors; s++) memcpy(p->produce[s], (const uint16_t *)at + s * items, items * 2);
+        size_t after = (size_t)(at - data) + (sectors * items + 1) / 2;
+        if (got >= (after + items) * 4) memcpy(p->reserve[1], data + after, items * 4);
+        else splitReserve(p);
         return true;
     }
     bool v7 = data[0] == PROGRESS_V7, latest = v7 || data[0] == PROGRESS_V6;
@@ -277,7 +291,7 @@ bool progressRead(Progress *p, FILE *f) {
         p->captured.word[0] = data[at];
         memcpy(p->researched.word, data + at + 1, bits * 4);
         const uint32_t *values = data + at + words;
-        memcpy(p->reserve, values, items * 4);
+        memcpy(p->reserve[0], values, items * 4);
         for (size_t t = 0; t < tools; t++) memcpy(p->paid[t], values + items * (t + 1), items * 4);
         if (latest) {
             const uint32_t *end = values + items * (tools + 1);
@@ -289,9 +303,10 @@ bool progressRead(Progress *p, FILE *f) {
         const int *old = (const int *)data;
         p->captured.word[0] = data[0];
         p->researched.word[0] = data[1];
-        for (int i = 0; i < 6; i++) { p->reserve[i] = old[2 + i]; p->paid[i][ITEM_COPPER] = old[8 + i]; }
+        for (int i = 0; i < 6; i++) { p->reserve[0][i] = old[2 + i]; p->paid[i][ITEM_COPPER] = old[8 + i]; }
     } else if (got == 4) p->captured.word[0] = data[0];           // the first version
     else return false;
+    splitReserve(p);
     return true;
 }
 #undef PUT

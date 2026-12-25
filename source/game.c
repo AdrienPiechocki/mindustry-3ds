@@ -534,9 +534,10 @@ int progressTurn(Progress *p, const Bits *eligible, const Bits *near, uint32_t r
 void progressProduce(Progress *p, int running) {
     for (int s = 0; s < SECTOR_COUNT; s++) {
         if (s == running || !bitHas(&p->captured, s) || bitHas(&p->contested, s)) continue;
+        int *reserve = p->reserve[SECTORS[s].planet];
         for (int i = 1; i < ITEM_COUNT; i++) {
-            int total = p->reserve[i] + 2 * p->produce[s][i];       // a turn is two minutes
-            p->reserve[i] = total > 200000 ? 200000 : total;
+            int total = reserve[i] + 2 * p->produce[s][i];       // a turn is two minutes
+            reserve[i] = total > 200000 ? 200000 : total;
         }
     }
 }

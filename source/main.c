@@ -1071,6 +1071,10 @@ static int touchPicker(int px, int py, int cell) {
 // ---- sectors and saved games, on the SD card
 static Progress progress;
 static bool banked;                   // this game's resources already added to the reserve
+
+// Each planet keeps its own reserve.
+static int *reserveHere(void) { return progress.reserve[SECTORS[game.sector].planet]; }
+static int *reserveFor(int tool) { return progress.reserve[tool >= TOOL_DUCT]; }
 static C2D_SpriteSheet mini;
 
 static void savePath(char *path, size_t size, int sector) { snprintf(path, size, "%s/save%d.bin", saveDir(), sector); }
@@ -1095,7 +1099,7 @@ static bool hasSave(int sector) {
 static void testProgress(void) {
     if (!settings.test) return;
     for (int t = 0; t < TOOL_COUNT; t++) bitSet(&progress.researched, t);
-    for (int i = 1; i < ITEM_COUNT; i++) progress.reserve[i] = 100000;
+    for (int i = 1; i < ITEM_COUNT; i++) progress.reserve[0][i] = progress.reserve[1][i] = 100000;
 }
 
 static void readProgress(void) {
@@ -1151,7 +1155,7 @@ static void storeGame(void) {
             bitClear(&progress.contested, game.sector);
             progress.held[game.sector] = 0;
             for (int i = 1; i < ITEM_COUNT; i++) {
-                progress.reserve[i] += game.inventory[i];
+                reserveHere()[i] += game.inventory[i];
                 // what was coming in goes on coming in while you are away
                 int rate = game.rate[i] ? game.rate[i] : game.rateClock ? game.delivered[i] * 3600 / game.rateClock : 0;
                 progress.produce[game.sector][i] = rate > 60000 ? 60000 : rate;
@@ -1267,8 +1271,8 @@ static void defend(int sector) {
     }
     gameInvade(&game, 5 * (2 + rand() % 3));
     for (int i = 1; i < ITEM_COUNT; i++) {
-        if (game.inventory[i] > progress.reserve[i]) game.inventory[i] = progress.reserve[i];
-        progress.reserve[i] -= game.inventory[i];
+        if (game.inventory[i] > reserveHere()[i]) game.inventory[i] = reserveHere()[i];
+        reserveHere()[i] -= game.inventory[i];
     }
     writeProgress();
     storeGame();
@@ -1280,10 +1284,10 @@ static void campaignStock(void) {
     bool changed = false;
     for (int i = 1; i < ITEM_COUNT; i++) {
         if (game.sent[i] || game.taken[i]) changed = true;
-        progress.reserve[i] += game.sent[i] - game.taken[i];
-        if (progress.reserve[i] < 0) progress.reserve[i] = 0;
+        reserveHere()[i] += game.sent[i] - game.taken[i];
+        if (reserveHere()[i] < 0) reserveHere()[i] = 0;
         game.sent[i] = game.taken[i] = 0;
-        game.stock[i] = progress.reserve[i];
+        game.stock[i] = reserveHere()[i];
     }
     if (game.accelerated && !done) {
         snprintf(toast, sizeof toast, "%s", L("The accelerator fires: campaign complete!", "L'accélérateur part : campagne terminée !"));
@@ -1305,7 +1309,7 @@ static void campaignTurn(void) {
             const short *a = PLANET_SECTOR[i].v, *b = PLANET_SECTOR[k].v;
             float dot = (float)a[0] * b[0] + (float)a[1] * b[1] + (float)a[2] * b[2];
             float len = hypotf(hypotf(a[0], a[1]), a[2]) * hypotf(hypotf(b[0], b[1]), b[2]);
-            if (i != k && dot > 0.9f * len) bitSet(&near[i], k);           // within 26 degrees
+            if (i != k && SECTORS[i].planet == SECTORS[k].planet && dot > 0.9f * len) bitSet(&near[i], k);           // within 26 degrees
         }
         basePath(path, sizeof path, i);
         FILE *f = fopen(path, "rb");
@@ -1720,7 +1724,7 @@ int main(void) {
                 } else if (screen == SCREEN_TREE) {
                     if (t.py >= 206 && t.px >= 8 && t.px < 104) screen = SCREEN_CAMPAIGN;
                     if (t.py >= 206 && t.px >= 112 && t.px < 168) treeCard = !treeCard;
-                    if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, progress.reserve)) {
+                    if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, reserveFor(node))) {
                         layoutTree(node >= TOOL_DUCT);      // what it opens comes into view
                         click(SND_UI_UNLOCK);
                         writeProgress();
@@ -1747,8 +1751,8 @@ int main(void) {
                 C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(top);
                 C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
-                if (screen == SCREEN_TREE && treeCard) drawInfo(sheet, node, progress.reserve);
-                else if (screen == SCREEN_TREE) drawTreeInfo(sheet, node, progress.reserve, false);
+                if (screen == SCREEN_TREE && treeCard) drawInfo(sheet, node, reserveFor(node));
+                else if (screen == SCREEN_TREE) drawTreeInfo(sheet, node, reserveFor(node), false);
                 else if (screen == SCREEN_CAMPAIGN) drawSectorInfo();
                 else if (screen == SCREEN_SETTINGS) drawSettingsHelp();
                 else drawBackdrop(sheet, menuTime++);
@@ -1756,7 +1760,7 @@ int main(void) {
                 C2D_TargetClear(bottom, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(bottom);
                 C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
-                if (screen == SCREEN_TREE) drawTree(sheet, node, progress.reserve);
+                if (screen == SCREEN_TREE) drawTree(sheet, node, reserveFor(node));
                 else if (screen == SCREEN_CAMPAIGN) drawPlanet();
                 else if (screen == SCREEN_MAIN) drawMainMenu(sheet);
                 else if (screen == SCREEN_SETTINGS) drawSettings();
