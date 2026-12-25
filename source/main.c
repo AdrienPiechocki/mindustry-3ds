@@ -998,9 +998,9 @@ static Progress progress;
 static bool banked;                   // this game's resources already added to the reserve
 static C2D_SpriteSheet mini;
 
-static void savePath(char *path, size_t size, int sector) { snprintf(path, size, SAVE_DIR "/save%d.bin", sector); }
+static void savePath(char *path, size_t size, int sector) { snprintf(path, size, "%s/save%d.bin", saveDir(), sector); }
 
-static void basePath(char *path, size_t size, int sector) { snprintf(path, size, SAVE_DIR "/base%d.bin", sector); }
+static void basePath(char *path, size_t size, int sector) { snprintf(path, size, "%s/base%d.bin", saveDir(), sector); }
 
 // Which sectors have a game saved: asked of the card once, as the planet asks at every frame.
 static signed char saved[SECTOR_COUNT];                  // 0: not known, 1: yes, -1: no
@@ -1016,17 +1016,39 @@ static bool hasSave(int sector) {
     return saved[sector] > 0;
 }
 
+// In test mode everything is researched and the reserve is full.
+static void testProgress(void) {
+    if (!settings.test) return;
+    for (int t = 0; t < TOOL_COUNT; t++) bitSet(&progress.researched, t);
+    for (int i = 1; i < ITEM_COUNT; i++) progress.reserve[i] = 100000;
+}
+
 static void readProgress(void) {
-    FILE *f = fopen(SAVE_DIR "/progress.bin", "rb");
-    if (!f) return;
-    if (!progressRead(&progress, f)) memset(&progress, 0, sizeof progress);
+    char path[64];
+    snprintf(path, sizeof path, "%s/progress.bin", saveDir());
+    memset(&progress, 0, sizeof progress);
     gameStartResearch(&progress);
-    fclose(f);
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        if (!progressRead(&progress, f)) memset(&progress, 0, sizeof progress);
+        gameStartResearch(&progress);
+        fclose(f);
+    }
+    testProgress();
 }
 
 static void writeProgress(void) {
-    FILE *f = fopen(SAVE_DIR "/progress.bin", "wb");
+    char path[64];
+    snprintf(path, sizeof path, "%s/progress.bin", saveDir());
+    FILE *f = fopen(path, "wb");
     if (f) { progressWrite(&progress, f); fclose(f); }
+}
+
+// A full core that does not fall, for trying things out.
+static void testRefill(void) {
+    if (!settings.test) return;
+    for (int i = 1; i < ITEM_COUNT; i++) game.inventory[i] = gameCoreCapacity(&game);
+    game.coreHealth = gameCoreMax(&game);
 }
 
 // Write the running game, or drop its save once it is over.
@@ -1064,7 +1086,7 @@ static void storeGame(void) {
         }
         return;
     }
-    snprintf(temp, sizeof temp, SAVE_DIR "/save%d.tmp", game.sector);
+    snprintf(temp, sizeof temp, "%s/save%d.tmp", saveDir(), game.sector);
     FILE *f = fopen(temp, "wb");
     if (!f) return;
     bool ok = gameSave(&game, f);
@@ -1082,7 +1104,7 @@ static void newGame(int sector) {
     gameSetDifficulty(&game, settings.difficulty);
     game.waveTimer *= game.waveScale;
     for (int i = 0; i < spawnCount; i++) gameAddSpawn(&game, spawns[i][0], spawns[i][1]);
-    if (!(bitHas(&progress.captured, sector))) gameTutorialStart(&game);
+    if (!settings.test && !(bitHas(&progress.captured, sector))) gameTutorialStart(&game);
     char path[64];
     snprintf(path, sizeof path, "romfs:/foe%d.bin", sector);     // the enemy base
     FILE *f = fopen(path, "rb");
@@ -1219,10 +1241,15 @@ static bool startSector(int sector) {
         fclose(f);
     } else if (bitHas(&progress.contested, sector)) defend(sector);
     else prebuild(sector);
+    if (settings.test) {                                 // every block, built at once
+        game.unlocked = gameSectorBlocks(&progress, sector);
+        game.timed = false;
+        testRefill();
+    } else game.timed = true;
     return true;
 }
 
-static bool unlocked(int sector) { return sectorUnlocked(&progress, sector) || hasSave(sector); }
+static bool unlocked(int sector) { return settings.test || sectorUnlocked(&progress, sector) || hasSave(sector); }
 
 // ---- main menu, laid out like the game's mobile one (without multiplayer and mods)
 enum { SCREEN_MAIN, SCREEN_CAMPAIGN, SCREEN_LOAD, SCREEN_ABOUT, SCREEN_TREE, SCREEN_SETTINGS };
@@ -1408,13 +1435,22 @@ static void eraseSave(void) {
         remove(path);
         basePath(path, sizeof path, i);
         remove(path);
-        snprintf(path, sizeof path, SAVE_DIR "/save%d.tmp", i);
+        snprintf(path, sizeof path, "%s/save%d.tmp", saveDir(), i);
         remove(path);
     }
-    remove(SAVE_DIR "/progress.bin");
+    snprintf(path, sizeof path, "%s/progress.bin", saveDir());
+    remove(path);
     savesChanged();
     memset(&progress, 0, sizeof progress);
     gameStartResearch(&progress);
+    testProgress();
+}
+
+// Into or out of the test mode: the other set of games and progress.
+static void switchMode(void) {
+    mkdir(SAVE_DIR "/test", 0777);
+    savesChanged();
+    readProgress();
 }
 
 #include "options.inc"
@@ -1469,10 +1505,9 @@ int main(void) {
     sheet2 = C2D_SpriteSheetLoad("romfs:/gfx/atlas2.t3x");
     mkdir("sdmc:/3ds", 0777);
     mkdir(SAVE_DIR, 0777);
-    gameStartResearch(&progress);
-    readProgress();
     loadEdges();
     readSettings();
+    switchMode();
     audioReady = audioInit();
     if (audioReady) sfxInit();
     srand((unsigned)osGetTime());
@@ -1762,6 +1797,7 @@ int main(void) {
                 int before = game.state;
                 campaignStock();
                 gameTick(&game);
+                testRefill();
                 frame++;
                 if (game.state == STATE_PLAYING && ++progress.clock >= TURN_TICKS) {
                     progress.clock = 0;

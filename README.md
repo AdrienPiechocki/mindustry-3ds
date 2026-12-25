@@ -182,6 +182,9 @@ Quinzième tranche : le transport de charges. Constructeurs (murs et stockages),
 de charges, chargeur, déchargeur et déconstructeurs, secteur Split, chargeur de fret et point de déchargement (les objets
 passent sans drone visible).
 
+Mode test (dans les réglages) : tous les secteurs et blocs ouverts, noyau plein et indestructible, construction
+instantanée, sans tutoriel. Ses sauvegardes sont à part (dossier `test/`) : la vraie campagne n'est pas touchée.
+
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.
 
