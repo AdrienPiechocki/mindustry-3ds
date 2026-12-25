@@ -157,6 +157,10 @@ concentrateur atmosphérique. La chaleur passe au contact, sans orientation, et 
 atteint. L'électrolyseur donne l'ozone par la gauche et l'hydrogène ailleurs. L'oxyde se fabrique, donc le
 refabricateur de vaisseaux coûte à nouveau de l'oxyde.
 
+Dixième tranche : toutes les tourelles d'Erekir se construisent (Sublimate, Titan, Disperse, Afflict, Lustre,
+Scathe, Smite, Malign). La Breach et la Diffuse construites par le joueur ne tiraient pas : corrigé. Les
+boosts optionnels ne sont pas portés, et les missiles de la Scathe sont des obus.
+
 Écarts : la foreuse et le broyeur choisissent seuls leur côté ; pas de vagues scénarisées ni d'extension de zone ;
 la zone jouable englobe d'emblée les bases ennemies ; la réserve de recherche reste commune aux deux planètes.
 

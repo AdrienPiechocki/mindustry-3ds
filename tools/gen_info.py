@@ -52,7 +52,7 @@ def first_shot(body, fallback):
     found = re.search(r"\bshootSound\s*=\s*Sounds\.(shoot\w+|explosion\w+)", body)
     return found.group(1) if found else fallback
 
-SILENT = ("wave", "tsunami", "parallax", "segment", "sublimate")      # they spray or hold, without a shot
+SILENT = ("wave", "tsunami", "parallax", "segment", "sublimate", "lustre")      # they spray or hold, without a shot
 turret_sounds = [None if n in SILENT else shot(first_shot(blocks_of(java_blocks, r"\w+", n), "shootDuo"))
                  for n in TURRETS]
 unit_sounds = [shot(first_shot(blocks_of(java_units, r"\w*UnitType", n), "shootDuo")) for n in UNITS]

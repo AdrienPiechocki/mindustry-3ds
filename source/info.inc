@@ -132,6 +132,24 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
                 powerLine(y + 15, false, FORESHADOW_POWER);
             }
         }
+    } else if (kind == CELL_BREACH || kind == CELL_DIFFUSE || (kind >= CELL_SUBLIMATE && kind <= CELL_MALIGN)) {
+        const ErTurret *e = kind >= CELL_SUBLIMATE ? &ER_TURRET[kind - CELL_SUBLIMATE] : NULL;
+        float range = e ? e->range : kind == CELL_BREACH ? BREACH_RANGE : DIFFUSE_RANGE;
+        const char *aims = !e || (e->air && e->ground) ? L("ground and air", "sol et air") : e->air ? L("air", "air") : L("ground", "sol");
+        snprintf(line, sizeof line, L("Range: %d tiles   Targets: %s", "Portée : %d cases   Cibles : %s"), (int)(range + 0.5f), aims);
+        text(14, y, 0.4f, WHITE, line);
+        y += 15;
+        if (!e) ammoRow(sheet, y, kind == CELL_BREACH ? BREACH_AMMO : DIFFUSE_AMMO, kind == CELL_BREACH ? BREACH_AMMOS : DIFFUSE_AMMOS);
+        else {
+            if (e->ammo[0].item && !e->liquid_ammo) { ammoRow(sheet, y, e->ammo, e->ammos); y += 16; }
+            if (e->liquid_ammo) { text(14, y, 0.4f, WHITE, L("Burns ozone or cyanogen", "Brûle de l'ozone ou du cyanogène")); y += 15; }
+            if (e->fluid) {
+                text(14, y, 0.4f, WHITE, e->fluid == FLUID_WATER ? L("Needs water", "Demande de l'eau") : L("Needs nitrogen", "Demande de l'azote"));
+                y += 15;
+            }
+            if (e->heat) { snprintf(line, sizeof line, L("Needs heat: %d", "Demande de la chaleur : %d"), e->heat); text(14, y, 0.4f, WHITE, line); y += 15; }
+            if (e->power > 0) powerLine(y, false, e->power);
+        }
     } else if (isTurret(kind)) {
         float range = kind == CELL_DUO ? DUO_RANGE : kind == CELL_SCATTER ? SCATTER_RANGE : kind == CELL_SCORCH ? SCORCH_RANGE
                     : kind == CELL_HAIL ? HAIL_RANGE : kind == CELL_SALVO ? SALVO_RANGE : kind == CELL_ARC ? ARC_RANGE

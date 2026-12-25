@@ -1,5 +1,6 @@
 // Water: pumps, conduits, routers and junctions. Included by game.c. GPL-3.0.
 static float liquidRoom(int kind) {
+    if (erTurret(kind)) return erTurret(kind)->fluid || erTurret(kind)->liquid_ammo ? erTurret(kind)->hold : 0;
     switch (kind) {
     case CELL_PUMP: return PUMP_LIQUID;
     case CELL_RPUMP: return RPUMP_LIQUID;
@@ -51,6 +52,9 @@ static bool takes(int kind, int fluid) {
     if (isConduit(kind) || isTank(kind) || isBridge(kind) || kind == CELL_WAVE || kind == CELL_TSUNAMI) return true;
     const Recipe *r = recipeOf(kind);
     if (r) return fluid == r->fluid;
+    const ErTurret *er = erTurret(kind);
+    if (er && er->liquid_ammo) return fluid == er->ammo[0].item || fluid == er->ammo[1].item;
+    if (er) return fluid == er->fluid;
     if (kind == CELL_ADVPAD) return fluid == FLUID_OIL;
     if (kind == CELL_TANKREFAB || kind == CELL_MECHREFAB || kind == CELL_SHIPREFAB) return fluid == factoryFluid(kind);
     if (kind == CELL_IMPACTDRILL) return fluid == FLUID_WATER;

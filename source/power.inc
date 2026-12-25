@@ -1,6 +1,7 @@
 // Power networks, combustion generators and menders. Included by game.c. GPL-3.0.
 // What the newer blocks draw.
 static float powerUse(int kind) {
+    if (erTurret(kind)) return erTurret(kind)->power;
     switch (kind) {
     case CELL_PARALLAX: return PARALLAX_POWER;
     case CELL_SEGMENT: return SEGMENT_POWER;

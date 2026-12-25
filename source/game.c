@@ -57,6 +57,10 @@ static int floorFluid(uint8_t t) {
     return (t & 0xe0) == 0xa0 ? FLUID_SLAG : (t & 0xe0) == 0x60 ? FLUID_ARKYCITE : (t & 0xe0) == 0x40 ? FLUID_WATER : FLUID_NONE;
 }
 static bool isHeatCarrier(int kind) { return kind == CELL_HEATREDIRECTOR || kind == CELL_SMALLREDIRECTOR || kind == CELL_HEATROUTER; }
+// Erekir's heavier turrets, or nothing.
+static const ErTurret *erTurret(int kind) {
+    return kind >= CELL_SUBLIMATE && kind <= CELL_MALIGN ? &ER_TURRET[kind - CELL_SUBLIMATE] : NULL;
+}
 static bool isPump(int kind) { return kind == CELL_PUMP || kind == CELL_RPUMP || kind == CELL_IPUMP; }
 static bool isTank(int kind) { return kind == CELL_LROUTER || kind == CELL_LCONTAINER || kind == CELL_LTANK; }
 bool isDrill(int kind) { return kind == CELL_DRILL || kind == CELL_PDRILL || kind == CELL_LDRILL || kind == CELL_BLASTDRILL; }
@@ -555,7 +559,8 @@ static bool offer(Game *g, int x, int y, int dir, int item) {
     if (g->kind[y * g->w + x] != CELL_EMPTY && !gameReady(g, y * g->w + x)) return false;
     int kind = g->kind[y * g->w + x];
     if ((kind >= CELL_BRIDGE && kind <= CELL_VAULT) || kind == CELL_PHBRIDGE || kind == CELL_DBRIDGE || kind == CELL_DOVERFLOW) return logisticsTake(g, x, y, dir, item);
-    if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO || kind == CELL_BREACH || kind == CELL_DIFFUSE) {   // one kind of shell at a time
+    if (kind == CELL_DUO || kind == CELL_HAIL || kind == CELL_SALVO || kind == CELL_BREACH || kind == CELL_DIFFUSE
+        || (erTurret(kind) && !erTurret(kind)->liquid_ammo && erTurret(kind)->ammo[0].item)) {   // one kind of shell at a time
         Defense *t = &g->defenses[g->index[y * g->w + x]];
         int count, max;
         const AmmoDef *list = ammoList(kind, &count, &max);

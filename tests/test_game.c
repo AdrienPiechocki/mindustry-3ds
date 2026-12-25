@@ -67,6 +67,7 @@ static void flat(int w, int h) {                 // an empty map with the core o
     g.waveTimer = 1 << 30;
 }
 
+static void testErekirTurrets(void);
 int main(void) {
     for (int y = 9; y <= 10; y++) for (int x = 2; x <= 3; x++) tiles[y * 32 + x] = ITEM_COPPER;
     gameInit(&g, 32, 32, 12, 10, tiles);
@@ -898,6 +899,7 @@ int main(void) {
     testLogistics();
     testWorks();
     testIndustry();
+    testErekirTurrets();
     testUnits();
     testTransfers();
     testObjectives();
@@ -1201,6 +1203,40 @@ static void testWorks(void) {
     assert(gameLoad(&g, f));
     fclose(f);
     assert(g.fluid[20 * 64 + 20] == FLUID_OIL && at(30, 30)->held[ITEM_LEAD] == 7);
+}
+
+// Every Erekir turret, fed and powered, hurts what comes in reach.
+static void testErekirTurrets(void) {
+    for (int tool = 0; tool < TOOL_COUNT; tool++) {
+        if (tool != TOOL_BREACH && tool != TOOL_DIFFUSE && !(tool >= TOOL_SUBLIMATE && tool <= TOOL_MALIGN)) continue;
+        field();
+        build(tool, 20, 30, 0);
+        powerAt(20 + gameSize(tool), 30);
+        int cell = 30 * 64 + 20;
+        Defense *t = at(20, 30);
+        const ErTurret *e = tool >= TOOL_SUBLIMATE ? &ER_TURRET[tool - TOOL_SUBLIMATE] : NULL;
+        if (!e) { t->item = tool == TOOL_BREACH ? ITEM_BERYLLIUM : ITEM_GRAPHITE; t->ammo = 30; }
+        else if (e->liquid_ammo) { g.liquid[cell] = 1000; g.fluid[cell] = e->ammo[0].item; }
+        else {
+            if (e->ammo[0].item) { t->item = e->ammo[0].item; t->ammo = e->max_ammo; }
+            if (e->fluid) { g.liquid[cell] = 1000; g.fluid[cell] = e->fluid; }
+        }
+        for (int i = 0; e && e->heat && i < 2; i++) {       // slag heaters above it
+            int x = 17 + 3 * i, y = 30 - e->size;
+            build(TOOL_SLAGHEATER, x, y, 0);
+            g.liquid[y * 64 + x] = 700;
+            g.fluid[y * 64 + x] = FLUID_SLAG;
+        }
+        g.units[0] = (Unit){.type = tool == TOOL_DISPERSE ? UNIT_AVERT : UNIT_STELL, .x = 27, .y = 29, .hp = 1e6f};
+        g.unitCount = 1;
+        for (int i = 0; i < 900 && g.units[0].hp == 1e6f; i++) {
+            at(20 + gameSize(tool), 30)->progress = BIG_BATTERY_CAPACITY;
+            run(1);
+            g.units[0].x = 27; g.units[0].y = 29; g.units[0].vx = g.units[0].vy = 0;
+        }
+        if (g.units[0].hp == 1e6f) fprintf(stderr, "turret of tool %d never hit\n", tool);
+        assert(g.units[0].hp < 1e6f);
+    }
 }
 
 static void testIndustry(void) {

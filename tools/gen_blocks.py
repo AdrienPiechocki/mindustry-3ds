@@ -27,7 +27,8 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "beryllium-wall", "beryllium-wall-large", "breach", "silicon-arc-furnace", "tank-fabricator",
          "reinforced-conduit", "vent-condenser", "impact-drill", "tungsten-wall", "tungsten-wall-large", "diffuse", "ship-fabricator", "mech-fabricator", "electrolyzer", "tank-refabricator",
          "mech-refabricator", "ship-refabricator",
-         "reinforced-pump", "oxidation-chamber", "electric-heater", "slag-heater", "phase-heater", "heat-redirector", "small-heat-redirector", "heat-router", "carbide-crucible", "surge-crucible", "phase-synthesizer", "atmospheric-concentrator", "cyanogen-synthesizer"]
+         "reinforced-pump", "oxidation-chamber", "electric-heater", "slag-heater", "phase-heater", "heat-redirector", "small-heat-redirector", "heat-router", "carbide-crucible", "surge-crucible", "phase-synthesizer", "atmospheric-concentrator", "cyanogen-synthesizer",
+         "sublimate", "titan", "disperse", "afflict", "lustre", "scathe", "smite", "malign"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod",
          "beryllium", "tungsten", "oxide", "carbide"]     # ids from 1
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
@@ -117,10 +118,10 @@ out.append("")
 # every turret an enemy base may hold
 TURRET_NAMES = ["duo", "scatter", "scorch", "hail", "arc", "wave", "lancer", "salvo", "swarmer", "cyclone", "ripple",
                 "fuse", "spectre", "meltdown", "foreshadow", "parallax", "segment", "tsunami", "breach", "diffuse", "sublimate", "disperse",
-                "afflict", "titan", "scathe", "smite"]
+                "afflict", "titan", "scathe", "smite", "lustre", "malign"]
 FALLBACK = {"arc": 20, "lancer": 140, "meltdown": 300, "foreshadow": 1350, "parallax": 5, "segment": 0, "wave": 4,
             "tsunami": 8, "fuse": 66,
-            "scathe": 1500}                           # its missile carries the blast
+            "scathe": 1500, "lustre": 157}                           # its missile carries the blast
 out.append("typedef struct { float range, speed, damage; int reload, air, ground; float rotate, cone, spread; } FoeTurret;")
 out.append(f"static const FoeTurret FOE_TURRETS[{len(TURRET_NAMES)}] = {{")
 for n in TURRET_NAMES:
@@ -466,6 +467,43 @@ for item in ("graphite", "silicon"):
     a = types[item]
     out.append(f"    {{ITEM_{ident(item)}, {max(1, int(a['ammoMultiplier']))}, {round(diffuse['reload'] / a.get('reloadMultiplier', 1))}, "
                f"(float){a['speed'] / 8:g}, (float){a['damage']:g}, 0, (float){a.get('rangeChange', 0) / 8:g}, 0}},")
+out.append("};")
+# Erekir's heavier turrets, one row each in the order of their tools
+ER = ["sublimate", "titan", "disperse", "afflict", "lustre", "scathe", "smite", "malign"]
+units_all = {u["name"]: u for u in json.load(z.open("unit.json")) if u}
+out.append("typedef struct { int size, reload, shots, per_shot, max_ammo, heat, air, ground, beam, liquid_ammo, fluid, ammos, foe;")
+out.append("                 float range, power, use, hold; AmmoDef ammo[4]; float splash[4], frag[4]; int frags[4], pierce[4]; } ErTurret;")
+out.append(f"#define ER_TURRETS {len(ER)}")
+out.append("static const ErTurret ER_TURRET[ER_TURRETS] = {")
+for n in ER:
+    b = blocks[n]
+    cons = {c["class"]: c for c in b.get("consumers", []) if not c.get("optional") and not c.get("booster")}
+    liquid = next((c for c in b.get("consumers", []) if c["class"] == "ConsumeLiquid"), None)    # the first is what it needs
+    liquid_ammo = "ConsumeLiquidFilter" in cons
+    types = b.get("ammoTypes") or [["", b.get("shootType")]]
+    rows, splash, frag, frags, pierce = [], [], [], [], []
+    for key, a in types[:4]:
+        damage, blast, radius, speed = a.get("damage") or 0, max(a.get("splashDamage") or 0, 0), max(a.get("splashDamageRadius") or 0, 0), a.get("speed") or 0
+        if a.get("spawnUnit"):                                  # a missile: what it does is in its warhead
+            u = units_all[a["spawnUnit"] if isinstance(a["spawnUnit"], str) else a["spawnUnit"]["name"]]
+            warhead = max((w.get("bullet") or {} for w in u["weapons"]), key=lambda x: x.get("splashDamage") or 0)
+            blast, radius, speed = warhead["splashDamage"], warhead["splashDamageRadius"], u["speed"]
+        item = "0" if not key else f"FLUID_{ident(key)}" if liquid_ammo else f"ITEM_{ident(key)}"
+        rows.append(f"{{{item}, {max(1, int(a.get('ammoMultiplier') or 1))}, {max(1, round(b['reload'] / (a.get('reloadMultiplier') or 1)))}, "
+                    f"(float){speed / 8:g}, (float){damage:g}, (float){radius / 8:g}, (float){(a.get('rangeChange') or 0) / 8:g}, 0}}")
+        child = a.get("fragBullet") or {}
+        hurt = (child.get("damage") or 0) + max(child.get("splashDamage") or 0, 0)
+        splash.append(f"(float){blast:g}"); frag.append(f"(float){hurt:g}")
+        frags.append(str(int(a.get("fragBullets") or 0) if hurt else 0)); pierce.append(str(max(1, int(a.get("pierceCap") or 1))))
+    beam = int(bool(types[0][1].get("continuous")) or types[0][1]["class"] in ("ContinuousFlameBulletType", "PointLaserBulletType"))
+    out.append(f"    {{{b['size']}, {max(1, round(b['reload']))}, {int((b.get('shoot') or {}).get('shots') or 1)}, {int(b.get('ammoPerShot') or 1)}, "
+               f"{int(b.get('maxAmmo') or 30)}, {int(max(b.get('heatRequirement') or 0, 0))}, {int(bool(b.get('targetAir', True)))}, "
+               f"{int(bool(b.get('targetGround', True)))}, {beam}, {int(liquid_ammo)}, "
+               f"{FLUIDS[liquid['liquid']] if liquid else 'FLUID_NONE'}, {len(rows)}, {TURRET_NAMES.index(n)}, "
+               f"(float){b['range'] / 8:g}, (float){cons.get('ConsumePower', {}).get('usage', 0):g}, "
+               f"(float){liquid['amount'] if liquid else cons.get('ConsumeLiquidFilter', {}).get('amount', 0):g}, "
+               f"(float){b.get('liquidCapacity') or 20:g}, {{{', '.join(rows)}}}, {{{', '.join(splash)}}}, {{{', '.join(frag)}}}, "
+               f"{{{', '.join(frags)}}}, {{{', '.join(pierce)}}}}},    // {n}")
 out.append("};")
 (root / "source/blocks_gen.h").write_text("\n".join(out) + "\n")
 print("\n".join(out))

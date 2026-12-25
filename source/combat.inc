@@ -21,7 +21,8 @@ float unitHealth(int type, int effect) { return UNITS[type].hp * EFFECTS[effect]
 bool isTurret(int kind) {
     return kind == CELL_DUO || kind == CELL_SCATTER || kind == CELL_SCORCH || kind == CELL_HAIL || kind == CELL_SALVO
         || kind == CELL_ARC || kind == CELL_LANCER || kind == CELL_RIPPLE || kind == CELL_FUSE
-        || (kind >= CELL_WAVE && kind <= CELL_FORESHADOW);
+        || (kind >= CELL_WAVE && kind <= CELL_FORESHADOW)
+        || kind == CELL_BREACH || kind == CELL_DIFFUSE || erTurret(kind);
 }
 
 static float maxHealth(int kind) {
@@ -431,6 +432,7 @@ static void burst(Game *g, const Bullet *b) {
 
 // The line of each turret in FOE_TURRETS, which holds how it turns and how much it scatters.
 static const FoeTurret *turretOf(int kind) {
+    if (erTurret(kind)) return &FOE_TURRETS[erTurret(kind)->foe];
     switch (kind) {                                       // the newer ones, in the table's order
     case CELL_BREACH: return &FOE_TURRETS[18];
     case CELL_DIFFUSE: return &FOE_TURRETS[19];
@@ -511,6 +513,8 @@ static void tickHeavy(Game *g, Defense *t, int kind) {
 }
 
 static const AmmoDef *ammoList(int kind, int *count, int *max) {
+    const ErTurret *er = erTurret(kind);
+    if (er) { *count = er->ammos; *max = er->max_ammo; return er->ammo; }
     if (kind == CELL_DUO) { *count = 3; *max = DUO_MAX_AMMO; return DUO_AMMO; }
     if (kind == CELL_DIFFUSE) { *count = DIFFUSE_AMMOS; *max = DIFFUSE_MAX_AMMO; return DIFFUSE_AMMO; }
     if (kind == CELL_BREACH) { *count = BREACH_AMMOS; *max = BREACH_MAX_AMMO; return BREACH_AMMO; }
@@ -520,8 +524,10 @@ static const AmmoDef *ammoList(int kind, int *count, int *max) {
 }
 
 #include "turrets.inc"
+#include "erturret.inc"
 
 static void tickTurret(Game *g, Defense *t, int kind) {
+    if (erTurret(kind)) { tickErekirTurret(g, t, kind); return; }
     if (kind >= CELL_WAVE && kind <= CELL_FORESHADOW) {
         tickBig(g, t, kind);
         return;
