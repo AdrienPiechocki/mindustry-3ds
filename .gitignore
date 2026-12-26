@@ -8,3 +8,4 @@ romfs/gfx/
 preview-full.png
 __pycache__/
 *.cia
+gmon.out
