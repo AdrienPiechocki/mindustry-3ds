@@ -70,6 +70,10 @@ bool gameSave(const Game *g, FILE *f) {
     int each = sizeof(Cargo);
     PUT(each); PUT(g->cargoCount);
     for (int i = 0; i < g->cargoCount; i++) PUT(g->cargo[i]);
+    static uint8_t bits[FOG_SIDE * FOG_SIDE / 8];        // the ground seen, a bit a square
+    memset(bits, 0, sizeof bits);
+    for (int i = 0; i < FOG_SIDE * FOG_SIDE; i++) if (g->seen[i]) bits[i / 8] |= 1 << i % 8;
+    PUT(bits);
     return true;
 }
 
@@ -237,6 +241,10 @@ bool gameLoad(Game *g, FILE *f) {
             g->cargoCount++;
         }
     }
+    static uint8_t bits[FOG_SIDE * FOG_SIDE / 8];
+    if (fread(bits, sizeof bits, 1, f) == 1)
+        for (int i = 0; i < FOG_SIDE * FOG_SIDE; i++) g->seen[i] = bits[i / 8] >> i % 8 & 1;
+    if (sectorFog(g)) lookAround(g);
     gameRefreshArea(g);
     for (int i = 0; i < g->defenseCount; i++) {          // wall drills saved before they had a facing
         Defense *d = &g->defenses[i];

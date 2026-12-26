@@ -135,6 +135,17 @@ static void drawMap(C2D_SpriteSheet sheet, int camX, int camY) {
     }
 }
 
+// The veil over what has not been seen, and the dimmer one over what is not watched.
+static void drawFog(int camX, int camY) {
+    const int side = FOG_CELL * TILE;
+    for (int y = camY / side; y <= (camY + SCREEN_H - 1) / side; y++)
+        for (int x = camX / side; x <= (camX + viewW - 1) / side; x++) {
+            bool seen = gameSeen(&game, x * FOG_CELL, y * FOG_CELL);
+            if (seen && gameSighted(&game, x * FOG_CELL, y * FOG_CELL)) continue;
+            C2D_DrawRectSolid(x * side - camX, y * side - camY, 0.8f, side, side, C2D_Color32(0, 0, 0, seen ? 110 : 255));
+        }
+}
+
 static void text(float x, float y, float size, u32 color, const char *str) {
     C2D_Text t;
     C2D_TextFontParse(&t, font, textBuf, str);
@@ -465,7 +476,7 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
     for (int i = 0; i < game.unitCount; i++) {
         const Unit *u = &game.units[i];
         float cx = u->x * TILE - camX, cy = u->y * TILE - camY, a = u->angle + (float)M_PI / 2;
-        if (cx < -24 || cy < -24 || cx > viewW + 24 || cy > SCREEN_H + 24) continue;
+        if (cx < -24 || cy < -24 || cx > viewW + 24 || cy > SCREEN_H + 24 || !gameSighted(&game, (int)u->x, (int)u->y)) continue;
         if (u->effect == STATUS_BOSS) C2D_DrawCircleSolid(cx, cy, 0.755f, 11, C2D_Color32(242, 85, 85, 120));
         if (game.soak[i]) C2D_DrawCircleSolid(cx, cy, 0.757f, 8, liquidTint(game.soak[i] >> 8, 130));
         if (!unitFlies(u->type)) sprite(sheet, SPR_LEGS[u->type], cx, cy, a, 0.76f, NULL);
@@ -946,7 +957,7 @@ static void drawMinimap(C2D_SpriteSheet mini, float scale, float camX, float cam
     if (game.areaY1 < mapH) C2D_DrawRectSolid(left, top + by, 0.65f, mapW * scale, mapH * scale - by, shade);
     if (ax > 0) C2D_DrawRectSolid(left, top + ay, 0.65f, ax, by - ay, shade);
     if (game.areaX1 < mapW) C2D_DrawRectSolid(left + bx, top + ay, 0.65f, mapW * scale - bx, by - ay, shade);
-    for (int i = 0; i < game.coreCount; i++) if (gameInArea(&game, game.cores[i][0], game.cores[i][1]))
+    for (int i = 0; i < game.coreCount; i++) if (gameInArea(&game, game.cores[i][0], game.cores[i][1]) && gameSeen(&game, game.cores[i][0], game.cores[i][1]))
         C2D_DrawCircleSolid(left + game.cores[i][0] * scale, top + game.cores[i][1] * scale, 0.7f, 3,
                             C2D_Color32(240, 70, 70, 255));
     float rx = left + camX / TILE * scale, ry = top + camY / TILE * scale;
@@ -959,7 +970,11 @@ static void drawMinimap(C2D_SpriteSheet mini, float scale, float camX, float cam
         C2D_DrawRectSolid(left + spawns[i][0] * scale - 2, top + spawns[i][1] * scale - 2, 0.75f, 5, 5,
                           C2D_Color32(230, 60, 60, 255));
     C2D_DrawRectSolid(left + coreX * scale - 2, top + coreY * scale - 2, 0.75f, 4, 4, ACCENT);
-    for (int i = 0; i < game.unitCount; i++)
+    for (int y = 0; y < mapH; y += 8)                     // the unexplored, coarsely
+        for (int x = 0; x < mapW; x += 8)
+            if (!gameSeen(&game, x + 4 < mapW ? x + 4 : x, y + 4 < mapH ? y + 4 : y))
+                C2D_DrawRectSolid(left + x * scale, top + y * scale, 0.66f, 8 * scale, 8 * scale, C2D_Color32(0, 0, 0, 255));
+    for (int i = 0; i < game.unitCount; i++) if (gameSighted(&game, (int)game.units[i].x, (int)game.units[i].y))
         C2D_DrawRectSolid(left + game.units[i].x * scale - 1, top + game.units[i].y * scale - 1,
                           0.8f, 2, 2, C2D_Color32(255, 40, 40, 255));
 }
@@ -1302,6 +1317,7 @@ static void prebuild(int sector) {
     game.timed = false;                                  // they are there at once, and cost nothing
     for (int i = 0; i < count && fread(one, sizeof one, 1, f) == 1; i++) {
         for (int k = 1; k < ITEM_COUNT; k++) game.inventory[k] = 100000;
+        gameSee(&game, one[1], one[2]);
         if (one[0] < TOOL_COUNT) gameBuild(&game, one[0], one[1], one[2], one[3]);
     }
     if (f) fclose(f);
@@ -2089,6 +2105,7 @@ int main(void) {
             drawCombat(sheet, (int)camX, (int)camY);
             drawMissiles((int)camX, (int)camY);
             drawPending((int)camX, (int)camY);
+            drawFog((int)camX, (int)camY);
             if (buildMode) {
                 if (drawing) drawLine(sheet, tool, erasing, startX, startY, curX, curY, dir, (int)camX, (int)camY);
                 else drawCursor(sheet, tool, curX, curY, dir, (int)camX, (int)camY);

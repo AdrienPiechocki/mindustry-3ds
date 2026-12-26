@@ -145,6 +145,7 @@ bool gameCanBuild(const Game *g, int tool, int x, int y) {
     if (g->state != STATE_PLAYING || !bitHas(&g->unlocked, tool)) return false;
     int size = gameSize(tool), amount;
     if (!gameInArea(g, x, y) || !gameInArea(g, x + size - 1, y - size + 1)) return false;
+    if (!gameSeen(g, x, y) || !gameSeen(g, x + size - 1, y - size + 1)) return false;    // not into the dark
     if (tool == TOOL_ACCELERATOR) {                      // too dear for a core alone: the reserve helps
         for (int i = 1; i < ITEM_COUNT; i++) if (g->inventory[i] + g->stock[i] < BLOCKS[tool].cost[i]) return false;
     } else if (!gameAffordable(g->inventory, tool)) return false;
@@ -918,6 +919,7 @@ static void tickCrafter(Game *g, Defense *k, int kind) {
 #include "power.inc"
 #include "combat.inc"
 #include "transport.inc"
+#include "fog.inc"
 #include "objectives.inc"
 #include "scripts.inc"
 #include "save.inc"
@@ -984,4 +986,5 @@ void gameTick(Game *g) {
     tickLiquids(g);
     tickPower(g);
     tickCombat(g);
+    tickFog(g);
 }

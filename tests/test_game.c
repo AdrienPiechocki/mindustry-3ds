@@ -1766,6 +1766,7 @@ static void testErekir(void) {
         for (int i = 0; i < count; i++) {
             assert(fread(one, sizeof one, 1, pf) == 1);
             for (int k = 1; k < ITEM_COUNT; k++) g.inventory[k] = 100000;
+            gameSee(&g, one[1], one[2]);
             if (!gameBuild(&g, one[0], one[1], one[2], one[3])) {
                 fprintf(stderr, "refused: sector %d tool %d at %d,%d\n", sector, one[0], one[1], one[2]);
                 refused++;
@@ -2004,6 +2005,25 @@ static void testGround(void) {
     float ahead = at(24, 30)->progress;
     run(120);
     assert(at(24, 30)->progress == ahead && at(22, 30)->progress == 0);
+
+    // Erekir's fog: nothing is built in the dark, a radar opens it up
+    field();
+    int plain = g.sector;
+    while (!SECTORS[g.sector].fog) g.sector++;
+    static uint8_t bare[200 * 200];
+    gameInit(&g, 200, 200, 4, 4, bare);
+    while (!SECTORS[g.sector].fog) g.sector++;
+    for (int i = 1; i < ITEM_COUNT; i++) g.inventory[i] = 3000;
+    g.waveTimer = 1 << 30;
+    run(30);
+    g.areaX0 = g.areaY0 = 0; g.areaX1 = g.areaY1 = 200;     // no script holds any of it back
+    assert(gameSighted(&g, 10, 10) && !gameSeen(&g, 150, 150) && !gameCanBuild(&g, TOOL_DUO, 150, 150));
+    build(TOOL_RADAR, 30, 30, 0);
+    build(TOOL_SOLAR, 31, 30, 0);
+    for (int i = 0; i < 20; i++) build(TOOL_SOLAR, 31 + i % 5, 29 - i / 5, 0);
+    run(2000);
+    assert(at(30, 30)->progress > 0.9f && gameSeen(&g, 60, 30));
+    g.sector = plain;
 
     // a dagger set in deep water drowns
     field();

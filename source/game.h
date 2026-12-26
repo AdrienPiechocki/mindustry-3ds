@@ -70,6 +70,8 @@ enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 #define MAX_UNITS 384
 #define MAX_SPAWNS 32
 #define MAX_PENDING 4096
+#define FOG_CELL 2                  // tiles to a side of one square of fog
+#define FOG_SIDE (MAX_SIDE / FOG_CELL)
 #define BUILD_RANGE 27.5f
 #define MAX_BULLETS 512
 #define CORE_HEALTH 1100
@@ -209,6 +211,7 @@ typedef struct {
     uint8_t order[MAX_ALLIES], chosen[MAX_ALLIES];
     Cargo cargo[MAX_CARGO];
     int cargoCount;
+    uint8_t seen[FOG_SIDE * FOG_SIDE], sighted[FOG_SIDE * FOG_SIDE];   // fog of war
     unsigned pulse;                          // paces the unit abilities
     uint16_t soak[MAX_UNITS];                // the liquid on each enemy: which << 8 | ticks left
     Missile missiles[MAX_MISSILES];
@@ -284,6 +287,9 @@ bool gameDirected(int tool);                        // wall drills: the player c
 bool gameFaces(const Game *g, int tool, int x, int y, int dir);      // whether facing so they would mine
 bool gameCoreAt(const Game *g, int x, int y);        // whether the core covers a tile
 void gameRefreshArea(Game *g);
+void gameSee(Game *g, int x, int y);              // what stands there already is known
+bool gameSeen(const Game *g, int x, int y);      // ever, and now (always, without fog)
+bool gameSighted(const Game *g, int x, int y);
 void gameAssemblyOf(int plan, int *unit, int *units, int *wall, int *walls);       // by PLANS entry
 void gameAssembly(const Game *g, const Defense *d, int *unit, int *units, int *wall, int *walls);     // an assembler's needs                      // call once a sector is loaded
 void gameAddFoe(Game *g, int x, int y, int size, int type, int hp, int sprite);
