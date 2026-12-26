@@ -74,6 +74,7 @@ bool gameSave(const Game *g, FILE *f) {
     memset(bits, 0, sizeof bits);
     for (int i = 0; i < FOG_SIDE * FOG_SIDE; i++) if (g->seen[i]) bits[i / 8] |= 1 << i % 8;
     PUT(bits);
+    PUT(g->weatherWait); PUT(g->weatherLeft); PUT(g->wind);
     return true;
 }
 
@@ -244,6 +245,14 @@ bool gameLoad(Game *g, FILE *f) {
     static uint8_t bits[FOG_SIDE * FOG_SIDE / 8];
     if (fread(bits, sizeof bits, 1, f) == 1)
         for (int i = 0; i < FOG_SIDE * FOG_SIDE; i++) g->seen[i] = bits[i / 8] >> i % 8 & 1;
+    resetWeather(g);
+    int wait[WEATHER_ENTRIES], left[WEATHER_ENTRIES];    // added later
+    float wind;
+    if (fread(wait, sizeof wait, 1, f) == 1 && fread(left, sizeof left, 1, f) == 1 && fread(&wind, sizeof wind, 1, f) == 1) {
+        memcpy(g->weatherWait, wait, sizeof wait);
+        memcpy(g->weatherLeft, left, sizeof left);
+        g->wind = wind;
+    }
     if (sectorFog(g)) lookAround(g);
     gameRefreshArea(g);
     for (int i = 0; i < g->defenseCount; i++) {          // wall drills saved before they had a facing

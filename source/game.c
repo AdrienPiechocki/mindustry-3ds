@@ -9,7 +9,6 @@ static unsigned layoutClock;              // counts what is built and pulled dow
 
 #define ITEM_SPACE 0.4f
 #define ROUTER_SPEED (BLOCKS[TOOL_ROUTER].speed)
-#define DRILL_STORAGE 10
 #define DUMP_TICKS 5
 #define DUO_BULLET_SPEED 0.3125f
 #define DRONE_HEALTH 150.0f
@@ -112,6 +111,9 @@ static float coolantOf(int fluid);
 static bool isShellTurret(int kind);
 static bool feedShells(Defense *t, int kind, int item);
 static bool suppressed(Game *g, float x, float y, bool enemyBuilding);
+static float skyLight(const Game *g);
+static float skyWater(const Game *g);
+static void resetWeather(Game *g);
 #include "logistics.inc"
 #include "defense.inc"
 static bool dump(Game *g, int x, int y, int *next, int item);
@@ -920,6 +922,7 @@ static void tickCrafter(Game *g, Defense *k, int kind) {
 #include "combat.inc"
 #include "transport.inc"
 #include "fog.inc"
+#include "weather.inc"
 #include "objectives.inc"
 #include "scripts.inc"
 #include "save.inc"
@@ -985,6 +988,7 @@ void gameTick(Game *g) {
     tickHeat(g);
     tickLiquids(g);
     tickPower(g);
+    tickWeather(g);
     tickCombat(g);
     tickFog(g);
 }

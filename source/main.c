@@ -146,6 +146,31 @@ static void drawFog(int camX, int camY) {
         }
 }
 
+// Rain, snow, blown sand or spores, and mist: particles over a tint, fixed to the ground they cross.
+static void drawWeather(int camX, int camY, unsigned frame) {
+    int now = gameWeather(&game);
+    for (int kind = 1; kind < WEATHER_KINDS; kind++) {
+        if (!(now >> kind & 1)) continue;
+        u32 veil = kind == WEATHER_RAIN ? C2D_Color32(20, 40, 90, 40) : kind == WEATHER_SNOW ? C2D_Color32(200, 210, 230, 22)
+                 : kind == WEATHER_SAND ? C2D_Color32(247, 203, 164, 55) : kind == WEATHER_SPORES ? C2D_Color32(116, 87, 206, 45)
+                 : C2D_Color32(102, 102, 102, 90);
+        C2D_DrawRectSolid(0, 0, 0.82f, viewW, SCREEN_H, veil);
+        if (kind == WEATHER_MIST) continue;
+        int count = kind == WEATHER_RAIN ? 70 : kind == WEATHER_SAND ? 30 : 55;
+        float fall = kind == WEATHER_RAIN ? 7 : kind == WEATHER_SNOW ? 0.9f : 1.2f;
+        float drift = kind == WEATHER_RAIN ? -1.5f : kind == WEATHER_SNOW ? 0.4f : 5.4f;
+        for (int i = 0; i < count; i++) {
+            unsigned seed = i * 2654435761u;
+            float x = fmodf((seed % 977) + frame * drift * (1 + i % 3 * 0.15f) - camX + 97000.0f, viewW + 20) - 10;
+            float y = fmodf((seed / 977 % 691) + frame * fall * (1 + i % 4 * 0.1f) - camY + 69100.0f, SCREEN_H + 20) - 10;
+            if (kind == WEATHER_RAIN) C2D_DrawLine(x, y, C2D_Color32(150, 180, 255, 150), x - 2, y + 8, C2D_Color32(150, 180, 255, 150), 1, 0.83f);
+            else if (kind == WEATHER_SAND) C2D_DrawCircleSolid(x, y, 0.83f, 5 + i % 7, C2D_Color32(247, 203, 164, 40));
+            else C2D_DrawCircleSolid(x, y, 0.83f, 1 + i % 2, kind == WEATHER_SNOW ? C2D_Color32(255, 255, 255, 200)
+                                                                                  : C2D_Color32(150, 120, 240, 190));
+        }
+    }
+}
+
 static void text(float x, float y, float size, u32 color, const char *str) {
     C2D_Text t;
     C2D_TextFontParse(&t, font, textBuf, str);
@@ -626,6 +651,72 @@ static void playHeard(Game *g, float cx, float cy) {
     g->heardCount = 0;
 }
 
+// What a block hums while it works, and how loud (the game's own loops and volumes).
+static int hum(int kind, const Defense *d, float *volume) {
+    switch (kind) {
+    case CELL_KILN: case CELL_SMELTER: case CELL_CRUCIBLE: *volume = 0.07f; return LOOP_SMELTER;
+    case CELL_GENERATOR: *volume = 0.03f; return d->progress > 0 ? LOOP_SMELTER : 0;
+    case CELL_STEAM: *volume = 0.06f; return d->progress > 0 ? LOOP_SMELTER : 0;
+    case CELL_THERMAL: case CELL_CONDENSER: *volume = 0.06f; return LOOP_HUM;
+    case CELL_EHEATER: case CELL_PHASEHEATER: *volume = 0.06f; return LOOP_HUM;
+    case CELL_PYRATITE: *volume = 0.1f; return LOOP_MACHINE_SPIN;
+    case CELL_BLASTMIXER: *volume = 0.12f; return LOOP_MACHINE_SPIN;
+    case CELL_PULVERIZER: *volume = 0.025f; return LOOP_GRIND;
+    case CELL_PHASESYNTH: *volume = 0.04f; return LOOP_TECH;
+    case CELL_SURGECRUCIBLE: *volume = 0.9f; return LOOP_SMELTER;
+    case CELL_DIFF: *volume = 0.12f; return LOOP_DIFFERENTIAL;
+    case CELL_REACTOR: *volume = 0.11f; return LOOP_THORIUM_REACTOR;
+    case CELL_IMPACT: *volume = 0.08f; return LOOP_PULSE;
+    case CELL_FLUXGEN: *volume = 0.15f; return LOOP_FLUX;
+    case CELL_NEOGEN: *volume = 0.2f; return LOOP_BIO;
+    case CELL_CULTIVATOR: *volume = 0.075f; return LOOP_CULTIVATOR;
+    case CELL_CRUSHER: *volume = 0.04f; return LOOP_DRILL;
+    case CELL_LCRUSHER: *volume = 0.08f; return LOOP_DRILL;
+    case CELL_BORE: case CELL_LBORE: *volume = 0.03f; return LOOP_MINE_BEAM;
+    case CELL_IMPACTDRILL: case CELL_ERUPTION: *volume = 0.03f; return LOOP_DRILL;
+    case CELL_FORCE: *volume = 0.1f; return d->next ? 0 : LOOP_SHIELD;
+    case CELL_REGEN: *volume = 0.45f; return LOOP_REGEN;
+    default:
+        if (isCrafter(kind)) { *volume = 0.05f; return LOOP_MACHINE; }
+        if (isFactory(kind)) { *volume = 0.13f; return d->progress > 0 ? LOOP_UNIT_BUILDING : 0; }
+        return 0;
+    }
+}
+
+// The loops heard from the middle of the view: the loudest five of what works around, and the weather.
+static void playLoops(float cx, float cy, bool on, unsigned frame) {
+    static float sum[LOOP_COUNT];
+    memset(sum, 0, sizeof sum);
+    if (on) {
+        #define NEAR(x, y) clampf(1 - (hypotf((x) - cx, (y) - cy) - 6) / 20, 0, 1)
+        for (int i = 0; i < game.defenseCount; i++) {
+            const Defense *d = &game.defenses[i];
+            float near = NEAR(d->x, d->y), volume = 0;
+            if (near <= 0 || game.todo[d->y * game.w + d->x]) continue;
+            int loop = hum(game.kind[d->y * game.w + d->x], d, &volume);
+            sum[loop] += volume * near;
+        }
+        for (int i = 0; i < game.drillCount; i++)
+            if (game.drills[i].stored < DRILL_STORAGE) sum[LOOP_DRILL] += 0.019f * NEAR(game.drills[i].x, game.drills[i].y);
+        for (int i = 0; i < game.conveyorCount; i++)
+            if (game.conveyors[i].count) sum[LOOP_CONVEYOR] += 0.0022f * NEAR(game.conveyors[i].x, game.conveyors[i].y);
+        if (!game.drone.respawn && game.drone.mineCell >= 0) sum[LOOP_MINE_BEAM] += 0.3f;
+        if (game.building >= 0) sum[LOOP_BUILD] += 0.3f;
+        #undef NEAR
+        int sky = gameWeather(&game);
+        if (sky & 1 << WEATHER_RAIN) sum[LOOP_RAIN] += 0.25f;
+        if (sky & 1 << WEATHER_SAND) sum[LOOP_WIND] += 0.8f;
+        if (sky & 1 << WEATHER_SPORES) sum[LOOP_WIND] += 0.7f;
+        if (sky & 1 << WEATHER_SNOW) sum[LOOP_WIND_HOWL] += 0.02f + 0.5f * (0.5f + 0.5f * sinf(frame / 1100.0f));
+    }
+    for (int voice = 0; voice < LOOP_VOICES; voice++) {
+        int best = 0;
+        for (int i = 1; i < LOOP_COUNT; i++) if (sum[i] > sum[best]) best = i;
+        sfxLoop(voice, best, settings.sfx / 10.0f * clampf(sum[best], 0, 1));
+        sum[best] = 0;
+    }
+}
+
 static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, int camX, int camY) {
     static const int *const GHOST[TOOL_COUNT] = {SPR_CONVEYOR, SPR_DRILL, &SPR_DUO[1], SPR_WALL, SPR_ROUTER,
         SPR_JUNCTION, SPR_BIGWALL, &SPR_SCATTER[1], &SPR_SCORCH[1], SPR_PRESS, SPR_PDRILL, SPR_NODE, SPR_GENERATOR, SPR_MENDER,
@@ -973,7 +1064,7 @@ static void drawMinimap(C2D_SpriteSheet mini, float scale, float camX, float cam
     for (int y = 0; y < mapH; y += 8)                     // the unexplored, coarsely
         for (int x = 0; x < mapW; x += 8)
             if (!gameSeen(&game, x + 4 < mapW ? x + 4 : x, y + 4 < mapH ? y + 4 : y))
-                C2D_DrawRectSolid(left + x * scale, top + y * scale, 0.66f, 8 * scale, 8 * scale, C2D_Color32(0, 0, 0, 255));
+                C2D_DrawRectSolid(left + x * scale, top + y * scale, 0.66f, (x + 8 < mapW ? 8 : mapW - x) * scale + 0.7f, (y + 8 < mapH ? 8 : mapH - y) * scale + 0.7f, C2D_Color32(0, 0, 0, 255));
     for (int i = 0; i < game.unitCount; i++) if (gameSighted(&game, (int)game.units[i].x, (int)game.units[i].y))
         C2D_DrawRectSolid(left + game.units[i].x * scale - 1, top + game.units[i].y * scale - 1,
                           0.8f, 2, 2, C2D_Color32(255, 40, 40, 255));
@@ -2081,6 +2172,7 @@ int main(void) {
             playHeard(&game, (camX + viewW / 2) / TILE, (camY + viewH / 2) / TILE);
         }
 
+        playLoops((camX + viewW / 2) / TILE, (camY + SCREEN_H / 2) / TILE, ok && !inMenu && !paused && !card, frame);
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
         C2D_TextBufClear(textBuf);
         bool low = buildMode || commanding;              // the map is on the touch screen
@@ -2106,6 +2198,7 @@ int main(void) {
             drawMissiles((int)camX, (int)camY);
             drawPending((int)camX, (int)camY);
             drawFog((int)camX, (int)camY);
+            drawWeather((int)camX, (int)camY, frame);
             if (buildMode) {
                 if (drawing) drawLine(sheet, tool, erasing, startX, startY, curX, curY, dir, (int)camX, (int)camY);
                 else drawCursor(sheet, tool, curX, curY, dir, (int)camX, (int)camY);

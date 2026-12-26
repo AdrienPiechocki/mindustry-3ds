@@ -62,6 +62,7 @@ enum { CELL_EMPTY, CELL_CONVEYOR, CELL_DRILL, CELL_DUO, CELL_WALL, CELL_ROUTER, 
        CELL_PYRATITE, CELL_BLASTMIXER, CELL_CULTIVATOR, CELL_SPOREPRESS, CELL_CENTRIFUGE, CELL_MULTIPRESS, CELL_CRUCIBLE, CELL_PULVERIZER, CELL_MELTER, CELL_SEPARATOR, CELL_DISASSEMBLER, CELL_CRYOMIXER, CELL_INCINERATOR, CELL_RPUMP, CELL_IPUMP, CELL_WEXTRACTOR, CELL_LCONTAINER, CELL_LTANK, CELL_PCONDUIT, CELL_PLCONDUIT, CELL_PHCONDUIT, CELL_BLASTDRILL, CELL_PHBRIDGE, CELL_ARMORED, CELL_DIFF, CELL_RTG, CELL_REACTOR, CELL_IMPACT, CELL_BIGSOLAR, CELL_SURGETOWER, CELL_SCHUGE, CELL_SCGIANT, CELL_NAVAL, CELL_EXPONENTIAL, CELL_TETRATIVE, CELL_FOUNDATION, CELL_NUCLEUS, CELL_ADVPAD, CELL_LANDPAD, CELL_ACCELERATOR, CELL_MASSDRIVER, CELL_STACK, CELL_DUCT, CELL_DROUTER, CELL_DBRIDGE, CELL_DOVERFLOW, CELL_BORE, CELL_CRUSHER, CELL_CONDENSER, CELL_BEAMNODE, CELL_BEWALL, CELL_BEBIG, CELL_BREACH, CELL_ARCFURNACE, CELL_TANKFAB, CELL_RCONDUIT, CELL_VCONDENSER, CELL_IMPACTDRILL, CELL_TUWALL, CELL_TUBIG, CELL_DIFFUSE, CELL_SHIPFAB, CELL_MECHFAB, CELL_ELECTROLYZER, CELL_TANKREFAB, CELL_MECHREFAB, CELL_SHIPREFAB, CELL_ERPUMP, CELL_OXIDATION, CELL_EHEATER, CELL_SLAGHEATER, CELL_PHASEHEATER, CELL_HEATREDIRECTOR, CELL_SMALLREDIRECTOR, CELL_HEATROUTER, CELL_CARBIDE, CELL_SURGECRUCIBLE, CELL_PHASESYNTH, CELL_CONCENTRATOR, CELL_CYANOGEN, CELL_SUBLIMATE, CELL_TITAN, CELL_DISPERSE, CELL_AFFLICT, CELL_LUSTRE, CELL_SCATHE, CELL_SMITE, CELL_MALIGN, CELL_PRIMEREFAB, CELL_TANKASSEMBLER, CELL_SHIPASSEMBLER, CELL_MECHASSEMBLER, CELL_ASMMODULE, CELL_BLASTDOOR, CELL_ERSUWALL, CELL_ERSUBIG, CELL_SHIELDWALL, CELL_CAWALL, CELL_CABIG, CELL_ERLJUNCTION, CELL_ERBCONDUIT, CELL_ERLROUTER, CELL_ERLCONTAINER, CELL_ERLTANK, CELL_ERCONTAINER, CELL_ERVAULT, CELL_DUNLOADER, CELL_SLAGINCINERATOR, CELL_ADUCT, CELL_SURGEBELT, CELL_SURGEROUTER, CELL_DUNDERFLOW, CELL_LBORE, CELL_ERUPTION, CELL_LCRUSHER, CELL_CHEMGEN, CELL_PYROGEN, CELL_FLUXGEN, CELL_NEOGEN, CELL_BEAMTOWER, CELL_BEAMLINK, CELL_UNITTOWER, CELL_REGEN, CELL_BUILDTOWER, CELL_SHOCKTOWER, CELL_CITADEL, CELL_ACROPOLIS, CELL_PAYCONVEYOR, CELL_PAYROUTER, CELL_PAYDRIVER, CELL_LPAYDRIVER, CELL_LOADPAY, CELL_UNLOADPAY, CELL_CONSTRUCTOR, CELL_LCONSTRUCTOR, CELL_SDECONSTRUCTOR, CELL_DECONSTRUCTOR, CELL_CARGOLOADER, CELL_CARGOPOINT, CELL_THERMAL, CELL_DIODE, CELL_RADAR };   // always tool + 1
 enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 
+#define DRILL_STORAGE 10
 #define MAX_DEFENSES 2048
 #define MAX_FOES 45056
 #define MAX_CORES 32
@@ -70,6 +71,8 @@ enum { STATE_PLAYING, STATE_WON, STATE_LOST };
 #define MAX_UNITS 384
 #define MAX_SPAWNS 32
 #define MAX_PENDING 4096
+#define WEATHER_ENTRIES_MAX 4
+enum { WEATHER_NONE, WEATHER_RAIN, WEATHER_SNOW, WEATHER_SAND, WEATHER_SPORES, WEATHER_MIST, WEATHER_KINDS };
 #define FOG_CELL 2                  // tiles to a side of one square of fog
 #define FOG_SIDE (MAX_SIDE / FOG_CELL)
 #define BUILD_RANGE 27.5f
@@ -93,7 +96,7 @@ typedef struct {
 // The wave effects of the game, numbered as in gen_sectors.py.
 enum { STATUS_NONE, STATUS_BOSS, STATUS_FAST, STATUS_SLOW, STATUS_OVERDRIVE, STATUS_OVERCLOCK };
 typedef struct { int type, reload; float x, y, hp, angle, vx, vy; int effect;
-                 float shield, arc; uint16_t burn, melt, sap, zap, hype, aloft, sunk; } Unit;   // position and speed in tiles
+                 float shield, arc; uint16_t burn, melt, sap, zap, hype, aloft, sunk, slowed; } Unit;   // position and speed in tiles
 typedef struct { float x, y, vx, vy, damage; int ttl, target; bool enemy, flame; int flak; float homing;
                  float splash, radius, fragDamage; int frags, pierce; uint8_t source; } Bullet;    // flak: 1 + FLAK index, -1 - HAIL_AMMO index; then heavy shells
 
@@ -212,6 +215,8 @@ typedef struct {
     Cargo cargo[MAX_CARGO];
     int cargoCount;
     uint8_t seen[FOG_SIDE * FOG_SIDE], sighted[FOG_SIDE * FOG_SIDE];   // fog of war
+    int weatherWait[WEATHER_ENTRIES_MAX], weatherLeft[WEATHER_ENTRIES_MAX], sky;    // ticks; sky: falling now
+    float wind;
     unsigned pulse;                          // paces the unit abilities
     uint16_t soak[MAX_UNITS];                // the liquid on each enemy: which << 8 | ticks left
     Missile missiles[MAX_MISSILES];
@@ -288,6 +293,7 @@ bool gameFaces(const Game *g, int tool, int x, int y, int dir);      // whether 
 bool gameCoreAt(const Game *g, int x, int y);        // whether the core covers a tile
 void gameRefreshArea(Game *g);
 void gameSee(Game *g, int x, int y);              // what stands there already is known
+int gameWeather(const Game *g);                  // a bit for each kind falling
 bool gameSeen(const Game *g, int x, int y);      // ever, and now (always, without fog)
 bool gameSighted(const Game *g, int x, int y);
 void gameAssemblyOf(int plan, int *unit, int *units, int *wall, int *walls);       // by PLANS entry

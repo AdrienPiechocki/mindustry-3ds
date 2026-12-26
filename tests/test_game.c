@@ -2025,6 +2025,18 @@ static void testGround(void) {
     assert(at(30, 30)->progress > 0.9f && gameSeen(&g, 60, 30));
     g.sector = plain;
 
+    // a sector's weather comes and goes on its schedule
+    field();
+    int back = g.sector;
+    for (g.sector = 0; g.sector < 98; g.sector++) {
+        for (int i = 0; i < 4; i++) g.weatherWait[i] = 1;
+        run(2);
+        if (gameWeather(&g)) break;
+    }
+    assert(g.sector < 98 && g.sky);
+    run(200000);
+    g.sector = back;
+
     // a dagger set in deep water drowns
     field();
     static uint8_t deep[64 * 64];

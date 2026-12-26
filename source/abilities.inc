@@ -71,7 +71,7 @@ static bool warded(Game *g, const Bullet *b, float harm) {
 }
 
 // ---- status effects ------------------------------------------------------------------------------
-static float unitSpeedMul(const Unit *u) { return (u->melt ? 0.8f : 1) * (u->sap ? 0.7f : 1) * (u->zap ? 0.7f : 1) * (u->hype ? 1.15f : 1); }
+static float unitSpeedMul(const Unit *u) { return (u->melt ? 0.8f : 1) * (u->sap ? 0.7f : 1) * (u->zap ? 0.7f : 1) * (u->hype ? 1.15f : 1) * (u->slowed ? u->slowed / 100.0f : 1); }
 static float unitReloadMul(const Unit *u) { return (u->zap ? 0.6f : 1) * (u->hype ? 1.25f : 1); }
 static float unitDamageMul(const Unit *u) { return u->hype ? 1.15f : 1; }
 
@@ -211,6 +211,7 @@ static void drown(Game *g, Unit *u) {
     if (++u->sunk >= time * fmaxf(1, UNIT_HIT[u->type] / 8)) u->hp = 0;
 }
 
+static void weatherOn(Game *g, Unit *u);
 static void tickTeam(Game *g, bool enemy) {
     int count;
     Unit *list = teamUnits(g, enemy, &count);
@@ -274,6 +275,7 @@ static void tickTeam(Game *g, bool enemy) {
         }
         tickStatus(u);
         drown(g, u);
+        weatherOn(g, u);
     }
 }
 

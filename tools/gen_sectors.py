@@ -131,6 +131,25 @@ for n, key in enumerate(names):
                    f'(float){value("enemyCoreBuildRadius", 200 if erekir else 400) / 8 if attack else 0!r}, '
                    f'(float){value("dropZoneRadius", 300) / 8 if attack else 37!r}, (float){global_value("unitBuildSpeedMultiplier", 1)}, {int(delay or 7200)}, {int(erekir)}, {int(not erekir or "waves:true" in general)}, {int("fog:true" in rules)}}},')
     print(f"{key}: {'attack' if attack else 'survival'} {last}, {len(groups)} groups")
+# the weather each map schedules: rain is the one left unnamed
+KINDS = {"rain": 1, "snowing": 2, "sandstorm": 3, "sporestorm": 4, "fog": 5}
+out.append("#define WEATHER_ENTRIES 4")
+out.append("typedef struct { int kind, always, minWait, maxWait, minLast, maxLast, first; } WeatherEntry;")
+out.append("static const WeatherEntry WEATHER[SECTOR_COUNT][WEATHER_ENTRIES] = {")
+for key in names:
+    found = re.search(r"weather:\[(.*?)\]", rules_of(key))
+    entries_of = []
+    for body in re.findall(r"\{(.*?)\}", found.group(1)) if found else []:
+        one = dict(part.split(":", 1) for part in body.split(",") if ":" in part)
+        kind = KINDS.get(one.get("weather", "rain"))
+        if not kind: continue
+        def ticks(k, d): 
+            v = float(one.get(k, d))
+            return int(min(v, 1e9))
+        entries_of.append(f"{{{kind}, {int(one.get('always') == 'true')}, {ticks('minFrequency', 0)}, {ticks('maxFrequency', 0)}, "
+                          f"{ticks('minDuration', 0)}, {ticks('maxDuration', 0)}, {ticks('cooldown', 0)}}}")
+    out.append(f"    {{{', '.join(entries_of[:4]) or '{0}'}}},")
+out.append("};")
 order = sorted(range(len(names)), key=lambda i: (depth_of(names[i]), i))
 out += ["static const Sector SECTORS[SECTOR_COUNT] = {"] + entries + ["};",
         f"static const int SECTOR_ORDER[SECTOR_COUNT] = {{{', '.join(map(str, order))}}};     // as listed in the menu"]

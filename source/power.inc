@@ -235,9 +235,9 @@ static void tickPower(Game *g) {
             }
         } else if (genOf(kind)) supply[netOf[i]] += generate(g, d, genOf(kind));
         else if (kind == CELL_CONDENSER) supply[netOf[i]] += CONDENSER_POWER * vents(g, d->x, d->y);
-        else if (kind == CELL_SOLAR) supply[netOf[i]] += SOLAR_POWER;
+        else if (kind == CELL_SOLAR) supply[netOf[i]] += SOLAR_POWER * skyLight(g);
         else if (kind == CELL_THERMAL) supply[netOf[i]] += THERMAL_POWER * heatUnder(g, d->x, d->y);
-        else if (kind == CELL_BIGSOLAR) supply[netOf[i]] += BIGSOLAR_POWER;
+        else if (kind == CELL_BIGSOLAR) supply[netOf[i]] += BIGSOLAR_POWER * skyLight(g);
         else if (kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR || kind == CELL_IMPACT) {
             float made = heavyPower(g, d, kind, d->item > 500);       // item: an impact reactor's own supply
             if (made < 0) { melted = cell; made = 0; }

@@ -49,6 +49,7 @@ void gameSetSector(Game *g, int sector) {
         g->coreHealth = BASTION_HEALTH;
         g->coreTop = g->coreY - 2; g->coreSize = 4;
     }
+    resetWeather(g);
 }
 
 // Where a unit of this kind appears for spawn point p: ships on water, walkers on dry land.

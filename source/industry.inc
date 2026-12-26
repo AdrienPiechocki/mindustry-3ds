@@ -95,6 +95,7 @@ static void tickRecipe(Game *g, Defense *k, int kind) {
         }
         if (r->made) {                                            // a steady flow
             float yield = r->rate * rate;
+            if (g->kind[cell] == CELL_WEXTRACTOR) yield *= skyWater(g);
             if (kind == CELL_VCONDENSER) yield *= vents(g, k->x, k->y) / 9.0f;
             if (kind == CELL_EXTRACTOR) yield *= sandUnder(g, k, 3) / 9.0f * 0.7f;
             if (kind == CELL_ERPUMP) yield *= wet;
