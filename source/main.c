@@ -1840,6 +1840,10 @@ static void drawSectorList(bool loading) {
     backButton();
 }
 
+// Textures and sounds live in linear memory, and the libraries' even split leaves it too little for the
+// minimap of a large map. The ordinary heap only holds the map and small things: give the rest to linear.
+u32 __ctru_heap_size = 10u << 20;
+
 int main(void) {
     romfsInit();
     loadIcons();
