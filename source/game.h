@@ -134,6 +134,12 @@ typedef struct {
     int reload, respawn, mineTimer, mineCell, carried, carriedItem;
 } Drone;
 
+// A schematic: blocks by their place from the top left corner of the rectangle copied.
+#define SCHEMATIC_PARTS 160
+#define SCHEMATIC_SIDE 32
+typedef struct { uint16_t tool, config; int8_t x, y, lx, ly; uint8_t dir, link; } Part;
+typedef struct { int count, w, h; Part part[SCHEMATIC_PARTS]; } Schematic;
+
 // Campaign progress, shared by every sector.
 typedef struct {
     Bits captured;                     // one bit per sector
@@ -243,6 +249,9 @@ void gameInit(Game *g, int w, int h, int coreX, int coreY, const uint8_t *tiles)
 void gameTick(Game *g);                // 1/60 s
 bool gameCanBuild(const Game *g, int tool, int x, int y);
 bool gameBuild(Game *g, int tool, int x, int y, int dir);
+int gameCopy(const Game *g, int x0, int y0, int x1, int y1, Schematic *s);    // how many blocks it took
+void gameTurnSchematic(Schematic *s);                                         // a quarter turn right
+int gamePaste(Game *g, const Schematic *s, int x, int y);                     // how many went down
 void gameRemove(Game *g, int x, int y);
 // Build over an existing player block, which is removed first (with its refund).
 bool gameCanReplace(const Game *g, int tool, int x, int y);

@@ -2037,6 +2037,23 @@ static void testGround(void) {
     run(200000);
     g.sector = back;
 
+    // a schematic keeps facings, settings and bridge links, and turns
+    field();
+    build(TOOL_CONVEYOR, 20, 30, DIR_EAST);
+    build(TOOL_SORTER, 21, 30, 0);
+    gameConfigure(&g, 21, 30, ITEM_LEAD);
+    build(TOOL_BRIDGE, 20, 31, 0);
+    build(TOOL_BRIDGE, 23, 31, 0);
+    build(TOOL_DUO, 22, 30, 0);
+    static Schematic plan;
+    assert(gameCopy(&g, 23, 31, 20, 30, &plan) == 5 && plan.w == 4 && plan.h == 2);
+    assert(gamePaste(&g, &plan, 20, 40) == 5);
+    assert(g.conveyors[g.index[40 * 64 + 20]].dir == DIR_EAST && at(21, 40)->ammo == ITEM_LEAD && at(20, 41)->ammo == 41 * 64 + 23 + 1);
+    gameTurnSchematic(&plan);
+    assert(plan.w == 2 && plan.h == 4 && gamePaste(&g, &plan, 40, 30) == 5);
+    assert(g.conveyors[g.index[30 * 64 + 41]].dir == DIR_SOUTH && g.kind[31 * 64 + 41] == CELL_SORTER
+           && at(40, 30)->ammo == 33 * 64 + 40 + 1);
+
     // a dagger set in deep water drowns
     field();
     static uint8_t deep[64 * 64];

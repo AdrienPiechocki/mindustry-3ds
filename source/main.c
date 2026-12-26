@@ -1115,6 +1115,8 @@ static void drawCommandBar(C2D_SpriteSheet sheet_icons, bool paused) {
     sprite(sheet_icons, SPR_ICON[paused ? 0 : 1], 19, 17, 0, 0.6f, NULL);
 }
 
+#include "schematics_ui.inc"
+
 static void drawToolbar(C2D_SpriteSheet sheet, int tool, bool erasing, int dir, bool paused, bool palette, int tab) {
     static const float TURN[4] = {0, (float)M_PI / 2, (float)M_PI, -(float)M_PI / 2};
     C2D_DrawRectSolid(0, BAR_Y, 0.5f, 320, 240 - BAR_Y, C2D_Color32(14, 14, 16, 255));
@@ -1132,7 +1134,11 @@ static void drawToolbar(C2D_SpriteSheet sheet, int tool, bool erasing, int dir, 
     sprite(sheet, SPR_ICON[paused ? 0 : 1], 19, 17, 0, 0.6f, NULL);
     pane(284, 2, 34, 30);                                 // conveyor direction, top right
     sprite(sheet, SECTORS[game.sector].planet ? SPR_DUCT[0] : SPR_CONVEYOR[0], 301, 17, TURN[dir], 0.6f, NULL);
-    if (!palette) return;
+    if (!palette) {
+        pane(232, 2, 48, 30);                             // schematics
+        text(236, 10, 0.36f, WHITE, L("Schem.", "Schémas"));
+        return;
+    }
 
     pane(PAL_X - 6, PAL_Y - 6, PALETTE_COLS * CELL + 2 * CELL + 12, PALETTE_ROWS * CELL + 12);
     for (int i = 0; MENU[tab][i]; i++) {
@@ -2036,7 +2042,14 @@ int main(void) {
                 if (buildMode) gameLine(&game, tool, erasing, &dir, startX, startY, curX, curY);
                 drawing = false;
             }
-            if (buildMode && (held & KEY_TOUCH)) {
+            if (!buildMode) schem = SCHEM_OFF;
+            if (schem && !(held & KEY_TOUCH)) schemLift();
+            if (buildMode && schem && (down & KEY_Y)) gameTurnSchematic(&held_schem);
+            if (buildMode && schem && (held & KEY_TOUCH)) {
+                touchPosition t;
+                hidTouchRead(&t);
+                schemTouch(t.px, t.py, down & KEY_TOUCH, (int)camX, (int)camY);
+            } else if (buildMode && !schem && (held & KEY_TOUCH)) {
                 touchPosition t;
                 hidTouchRead(&t);
                 bool fresh = down & KEY_TOUCH;
@@ -2055,6 +2068,7 @@ int main(void) {
                 else if (fresh && window >= 0) window = touchPicker(t.px, t.py, window);
                 else if (fresh && t.py < 34 && t.px < 40) paused = !paused;
                 else if (fresh && t.py < 34 && t.px >= 280) dir = (dir + 1) % 4;
+                else if (fresh && t.py < 34 && t.px >= 232) { schemOpen(); drawing = false; }
                 else if (drawing && t.py >= BAR_Y) drawing = false;       // slide onto the bar to cancel
                 else if ((fresh || drawing) && t.py < BAR_Y) {
                     float wx = t.px + (int)camX, wy = t.py + (int)camY;
@@ -2199,7 +2213,8 @@ int main(void) {
             drawPending((int)camX, (int)camY);
             drawFog((int)camX, (int)camY);
             drawWeather((int)camX, (int)camY, frame);
-            if (buildMode) {
+            if (buildMode && schem) schemDraw(sheet, (int)camX, (int)camY);
+            else if (buildMode) {
                 if (drawing) drawLine(sheet, tool, erasing, startX, startY, curX, curY, dir, (int)camX, (int)camY);
                 else drawCursor(sheet, tool, curX, curY, dir, (int)camX, (int)camY);
                 drawToolbar(sheet, tool, erasing, dir, paused, palette, tab);

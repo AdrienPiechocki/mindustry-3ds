@@ -923,6 +923,7 @@ static void tickCrafter(Game *g, Defense *k, int kind) {
 #include "transport.inc"
 #include "fog.inc"
 #include "weather.inc"
+#include "schematic.inc"
 #include "objectives.inc"
 #include "scripts.inc"
 #include "save.inc"
