@@ -5,7 +5,7 @@
 #define INFO_W 372
 
 // Wrapped text; returns the line under it.
-static float paragraph(float x, float y, float size, u32 color, const char *str) {
+static float wrapped(float x, float y, float size, u32 color, const char *str, float wide) {
     char line[256] = "";
     size_t used = 0;          // the texts are far shorter than a line buffer
     while (*str) {
@@ -16,7 +16,7 @@ static float paragraph(float x, float y, float size, u32 color, const char *str)
         float w = 0, h = 0;
         C2D_TextFontParse(&t, font, textBuf, tried);
         C2D_TextGetDimensions(&t, size, size, &w, &h);
-        if (used && w > INFO_W) {                       // the word opens the next line
+        if (used && w > wide) {                       // the word opens the next line
             text(x, y, size, color, line);
             y += size * 30;
             line[0] = 0;
@@ -36,6 +36,9 @@ static float paragraph(float x, float y, float size, u32 color, const char *str)
     }
     if (used) { text(x, y, size, color, line); y += size * 30; }
     return y;
+}
+static float paragraph(float x, float y, float size, u32 color, const char *str) {
+    return wrapped(x, y, size, color, str, INFO_W);
 }
 
 // An item and a number beside it; returns where the next one goes.

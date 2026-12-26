@@ -295,9 +295,10 @@ static void drawLogic(void) {
     if (game.kind[logicCell] == CELL_EMPTY) { logicView = LU_OFF; return; }
     C2D_DrawRectSolid(0, 0, 0.4f, 320, 240, C2D_Color32(14, 14, 16, 255));
     char line[96];
+    const char *block = BLOCK_NAMES[settings.french][game.kind[logicCell] - 1];
     if (logicView == LU_CODE) {
         Proc *p = gameProc(&game, logicCell);
-        snprintf(line, sizeof line, L("%d lines, %d links", "%d lignes, %d liens"), codeLines, p ? p->linkCount : 0);
+        snprintf(line, sizeof line, L("%s: %d lines, %d links", "%s : %d lignes, %d liens"), block, codeLines, p ? p->linkCount : 0);
         text(4, 3, 0.42f, ACCENT, line);
         for (int row = 0; row < CODE_ROWS && codeTop + row < codeLines; row++) {
             int i = codeTop + row, index = 0;
@@ -334,6 +335,7 @@ static void drawLogic(void) {
     } else if (logicView == LU_MEMORY) {
         int size;
         const double *m = gameMemory(&game, logicCell, &size);
+        text(200, 6, 0.4f, ACCENT, block);
         for (int row = 0; m && row < 10 && listTop + row < size; row++) {
             snprintf(line, sizeof line, "[%d]  %.10g", listTop + row, m[listTop + row]);
             text(6, 6 + 20 * row, 0.42f, WHITE, line);
@@ -341,7 +343,8 @@ static void drawLogic(void) {
         button(240, 208, 76, 30, L("Close", "Fermer"), ACCENT);
     } else if (logicView == LU_MESSAGE) {
         const Message *m = gameMessage(&game, logicCell);
-        text(8, 8, 0.45f, WHITE, m && m->text[0] ? m->text : L("(empty)", "(vide)"));
+        text(8, 6, 0.42f, ACCENT, block);
+        text(8, 26, 0.45f, WHITE, m && m->text[0] ? m->text : L("(empty)", "(vide)"));
         button(4, 208, 86, 30, L("Write", "Écrire"), WHITE);
         button(240, 208, 76, 30, L("Close", "Fermer"), ACCENT);
     } else if (logicView == LU_SCREEN) {

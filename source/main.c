@@ -992,7 +992,20 @@ static void drawHovered(C2D_SpriteSheet sheet) {
     if (!shown && belt) text(PANEL_X + 10, 52, 0.42f, GRAY, L("Empty", "Vide"));
 }
 
-static void drawMenu(C2D_SpriteSheet sheet, bool paused) {
+// While building: the block in hand, so that look-alikes can be told apart.
+static void drawChosen(C2D_SpriteSheet sheet, int tool) {
+    char line[64];
+    pane(PANEL_X, 2, 170, 186);
+    blockThumb(sheet, tool, PANEL_X + 22, 24, 34);
+    wrapped(PANEL_X + 44, 8, 0.45f, ACCENT, BLOCK_NAMES[settings.french][tool], 122);
+    int size = gameSize(tool);
+    snprintf(line, sizeof line, L("Size %dx%d", "Taille %dx%d"), size, size);
+    text(PANEL_X + 10, 46, 0.4f, GRAY, line);
+    drawCost(sheet, PANEL_X + 10, 60, BLOCKS[tool].cost, game.inventory, 3);
+    wrapped(PANEL_X + 10, 100, 0.38f, WHITE, BLOCK_INFO[settings.french][tool], 154);
+}
+
+static void drawMenu(C2D_SpriteSheet sheet, bool paused, int chosen) {
     char line[64];
 
     // wave panel, with pause and "next wave" buttons
@@ -1029,7 +1042,8 @@ static void drawMenu(C2D_SpriteSheet sheet, bool paused) {
     C2D_DrawRectSolid(8, 91, 0.6f, 132 * (game.drone.respawn ? 0 : game.drone.hp) / 150.0f, 3,
                       C2D_Color32(240, 90, 90, 255));
 
-    drawHovered(sheet);
+    if (chosen >= 0) drawChosen(sheet, chosen);
+    else drawHovered(sheet);
     pane(PANEL_X + 2, 192, 68, 42);
     frameRect(PANEL_X + 2, 192, 68, 42, ACCENT);
     text(PANEL_X + 8, 198, 0.45f, ACCENT, L("Build", "Bâtir"));
@@ -2295,7 +2309,7 @@ int main(void) {
         C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
         if (ok) {
             if (low) C2D_ViewTranslate(40, 0);             // same panel, centred on the wider screen
-            drawMenu(sheet, paused);
+            drawMenu(sheet, paused, buildMode && !erasing ? tool : -1);
             drawMinimap(mini, scale, camX, camY, low ? BAR_Y : SCREEN_H);
             C2D_Flush();
             C2D_ViewReset();
