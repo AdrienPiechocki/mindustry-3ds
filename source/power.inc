@@ -95,6 +95,7 @@ bool powerLinked(const Game *g, const Defense *a, const Defense *b) {
 }
 
 static int netOf[MAX_DEFENSES];
+static float lastSupply[MAX_DEFENSES], lastDemand[MAX_DEFENSES];      // what logic reads
 // Number the networks.
 static void findNetworks(Game *g) {
     static int list[MAX_DEFENSES], stack[MAX_DEFENSES];
@@ -222,7 +223,7 @@ static void tickPower(Game *g) {
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
         int cell = d->y * g->w + d->x, kind = g->kind[cell];
-        if (!usesPower(kind) || netOf[i] < 0) continue;
+        if (!usesPower(kind) || netOf[i] < 0 || g->off[cell]) continue;
         if (kind == CELL_GENERATOR) {
             if (d->progress <= 0 && d->ammo) { d->ammo--; d->progress = BURN_TIME; }
             if (d->progress > 0) { d->progress -= 1; supply[netOf[i]] += GENERATOR_POWER; }
@@ -254,6 +255,8 @@ static void tickPower(Game *g) {
     }
     for (int k = 0; k < g->drillCount; k++)
         if (drillNet[k] >= 0 && g->drills[k].stored < DRILL_STORAGE) demand[drillNet[k]] += drillDraw(g->drills[k].tool);
+    memcpy(lastSupply, supply, g->defenseCount * sizeof *supply);
+    memcpy(lastDemand, demand, g->defenseCount * sizeof *demand);
     moveThroughDiodes(g);
     // batteries take what is left over, and make up what is missing; progress is what each holds
     for (int i = 0; i < g->defenseCount; i++) {

@@ -30,6 +30,56 @@ static bool readUnit(Unit *u, size_t size, FILE *f) {
         && u->effect >= 0 && u->effect <= STATUS_OVERCLOCK;
 }
 
+// Logic: programs and links, memories, messages, and what your units carry. The rest is made again.
+#define LOGIC_MAGIC 0x31434c4du
+static bool saveLogic(const Game *g, FILE *f) {
+    uint32_t magic = LOGIC_MAGIC;
+    int procs = 0, mems = 0, messages = 0;
+    for (int i = 0; i < MAX_PROCS; i++) procs += g->logic.procs[i].cell > 0;
+    for (int i = 0; i < MAX_MEMS; i++) mems += g->logic.mems[i].cell > 0;
+    for (int i = 0; i < MAX_MESSAGES; i++) messages += g->logic.messages[i].cell > 0;
+    PUT(magic); PUT(procs); PUT(mems); PUT(messages);
+    for (int i = 0; i < MAX_PROCS; i++) {
+        const Proc *p = &g->logic.procs[i];
+        if (!p->cell) continue;
+        int length = strlen(p->code);
+        PUT(p->cell); PUT(p->linkCount); PUT(p->links); PUT(length);
+        if (length && fwrite(p->code, 1, length, f) != (size_t)length) return false;
+    }
+    for (int i = 0; i < MAX_MEMS; i++) if (g->logic.mems[i].cell) PUT(g->logic.mems[i]);
+    for (int i = 0; i < MAX_MESSAGES; i++) if (g->logic.messages[i].cell) PUT(g->logic.messages[i]);
+    for (int i = 0; i < g->allyCount; i++) { PUT(g->allyItem[i]); PUT(g->allyAmount[i]); PUT(g->allyFlag[i]); }
+    return true;
+}
+static void loadLogic(Game *g, FILE *f) {             // a save from before logic simply ends here
+    uint32_t magic = 0;
+    int procs, mems, messages;
+    memset(&g->logic, 0, sizeof g->logic);
+    if (fread(&magic, sizeof magic, 1, f) != 1 || magic != LOGIC_MAGIC) return;
+    if (fread(&procs, sizeof procs, 1, f) != 1 || fread(&mems, sizeof mems, 1, f) != 1 || fread(&messages, sizeof messages, 1, f) != 1
+        || (unsigned)procs > MAX_PROCS || (unsigned)mems > MAX_MEMS || (unsigned)messages > MAX_MESSAGES) return;
+    for (int i = 0; i < procs; i++) {
+        Proc *p = &g->logic.procs[i];
+        int cell, links, length;
+        if (fread(&cell, sizeof cell, 1, f) != 1 || fread(&links, sizeof links, 1, f) != 1 || fread(p->links, sizeof p->links, 1, f) != 1
+            || fread(&length, sizeof length, 1, f) != 1 || cell < 1 || cell > g->w * g->h || (unsigned)links > LOGIC_LINKS
+            || (unsigned)length >= LOGIC_TEXT || fread(p->code, 1, length, f) != (size_t)length) return;
+        p->code[length] = 0;
+        p->cell = cell;
+        p->linkCount = links;
+        for (int k = 0; k < links; k++) if (p->links[k] < 0 || p->links[k] >= g->w * g->h) p->linkCount = 0;
+    }
+    for (int i = 0; i < mems; i++)
+        if (fread(&g->logic.mems[i], sizeof(Memory), 1, f) != 1) return;
+    for (int i = 0; i < messages; i++) {
+        if (fread(&g->logic.messages[i], sizeof(Message), 1, f) != 1) return;
+        g->logic.messages[i].text[MESSAGE_TEXT - 1] = 0;
+    }
+    for (int i = 0; i < g->allyCount; i++)
+        if (fread(&g->allyItem[i], 1, 1, f) != 1 || fread(&g->allyAmount[i], sizeof *g->allyAmount, 1, f) != 1
+            || fread(&g->allyFlag[i], sizeof *g->allyFlag, 1, f) != 1 || g->allyItem[i] >= ITEM_COUNT) { g->allyItem[i] = g->allyAmount[i] = 0; return; }
+}
+
 bool gameSave(const Game *g, FILE *f) {
     static char buffer[1 << 16];
     setvbuf(f, buffer, _IOFBF, sizeof buffer);
@@ -75,7 +125,7 @@ bool gameSave(const Game *g, FILE *f) {
     for (int i = 0; i < FOG_SIDE * FOG_SIDE; i++) if (g->seen[i]) bits[i / 8] |= 1 << i % 8;
     PUT(bits);
     PUT(g->weatherWait); PUT(g->weatherLeft); PUT(g->wind);
-    return true;
+    return saveLogic(g, f);
 }
 
 bool gameLoad(Game *g, FILE *f) {
@@ -253,6 +303,7 @@ bool gameLoad(Game *g, FILE *f) {
         memcpy(g->weatherLeft, left, sizeof left);
         g->wind = wind;
     }
+    loadLogic(g, f);
     if (sectorFog(g)) lookAround(g);
     gameRefreshArea(g);
     for (int i = 0; i < g->defenseCount; i++) {          // wall drills saved before they had a facing

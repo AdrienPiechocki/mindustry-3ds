@@ -37,6 +37,7 @@ static float liquidRoom(int kind) {
     case CELL_MECHASSEMBLER: return MECHASSEMBLER_LIQUID;
     case CELL_SHIPREFAB: return SHIPREFAB_LIQUID;
     case CELL_ADVPAD: return ADVPAD_LIQUID;
+    case CELL_HYPER: return 10;
     case CELL_LANDPAD: return LANDING_LIQUID;
     case CELL_DIFF: return DIFF_LIQUID;
     case CELL_REACTOR: return REACTOR_LIQUID;
@@ -72,6 +73,7 @@ static bool takes(int kind, int fluid) {
     if (isConduit(kind) || isTank(kind) || isBridge(kind) || kind == CELL_WAVE || kind == CELL_TSUNAMI) return true;
     const Recipe *r = recipeOf(kind);
     if (r) return fluid == r->fluid;
+    if (kind == CELL_HYPER) return fluid == FLUID_CRYO;
     if (kind == CELL_SLAGINCINERATOR) return fluid == FLUID_SLAG;
     const ErTurret *er = erTurret(kind);
     if (er && er->liquid_ammo) return fluid == er->ammo[0].item || fluid == er->ammo[1].item;

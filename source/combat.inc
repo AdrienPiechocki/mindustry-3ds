@@ -488,6 +488,7 @@ static void tickHeavy(Game *g, Defense *t, int kind) {
         if (d < best) { best = d; target = &g->units[i]; }
     }
     Unit building;
+    if (forced) target = hypotf(forced->x - cx, forced->y - cy) < range ? forced : NULL;
     bool base = !target && nearestFoe(g, (int)(t - g->defenses), cx, cy, range, &building);
     if (base) target = &building;
     if (!target) return;
@@ -587,6 +588,7 @@ static void tickTurret(Game *g, Defense *t, int kind) {
     }
     Unit building;                                       // no unit in reach: shoot the enemy base
     if (!target && kind != CELL_SCATTER && nearestFoe(g, (int)(t - g->defenses), cx, cy, best, &building)) target = &building;
+    if (forced) target = hypotf(forced->x - cx, forced->y - cy) < range ? forced : NULL;
     if (!target) {
         if (kind == CELL_SALVO) t->progress = 0;
         return;
@@ -749,12 +751,20 @@ static void tickCombat(Game *g) {
     }
     for (int i = 0; i < g->defenseCount; i++) {
         int cell = g->defenses[i].y * g->w + g->defenses[i].x, kind = g->kind[cell];
-        if (g->todo[cell]) continue;
+        if (g->todo[cell] || g->off[cell]) continue;
         if (kind == CELL_MINE && tickMine(g, &g->defenses[i])) { i--; continue; }
         if (isTurret(kind)) {                             // overdrive: reloads go by faster
             Defense *t = &g->defenses[i];
             if (t->reload > 0 && g->boost[cell] && scatterBy(g, 0.5f) + 0.5f < g->boost[cell] / 100.0f) t->reload--;
+            for (int k = 0; k < MAX_AIMS; k++) {
+                const LogicAim *aim = &g->logic.aims[k];
+                if (aim->cell != cell + 1) continue;
+                forcedAim = (Unit){.x = aim->shoot ? aim->x : -1e6f, .y = aim->shoot ? aim->y : -1e6f, .hp = 1};
+                forced = &forcedAim;
+                break;
+            }
             tickTurret(g, t, kind);
+            forced = NULL;
         }
     }
 

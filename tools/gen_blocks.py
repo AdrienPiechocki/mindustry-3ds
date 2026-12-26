@@ -34,7 +34,8 @@ NAMES = ["conveyor", "mechanical-drill", "duo", "copper-wall", "router", "juncti
          "armored-duct", "surge-conveyor", "surge-router", "underflow-duct",
          "large-plasma-bore", "eruption-drill", "large-cliff-crusher", "chemical-combustion-chamber", "pyrolysis-generator", "flux-reactor", "neoplasia-reactor",
          "beam-tower", "beam-link", "unit-repair-tower", "regen-projector", "build-tower", "shockwave-tower", "core-citadel", "core-acropolis",
-         "reinforced-payload-conveyor", "reinforced-payload-router", "payload-mass-driver", "large-payload-mass-driver", "payload-loader", "payload-unloader", "constructor", "large-constructor", "small-deconstructor", "deconstructor", "unit-cargo-loader", "unit-cargo-unload-point", "thermal-generator", "diode", "radar"]
+         "reinforced-payload-conveyor", "reinforced-payload-router", "payload-mass-driver", "large-payload-mass-driver", "payload-loader", "payload-unloader", "constructor", "large-constructor", "small-deconstructor", "deconstructor", "unit-cargo-loader", "unit-cargo-unload-point", "thermal-generator", "diode", "radar",
+         "message", "switch", "micro-processor", "logic-processor", "hyper-processor", "memory-cell", "memory-bank", "logic-display", "large-logic-display", "reinforced-message"]
 ITEMS = ["copper", "lead", "sand", "coal", "scrap", "graphite", "metaglass", "silicon", "titanium", "thorium", "plastanium", "phase-fabric", "surge-alloy", "pyratite", "blast-compound", "spore-pod",
          "beryllium", "tungsten", "oxide", "carbide"]     # ids from 1
 SECTORS = (Path(__file__).parent / "sectors.txt").read_text().split()
@@ -637,5 +638,12 @@ for n in ER:
                f"(float){b.get('liquidCapacity') or 20:g}, {{{', '.join(rows)}}}, {{{', '.join(splash)}}}, {{{', '.join(frag)}}}, "
                f"{{{', '.join(frags)}}}, {{{', '.join(pierce)}}}}},    // {n}")
 out.append("};")
+# the names and figures logic asks about
+def quoted(names): return "{" + ", ".join(f'"{n}"' if n else "0" for n in names) + "}"
+out.append("static const char *const LOGIC_ITEM_NAMES[ITEM_COUNT] = " + quoted([None] + ITEMS) + ";")
+out.append("static const char *const LOGIC_UNIT_NAMES[UNIT_TYPES] = " + quoted(UNIT_NAMES) + ";")
+out.append("static const struct { int items, tier; float mine, build; } LOGIC_UNITS[UNIT_TYPES] = {" + ", ".join(
+    f"{{{int(units[n].get('itemCapacity') or 0)}, {int(units[n].get('mineTier', -1))}, (float){float(units[n].get('mineSpeed') or 0):g}, "
+    f"(float){max(float(units[n].get('buildSpeed', -1)), 0):g}}}" for n in UNIT_NAMES) + "};")
 (root / "source/blocks_gen.h").write_text("\n".join(out) + "\n")
 print("\n".join(out))

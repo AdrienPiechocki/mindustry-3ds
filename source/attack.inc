@@ -71,6 +71,7 @@ static int remembered[SHOOTERS];
 static uint8_t lookIn[SHOOTERS];
 
 static bool nearestFoe(const Game *g, int who, float x, float y, float range, Unit *at) {
+    if (forced) return false;
     if (!g->foeCount) return false;
     int cell = remembered[who];
     bool known = cell > 0 && cell < g->w * g->h && g->foeAt[cell]
@@ -271,6 +272,10 @@ static void removeAlly(Game *g, int i) {               // the last one takes the
     g->allies[i] = g->allies[last];
     g->order[i] = g->order[last]; g->chosen[i] = g->chosen[last];
     g->orderX[i] = g->orderX[last]; g->orderY[i] = g->orderY[last];
+    #define MOVED(a) do { g->a[i] = g->a[last]; g->a[last] = 0; } while (0)
+    MOVED(allyId); MOVED(allyLogic); MOVED(allyFlag); MOVED(allyItem); MOVED(allyShoot); MOVED(allyAmount);
+    MOVED(allyWork); MOVED(allyMine); MOVED(allyAimX); MOVED(allyAimY); MOVED(allyBuild); MOVED(allyWait);
+    #undef MOVED
 }
 
 // An assembler builds from units and great walls, as in the game: the units are brought onto it (they go
@@ -291,7 +296,7 @@ static void tickFactories(Game *g) {
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *d = &g->defenses[i];
         int cell = d->y * g->w + d->x, kind = g->kind[cell];
-        if (!isFactory(kind) || g->todo[cell]) continue;
+        if (!isFactory(kind) || g->todo[cell] || g->off[cell]) continue;
         const UnitPlan *p = &PLANS[factoryPlan(g, d)];
         int alike = 0;
         for (int k = 0; k < g->allyCount; k++) alike += g->allies[k].type == p->to;
@@ -374,6 +379,12 @@ static void tickAllies(Game *g) {
             if (d < best) { best = d; target = &g->units[k]; }
         }
         if (!target && nearestFoe(g, MAX_DEFENSES + 1 + i, u->x, u->y, s->range, &building)) target = &building;
+        if (g->allyShoot[i]) {                                // under logic: it fires only as told
+            Unit aimed = {.x = g->allyAimX[i], .y = g->allyAimY[i], .hp = 1};
+            target = NULL;
+            best = hypotf(aimed.x - u->x, aimed.y - u->y);
+            if (g->allyShoot[i] == 2 && best <= s->range) { building = aimed; target = &building; }
+        }
         int order = g->order[i];
         float ox = g->orderX[i], oy = g->orderY[i], away = order ? hypotf(ox - u->x, oy - u->y) : 0;
         if (order == ORDER_ATTACK) {                          // what was pointed at comes first
@@ -394,8 +405,8 @@ static void tickAllies(Game *g) {
             }
             if (!left) g->order[i] = order = ORDER_MOVE;
         }
-        if (u->type == UNIT_MONO && !order) { mineAway(g, u); continue; }
-        if (helps(u->type) && !order && assist(g, u, target != NULL)) continue;
+        if (u->type == UNIT_MONO && !order && !g->allyLogic[i]) { mineAway(g, u); continue; }
+        if (helps(u->type) && !order && !g->allyLogic[i] && assist(g, u, target != NULL)) continue;
         // told where to go, or marching until something is in reach and then closing in a little
         bool move = order == ORDER_MOVE ? away > (g->allyCount > 8 ? 3 : 1.5f)
                   : order == ORDER_ATTACK ? !target || away > s->range * 0.8f : !target || best > s->range * 0.7f;

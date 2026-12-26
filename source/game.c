@@ -112,8 +112,13 @@ static bool isShellTurret(int kind);
 static bool feedShells(Defense *t, int kind, int item);
 static bool suppressed(Game *g, float x, float y, bool enemyBuilding);
 static float skyLight(const Game *g);
+static void logicForget(Game *g, int cell);
+static const uint16_t *(*iconOf)(int type, int id);
+void gameSetIcons(const uint16_t *(*icon)(int type, int id)) { iconOf = icon; }
+static const uint16_t *gameIcon(int type, int id) { return iconOf ? iconOf(type, id) : NULL; }
 static float skyWater(const Game *g);
 static void resetWeather(Game *g);
+static Unit forcedAim, *forced;       // where logic points the turret being run
 #include "logistics.inc"
 #include "defense.inc"
 static bool dump(Game *g, int x, int y, int *next, int item);
@@ -349,6 +354,7 @@ static void erase(Game *g, int cell, bool refund) {
     g->boost[at] = 0;
     g->todo[at] = 0;
     g->removing[at] = 0;
+    logicForget(g, at);
     if (refund && unfinished) {                              // never built: everything back
         for (int k = 1; k < ITEM_COUNT; k++) g->inventory[k] += BLOCKS[toolOf(kind)].cost[k];
     } else if (refund) refundHalf(g, toolOf(kind));
@@ -924,6 +930,7 @@ static void tickCrafter(Game *g, Defense *k, int kind) {
 #include "fog.inc"
 #include "weather.inc"
 #include "schematic.inc"
+#include "logic.inc"
 #include "objectives.inc"
 #include "scripts.inc"
 #include "save.inc"
@@ -945,7 +952,7 @@ void gameTick(Game *g) {
     if (!g->boostClock) clearBoosts(g);
     for (int i = 0; i < g->drillCount; i++) {
         Drill *d = &g->drills[i];
-        if (g->todo[d->y * g->w + d->x]) continue;
+        if (g->todo[d->y * g->w + d->x] || g->off[d->y * g->w + d->x]) continue;
         float need = (d->tool == TOOL_BLASTDRILL ? BLASTDRILL_TIME : d->tool == TOOL_LDRILL ? LDRILL_TIME : d->tool == TOOL_PDRILL ? PDRILL_TIME : DRILL_TIME)
                    + DRILL_HARDNESS_TIME * HARDNESS[d->item];
         if (d->stored < DRILL_STORAGE) {
@@ -962,10 +969,11 @@ void gameTick(Game *g) {
             if (d->stored && dump(g, d->x, d->y, &d->next, d->item)) d->stored--;
         }
     }
-    for (int i = 0; i < g->conveyorCount; i++) tickConveyor(g, &g->conveyors[i]);
+    for (int i = 0; i < g->conveyorCount; i++)
+        if (!g->off[g->conveyors[i].y * g->w + g->conveyors[i].x]) tickConveyor(g, &g->conveyors[i]);
     for (int i = 0; i < g->defenseCount; i++) {
         Defense *b = &g->defenses[i];
-        if (g->todo[b->y * g->w + b->x]) continue;
+        if (g->todo[b->y * g->w + b->x] || g->off[b->y * g->w + b->x]) continue;
         int kind = g->kind[b->y * g->w + b->x];
         if (isRouter(kind)) tickRouter(g, b);
         else if (kind == CELL_BORE || kind == CELL_LBORE) tickBore(g, b);
@@ -990,6 +998,7 @@ void gameTick(Game *g) {
     tickLiquids(g);
     tickPower(g);
     tickWeather(g);
+    tickLogic(g);
     tickCombat(g);
     tickFog(g);
 }

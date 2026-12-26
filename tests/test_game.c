@@ -2054,6 +2054,81 @@ static void testGround(void) {
     assert(g.conveyors[g.index[30 * 64 + 41]].dir == DIR_SOUTH && g.kind[31 * 64 + 41] == CELL_SORTER
            && at(40, 30)->ammo == 33 * 64 + 40 + 1);
 
+    // logic: a processor reads, computes, writes to a cell, a message, a display and a switch
+    field();
+    build(TOOL_MICRO, 10, 10, 0);
+    build(TOOL_MEMCELL, 12, 10, 0);
+    build(TOOL_MESSAGE, 13, 10, 0);
+    build(TOOL_DISPLAY, 14, 12, 0);
+    build(TOOL_SWITCH, 10, 12, 0);
+    build(TOOL_CONVEYOR, 11, 14, DIR_EAST);
+    Proc *p = gameProc(&g, 10 * 64 + 10);
+    assert(p);
+    assert(gameProcLink(&g, p, 10 * 64 + 12) && gameProcLink(&g, p, 10 * 64 + 13) && gameProcLink(&g, p, 12 * 64 + 14)
+           && gameProcLink(&g, p, 12 * 64 + 10) && gameProcLink(&g, p, 14 * 64 + 11) && !gameProcLink(&g, p, 40 * 64 + 40));
+    gameProcCode(p, "set i 0\n"
+                    "loop:\n"
+                    "op add i i 1\n"
+                    "jump loop lessThan i 5   # five times\n"
+                    "write i cell1 3\n"
+                    "read back cell1 3\n"
+                    "op mul twice back 2\n"
+                    "write twice cell1 4\n"
+                    "print \"sum {0} of \"\n"
+                    "format twice\n"
+                    "print @copper\n"
+                    "printflush message1\n"
+                    "draw clear 0 0 0\n"
+                    "draw color 255 0 0 255\n"
+                    "draw rect 10 10 20 20\n"
+                    "drawflush display1\n"
+                    "control enabled switch1 1\n"
+                    "control enabled conveyor1 0\n"
+                    "getlink first 0\n"
+                    "sensor where first @x\n"
+                    "write where cell1 5\n"
+                    "stop\n");
+    run(120);
+    int size;
+    double *mem = gameMemory(&g, 10 * 64 + 12, &size);
+    assert(size == 64 && mem[3] == 5 && mem[4] == 10 && mem[5] == 12);
+    assert(!strcmp(gameMessage(&g, 10 * 64 + 13)->text, "sum 10 of copper"));
+    Screen *screen = gameScreen(&g, 12 * 64 + 14);
+    assert(screen->pixel[(79 - 15) * 80 + 15] == 0xf800 && screen->pixel[0] == 0);
+    assert(at(10, 12)->item == 1 && g.off[14 * 64 + 11]);
+    FILE *kept = tmpfile();
+    assert(gameSave(&g, kept));
+    rewind(kept);
+    field();
+    assert(gameLoad(&g, kept));
+    fclose(kept);
+    p = gameProc(&g, 10 * 64 + 10);
+    assert(p->linkCount == 5 && strstr(p->code, "write i cell1 3") && gameMemory(&g, 10 * 64 + 12, &size)[4] == 10);
+    // a schematic carries the program and its links
+    static Schematic logicPlan;
+    gameCopy(&g, 10, 9, 17, 14, &logicPlan);
+    gamePaste(&g, &logicPlan, 10, 29);
+    Proc *copy = gameProc(&g, 30 * 64 + 10);
+    assert(copy && copy->linkCount == 5 && !strcmp(copy->code, p->code));
+    gameRemove(&g, 10, 10);
+    run(5);
+    assert(!g.off[14 * 64 + 11]);
+
+    // logic drives a unit: it goes to the ore, digs it and brings it to the core
+    field();
+    ally(UNIT_MONO, 20.5f, 20.5f);
+    build(TOOL_MICRO, 10, 10, 0);
+    p = gameProc(&g, 10 * 64 + 10);
+    gameProcCode(p, "ubind @mono\n"
+                    "ucontrol flag 7\n"
+                    "sensor f @unit @flag\n"
+                    "ucontrol move 30 30\n"
+                    "ucontrol within 30 30 3 there\n"
+                    "uradar ally any any distance 0 1 other\n"
+                    "end\n");
+    run(600);
+    assert(g.allyFlag[0] == 7 && g.allyLogic[0] && hypotf(g.allies[0].x - 30.5f, g.allies[0].y - (g.h - 30.5f)) < 3);
+
     // a dagger set in deep water drowns
     field();
     static uint8_t deep[64 * 64];

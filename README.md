@@ -46,6 +46,33 @@ vagues chronométrées ; les frappes et arrivées scénarisées (Onset, Intersec
 - Les noyaux améliorés prennent leur vraie taille (le Bastion fait 4×4).
 - Les assembleurs se nourrissent d'unités (amenées dessus) et de grands murs (livrés par convoyeur de charges).
 
+## Blocs, brouillard, météo et sons
+
+- Générateur thermique (sur la roche chaude), diode et radar.
+- Les unités au sol se noient dans l'eau profonde, le goudron et la scorie.
+- Erekir : brouillard de guerre, que le radar, les unités et les tourelles dissipent.
+- Serpulo : pluie, neige, tempêtes de sable et de spores, brume, avec leurs effets.
+- Sons continus des machines et de la météo.
+
+## Schémas
+
+En mode construction, bouton **Schémas** (en haut à droite) : copier une zone (encadrer au stylet), la tourner
+(bouton ou Y) et la poser. Six emplacements, gardés sur la carte SD, programmes des processeurs compris.
+
+## Logique
+
+Blocs message, interrupteur, micro/logique/hyper processeur, cellule et banque mémoire, écrans logiques.
+Les processeurs exécutent le **mlog** du jeu (toutes les instructions hors processeur mondial).
+
+- En mode construction, toucher un processeur ouvre l'éditeur ; le jeu est en pause pendant ce temps.
+- **Ajouter** insère une instruction, **Écrire** (ou toucher la ligne deux fois) ouvre le clavier.
+- **Liens** : toucher les blocs à relier (le cercle montre la portée).
+- **Ouvrir / Garder** : les programmes sont des fichiers `logic/nom.mlog` dans le dossier de sauvegarde. Tu peux
+  y déposer par FTP un programme copié depuis le jeu ou le web.
+- Toucher un message, une mémoire ou un écran montre son contenu ; un interrupteur bascule.
+
+Absents : l'écran en tuiles et les toiles (canvas).
+
 ## Capacités des unités
 
 Comme dans le jeu, pour tes unités et celles de l'ennemi :

@@ -3,6 +3,7 @@
 // The last enemy takes the place of one that is gone, with what is on it.
 static void removeUnit(Game *g, int i) {
     g->units[i] = g->units[--g->unitCount];
+    g->unitId[i] = g->unitId[g->unitCount]; g->unitId[g->unitCount] = 0;
     g->soak[i] = g->soak[g->unitCount];
     g->soak[g->unitCount] = 0;
 }
@@ -32,6 +33,7 @@ static void unitsGone(Game *g) {
 
 static Unit *closest(Game *g, float x, float y, float range, bool air, bool ground) {
     Unit *found = NULL;
+    if (forced) return hypotf(forced->x - x, forced->y - y) < range ? forced : NULL;
     for (int i = 0; i < g->unitCount; i++) {
         if (unitFlies(g->units[i].type) ? !air : !ground) continue;
         float d = hypotf(g->units[i].x - x, g->units[i].y - y);
@@ -148,6 +150,7 @@ static void tickBig(Game *g, Defense *t, int kind) {
             if (hypotf(g->units[i].x - cx, g->units[i].y - cy) < FORESHADOW_RANGE && (!u || g->units[i].hp > u->hp)) u = &g->units[i];
         Unit building;
         if (!u && nearestFoe(g, who, cx, cy, FORESHADOW_RANGE, &building)) u = &building;
+        if (forced) u = hypotf(forced->x - cx, forced->y - cy) < FORESHADOW_RANGE ? forced : NULL;
         if (t->progress < FORESHADOW_RELOAD) t->progress += power;
         if (!u || !aim(&t->angle, atan2f(u->y - cy, u->x - cx), turn)) return;
         if (t->progress < FORESHADOW_RELOAD || t->ammo < FORESHADOW_AMMO_PER_SHOT) return;

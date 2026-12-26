@@ -377,6 +377,17 @@ ids = {"SPR_CORE": [sprite("core-shard")],
        "SPR_THERMAL": [sprite(first('thermal-generator'))],
        "SPR_DIODE": [stacked_art("diode", "diode-arrow")],
        "SPR_RADAR": [stacked_art("radar-base", "radar")],
+       "SPR_MESSAGE": [sprite(first("message"))],
+       "SPR_SWITCH": [sprite("switch")],
+       "SPR_SWITCHON": [stacked_art("switch", "switch-on")],
+       "SPR_MICRO": [sprite(first("micro-processor"))],
+       "SPR_LOGIC": [sprite(first("logic-processor"))],
+       "SPR_HYPER": [sprite(first("hyper-processor"))],
+       "SPR_MEMCELL": [sprite(first("memory-cell"))],
+       "SPR_MEMBANK": [sprite(first("memory-bank"))],
+       "SPR_DISPLAY": [sprite(first("logic-display"))],
+       "SPR_BIGDISPLAY": [sprite(first("large-logic-display"))],
+       "SPR_RMESSAGE": [sprite(first("reinforced-message"))],
        "SPR_ELECTROLYZER": [stacked_art("electrolyzer-bottom", "electrolyzer")],
        "SPR_TANKREFAB": [stacked_art("tank-refabricator", "tank-refabricator-top")],
        "SPR_MECHREFAB": [stacked_art("mech-refabricator", "mech-refabricator-top")],
@@ -652,3 +663,23 @@ for sheet, first, last in (("atlas", 0, split), ("atlas2", split, len(images))):
     lines = ["--atlas -f rgba8888 -z auto", ""] + [f"s{k:03d}.png" for k in range(first, last)]
     (gfx / f"{sheet}.t3s").write_text("\n".join(lines) + "\n")
 print(f"{len(images)} sprites, missing {sorted(missing)}")
+
+# The little pictures the logic display's draw image paints: items, fluids, units and blocks, 16 pixels of
+# RGBA4 each, after a count of each kind.
+import struct
+def art_of(name):
+    for key in (name, f"item-{name}", f"liquid-{name}", f"{name}-preview", f"{name}-bottom", f"{name}-0-0", f"{name}1", f"{name}-top-0"):
+        if key in files:
+            im = Image.open(files[key]).convert("RGBA")
+            im.thumbnail((16, 16), Image.BOX)
+            out16 = Image.new("RGBA", (16, 16))
+            out16.paste(im, ((16 - im.width) // 2, (16 - im.height) // 2))
+            return b"".join(struct.pack("<H", (r >> 4) << 12 | (g >> 4) << 8 | (b >> 4) << 4 | a >> 4) for r, g, b, a in out16.getdata())
+    return bytes(512)
+blocks_h = (out / "source/blocks_gen.h").read_text()
+item_names = re.findall(r'"([\w-]+)"', re.search(r"LOGIC_ITEM_NAMES\[ITEM_COUNT\] = \{(.*?)\};", blocks_h).group(1))
+unit_names = re.findall(r'"([\w-]+)"', re.search(r"LOGIC_UNIT_NAMES\[UNIT_TYPES\] = \{(.*?)\};", blocks_h).group(1))
+block_names = re.findall(r'^    \{"([\w-]+)"', re.search(r"BLOCKS\[\d+\] = \{(.*?)\n\};", blocks_h, re.S).group(1), re.M)
+fluid_names = ["water", "oil", "slag", "cryofluid", "hydrogen", "ozone", "cyanogen", "nitrogen", "arkycite"]
+groups = [item_names, fluid_names, unit_names, block_names]
+(out / "romfs/logic_icons.bin").write_bytes(struct.pack("<4H", *map(len, groups)) + b"".join(art_of(n) for g in groups for n in g))

@@ -233,6 +233,17 @@ static void blockFacts(C2D_SpriteSheet sheet, int tool, float y) {
     } else if (kind == CELL_RADAR) {
         powerLine(y, false, RADAR_POWER);
         text(14, y + 16, 0.4f, GRAY, L("Uncovers the fog far around it.", "Dissipe le brouillard loin autour de lui."));
+    } else if (kind == CELL_MICRO || kind == CELL_LOGIC || kind == CELL_HYPER) {
+        snprintf(line, sizeof line, L("%d instructions/s, reach %d", "%d instructions/s, portée %d"),
+                 (kind == CELL_MICRO ? 2 : kind == CELL_LOGIC ? 8 : 25) * 60, (int)gameProcRange(kind));
+        text(14, y, 0.4f, GRAY, line);
+        text(14, y + 16, 0.4f, GRAY, L("Tap it while building to program it.", "Touche-le en construction pour le programmer."));
+    } else if (kind == CELL_MEMCELL || kind == CELL_MEMBANK) {
+        snprintf(line, sizeof line, L("%d numbers", "%d nombres"), kind == CELL_MEMCELL ? 64 : MEMORY_BANK);
+        text(14, y, 0.4f, GRAY, line);
+    } else if (kind == CELL_DISPLAY || kind == CELL_BIGDISPLAY) {
+        snprintf(line, sizeof line, "%d x %d", kind == CELL_DISPLAY ? 80 : SCREEN_SIDE, kind == CELL_DISPLAY ? 80 : SCREEN_SIDE);
+        text(14, y, 0.4f, GRAY, line);
     } else if (kind == CELL_DIFF || kind == CELL_RTG || kind == CELL_REACTOR || kind == CELL_IMPACT) {
         powerLine(y, true, kind == CELL_DIFF ? DIFF_POWER : kind == CELL_RTG ? RTG_POWER : kind == CELL_REACTOR ? REACTOR_POWER : IMPACT_POWER);
         text(14, y + 15, 0.4f, GRAY, kind == CELL_DIFF ? L("Burns pyratite, cooled with cryofluid.", "Brûle de la pyratite, refroidi au cryofluide.")

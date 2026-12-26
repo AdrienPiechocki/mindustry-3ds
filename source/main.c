@@ -107,6 +107,7 @@ static void drawEdges(C2D_SpriteSheet sheet, int x, int y, int camX, int camY) {
                         0.5f, NULL, 1.0f, 1.0f);
 }
 
+static void drawScreen(int cell, float x, float y, float side, float depth);      // logic_ui.inc
 static void drawMap(C2D_SpriteSheet sheet, int camX, int camY) {
     int x0 = camX / TILE - MARGIN, x1 = (camX + viewW) / TILE + MARGIN;
     int y0 = camY / TILE - MARGIN, y1 = (camY + SCREEN_H) / TILE + MARGIN;
@@ -363,6 +364,12 @@ static void drawCombat(C2D_SpriteSheet sheet, int camX, int camY) {
         } else if (kind == CELL_DOOR || kind == CELL_BIGDOOR || (kind == CELL_BLASTDOOR && d->item)) {
             const int *art = kind == CELL_DOOR ? SPR_DOOR : SPR_BIGDOOR;
             sprite(sheet, art[d->item ? 1 : 0], cx, cy, 0, 0.55f, NULL);
+        } else if (kind == CELL_SWITCH) {
+            sprite(sheet, d->item ? SPR_SWITCHON[0] : SPR_SWITCH[0], cx, cy, 0, 0.55f, NULL);
+        } else if (kind == CELL_DISPLAY || kind == CELL_BIGDISPLAY) {
+            blockIcon(sheet, kind - 1, cx, cy);
+            float side = size * TILE - 2 * size;
+            drawScreen(cell, cx - side / 2, cy - side / 2, side, 0.6f);
         } else if (kind == CELL_REPAIR || kind == CELL_REPAIRTURRET) {
             const int *art = kind == CELL_REPAIR ? SPR_REPAIR : SPR_REPAIRTURRET;
             sprite(sheet, art[0], cx, cy, 0, 0.55f, NULL);
@@ -726,7 +733,7 @@ static void drawCursor(C2D_SpriteSheet sheet, int tool, int x, int y, int dir, i
         SPR_AIR, SPR_ADDITIVE, SPR_MULTI, SPR_TICONVEYOR, SPR_BRIDGE, SPR_SORTER, SPR_INVSORTER, SPR_OVERFLOW, SPR_UNDERFLOW,
         SPR_DISTRIBUTOR, SPR_CONTAINER, SPR_VAULT, SPR_UNLOADER, SPR_BCONDUIT, SPR_BATTERY, SPR_BIGBATTERY, SPR_BIGNODE, SPR_SOLAR,
         &SPR_WAVE[1], &SPR_TSUNAMI[1], &SPR_PARALLAX[1], &SPR_SEGMENT[1], &SPR_SWARMER[1], &SPR_CYCLONE[1], &SPR_SPECTRE[1], &SPR_MELTDOWN[1], &SPR_FORESHADOW[1], SPR_MINE, SPR_DOOR, SPR_BIGDOOR, SPR_SCWALL, SPR_SCBIG, SPR_PLWALL, SPR_PLBIG, SPR_SUWALL, SPR_SUBIG, SPR_PHWALL, SPR_PHBIG, SPR_MENDPRO, SPR_OVERDRIVE, SPR_DOME, SPR_FORCE, &SPR_REPAIR[1], &SPR_REPAIRTURRET[1], SPR_EXTRACTOR, SPR_COMPRESSOR, SPR_SURGE, SPR_WEAVER,
-        SPR_PYRATITE, SPR_BLASTMIXER, SPR_CULTIVATOR, SPR_SPOREPRESS, SPR_CENTRIFUGE, SPR_MULTIPRESS, SPR_CRUCIBLE, SPR_PULVERIZER, SPR_MELTER, SPR_SEPARATOR, SPR_DISASSEMBLER, SPR_CRYOMIXER, SPR_INCINERATOR, SPR_RPUMP, SPR_IPUMP, SPR_WEXTRACTOR, SPR_LCONTAINER, SPR_LTANK, SPR_PCONDUIT, SPR_PLCONDUIT, SPR_PHCONDUIT, SPR_BLASTDRILL, SPR_PHBRIDGE, SPR_ARMORED, SPR_DIFF, SPR_RTG, SPR_REACTOR, SPR_IMPACT, SPR_BIGSOLAR, SPR_SURGETOWER, SPR_SCHUGE, SPR_SCGIANT, SPR_NAVAL, SPR_EXPONENTIAL, SPR_TETRATIVE, SPR_FOUNDATION, SPR_NUCLEUS, SPR_ADVPAD, SPR_LANDPAD, SPR_ACCELERATOR, SPR_MASSDRIVER, SPR_STACK, SPR_DUCT, SPR_DROUTER, SPR_DBRIDGE, SPR_DOVERFLOW, SPR_BORE, SPR_CRUSHER, SPR_CONDENSER, SPR_BEAMNODE, SPR_BEWALL, SPR_BEBIG, SPR_BREACH, SPR_ARCFURNACE, SPR_TANKFAB, SPR_RCONDUIT, SPR_VCONDENSER, SPR_IMPACTDRILL, SPR_TUWALL, SPR_TUBIG, SPR_DIFFUSE, SPR_SHIPFAB, SPR_MECHFAB, SPR_ELECTROLYZER, SPR_TANKREFAB, SPR_MECHREFAB, SPR_SHIPREFAB, SPR_ERPUMP, SPR_OXIDATION, SPR_EHEATER, SPR_SLAGHEATER, SPR_PHASEHEATER, SPR_HEATREDIRECTOR, SPR_SMALLREDIRECTOR, SPR_HEATROUTER, SPR_CARBIDE, SPR_SURGECRUCIBLE, SPR_PHASESYNTH, SPR_CONCENTRATOR, SPR_CYANOGEN, SPR_SUBLIMATE, SPR_TITAN, SPR_DISPERSE, SPR_AFFLICT, SPR_LUSTRE, SPR_SCATHE, SPR_SMITE, SPR_MALIGN, SPR_PRIMEREFAB, SPR_TANKASSEMBLER, SPR_SHIPASSEMBLER, SPR_MECHASSEMBLER, SPR_ASMMODULE, SPR_BLASTDOOR, SPR_ERSUWALL, SPR_ERSUBIG, SPR_SHIELDWALL, SPR_CAWALL, SPR_CABIG, SPR_ERLJUNCTION, SPR_ERBCONDUIT, SPR_ERLROUTER, SPR_ERLCONTAINER, SPR_ERLTANK, SPR_ERCONTAINER, SPR_ERVAULT, SPR_DUNLOADER, SPR_SLAGINCINERATOR, SPR_ADUCT, SPR_SURGEBELT, SPR_SURGEROUTER, SPR_DUNDERFLOW, SPR_LBORE, SPR_ERUPTION, SPR_LCRUSHER, SPR_CHEMGEN, SPR_PYROGEN, SPR_FLUXGEN, SPR_NEOGEN, SPR_BEAMTOWER, SPR_BEAMLINK, SPR_UNITTOWER, SPR_REGEN, SPR_BUILDTOWER, SPR_SHOCKTOWER, SPR_CITADEL, SPR_ACROPOLIS, SPR_PAYCONVEYOR, SPR_PAYROUTER, SPR_PAYDRIVER, SPR_LPAYDRIVER, SPR_LOADPAY, SPR_UNLOADPAY, SPR_CONSTRUCTOR, SPR_LCONSTRUCTOR, SPR_SDECONSTRUCTOR, SPR_DECONSTRUCTOR, SPR_CARGOLOADER, SPR_CARGOPOINT, SPR_THERMAL, SPR_DIODE, SPR_RADAR};
+        SPR_PYRATITE, SPR_BLASTMIXER, SPR_CULTIVATOR, SPR_SPOREPRESS, SPR_CENTRIFUGE, SPR_MULTIPRESS, SPR_CRUCIBLE, SPR_PULVERIZER, SPR_MELTER, SPR_SEPARATOR, SPR_DISASSEMBLER, SPR_CRYOMIXER, SPR_INCINERATOR, SPR_RPUMP, SPR_IPUMP, SPR_WEXTRACTOR, SPR_LCONTAINER, SPR_LTANK, SPR_PCONDUIT, SPR_PLCONDUIT, SPR_PHCONDUIT, SPR_BLASTDRILL, SPR_PHBRIDGE, SPR_ARMORED, SPR_DIFF, SPR_RTG, SPR_REACTOR, SPR_IMPACT, SPR_BIGSOLAR, SPR_SURGETOWER, SPR_SCHUGE, SPR_SCGIANT, SPR_NAVAL, SPR_EXPONENTIAL, SPR_TETRATIVE, SPR_FOUNDATION, SPR_NUCLEUS, SPR_ADVPAD, SPR_LANDPAD, SPR_ACCELERATOR, SPR_MASSDRIVER, SPR_STACK, SPR_DUCT, SPR_DROUTER, SPR_DBRIDGE, SPR_DOVERFLOW, SPR_BORE, SPR_CRUSHER, SPR_CONDENSER, SPR_BEAMNODE, SPR_BEWALL, SPR_BEBIG, SPR_BREACH, SPR_ARCFURNACE, SPR_TANKFAB, SPR_RCONDUIT, SPR_VCONDENSER, SPR_IMPACTDRILL, SPR_TUWALL, SPR_TUBIG, SPR_DIFFUSE, SPR_SHIPFAB, SPR_MECHFAB, SPR_ELECTROLYZER, SPR_TANKREFAB, SPR_MECHREFAB, SPR_SHIPREFAB, SPR_ERPUMP, SPR_OXIDATION, SPR_EHEATER, SPR_SLAGHEATER, SPR_PHASEHEATER, SPR_HEATREDIRECTOR, SPR_SMALLREDIRECTOR, SPR_HEATROUTER, SPR_CARBIDE, SPR_SURGECRUCIBLE, SPR_PHASESYNTH, SPR_CONCENTRATOR, SPR_CYANOGEN, SPR_SUBLIMATE, SPR_TITAN, SPR_DISPERSE, SPR_AFFLICT, SPR_LUSTRE, SPR_SCATHE, SPR_SMITE, SPR_MALIGN, SPR_PRIMEREFAB, SPR_TANKASSEMBLER, SPR_SHIPASSEMBLER, SPR_MECHASSEMBLER, SPR_ASMMODULE, SPR_BLASTDOOR, SPR_ERSUWALL, SPR_ERSUBIG, SPR_SHIELDWALL, SPR_CAWALL, SPR_CABIG, SPR_ERLJUNCTION, SPR_ERBCONDUIT, SPR_ERLROUTER, SPR_ERLCONTAINER, SPR_ERLTANK, SPR_ERCONTAINER, SPR_ERVAULT, SPR_DUNLOADER, SPR_SLAGINCINERATOR, SPR_ADUCT, SPR_SURGEBELT, SPR_SURGEROUTER, SPR_DUNDERFLOW, SPR_LBORE, SPR_ERUPTION, SPR_LCRUSHER, SPR_CHEMGEN, SPR_PYROGEN, SPR_FLUXGEN, SPR_NEOGEN, SPR_BEAMTOWER, SPR_BEAMLINK, SPR_UNITTOWER, SPR_REGEN, SPR_BUILDTOWER, SPR_SHOCKTOWER, SPR_CITADEL, SPR_ACROPOLIS, SPR_PAYCONVEYOR, SPR_PAYROUTER, SPR_PAYDRIVER, SPR_LPAYDRIVER, SPR_LOADPAY, SPR_UNLOADPAY, SPR_CONSTRUCTOR, SPR_LCONSTRUCTOR, SPR_SDECONSTRUCTOR, SPR_DECONSTRUCTOR, SPR_CARGOLOADER, SPR_CARGOPOINT, SPR_THERMAL, SPR_DIODE, SPR_RADAR, SPR_MESSAGE, SPR_SWITCH, SPR_MICRO, SPR_LOGIC, SPR_HYPER, SPR_MEMCELL, SPR_MEMBANK, SPR_DISPLAY, SPR_BIGDISPLAY, SPR_RMESSAGE};
     int size = gameSize(tool), ghost = *GHOST[tool];
     float px = x * TILE - camX, py = (y - size + 1) * TILE - camY, side = size * TILE;
     bool directed = isBelt(tool + 1) || tool == TOOL_CONDUIT || tool == TOOL_PCONDUIT || tool == TOOL_PLCONDUIT || tool == TOOL_RCONDUIT;
@@ -799,7 +806,8 @@ static const int MENU[10][PALETTE_COLS * PALETTE_ROWS] = {
            B(TOOL_SOLAR),
            B(TOOL_BIGSOLAR), B(TOOL_SURGETOWER), B(TOOL_DIFF), B(TOOL_RTG), B(TOOL_REACTOR), B(TOOL_IMPACT), B(TOOL_CONDENSER), B(TOOL_BEAMNODE), B(TOOL_EHEATER), B(TOOL_SLAGHEATER), B(TOOL_PHASEHEATER), B(TOOL_HEATREDIRECTOR), B(TOOL_SMALLREDIRECTOR), B(TOOL_HEATROUTER), B(TOOL_CHEMGEN), B(TOOL_PYROGEN), B(TOOL_FLUXGEN), B(TOOL_NEOGEN), B(TOOL_BEAMTOWER), B(TOOL_BEAMLINK), B(TOOL_THERMAL), B(TOOL_DIODE)}, [7] = {B(TOOL_FACTORY), B(TOOL_AIR), B(TOOL_ADDITIVE), B(TOOL_MULTI),
            B(TOOL_NAVAL), B(TOOL_EXPONENTIAL), B(TOOL_TETRATIVE), B(TOOL_TANKFAB), B(TOOL_SHIPFAB), B(TOOL_MECHFAB), B(TOOL_TANKREFAB), B(TOOL_MECHREFAB), B(TOOL_SHIPREFAB), B(TOOL_PRIMEREFAB), B(TOOL_TANKASSEMBLER), B(TOOL_SHIPASSEMBLER), B(TOOL_MECHASSEMBLER), B(TOOL_ASMMODULE)}, [8] = {B(TOOL_MENDER), B(TOOL_MENDPRO), B(TOOL_OVERDRIVE), B(TOOL_DOME), B(TOOL_FORCE), B(TOOL_REPAIR),
-           B(TOOL_REPAIRTURRET), B(TOOL_MINE), B(TOOL_CONTAINER), B(TOOL_VAULT), B(TOOL_FOUNDATION), B(TOOL_NUCLEUS), B(TOOL_ADVPAD), B(TOOL_LANDPAD), B(TOOL_ACCELERATOR), B(TOOL_UNITTOWER), B(TOOL_REGEN), B(TOOL_BUILDTOWER), B(TOOL_SHOCKTOWER), B(TOOL_CITADEL), B(TOOL_ACROPOLIS)}};
+           B(TOOL_REPAIRTURRET), B(TOOL_MINE), B(TOOL_CONTAINER), B(TOOL_VAULT), B(TOOL_FOUNDATION), B(TOOL_NUCLEUS), B(TOOL_ADVPAD), B(TOOL_LANDPAD), B(TOOL_ACCELERATOR), B(TOOL_UNITTOWER), B(TOOL_REGEN), B(TOOL_BUILDTOWER), B(TOOL_SHOCKTOWER), B(TOOL_CITADEL), B(TOOL_ACROPOLIS)},
+    [9] = {B(TOOL_MESSAGE), B(TOOL_SWITCH), B(TOOL_MICRO), B(TOOL_LOGIC), B(TOOL_HYPER), B(TOOL_MEMCELL), B(TOOL_MEMBANK), B(TOOL_DISPLAY), B(TOOL_BIGDISPLAY), B(TOOL_RMESSAGE)}};
 
 static int categoryOf(int tool) {
     for (int c = 0; c < 10; c++)
@@ -817,7 +825,7 @@ static void drawBlock(C2D_SpriteSheet sheet, int tool, float cx, float cy, float
         SPR_UNDERFLOW, SPR_DISTRIBUTOR, SPR_CONTAINER, SPR_VAULT, SPR_UNLOADER, SPR_BCONDUIT, SPR_BATTERY, SPR_BIGBATTERY,
         SPR_BIGNODE, SPR_SOLAR,
         SPR_WAVE, SPR_TSUNAMI, SPR_PARALLAX, SPR_SEGMENT, SPR_SWARMER, SPR_CYCLONE, SPR_SPECTRE, SPR_MELTDOWN, SPR_FORESHADOW, SPR_MINE, SPR_DOOR, SPR_BIGDOOR, SPR_SCWALL, SPR_SCBIG, SPR_PLWALL, SPR_PLBIG, SPR_SUWALL, SPR_SUBIG, SPR_PHWALL, SPR_PHBIG, SPR_MENDPRO, SPR_OVERDRIVE, SPR_DOME, SPR_FORCE, SPR_REPAIR, SPR_REPAIRTURRET, SPR_EXTRACTOR, SPR_COMPRESSOR, SPR_SURGE, SPR_WEAVER,
-        SPR_PYRATITE, SPR_BLASTMIXER, SPR_CULTIVATOR, SPR_SPOREPRESS, SPR_CENTRIFUGE, SPR_MULTIPRESS, SPR_CRUCIBLE, SPR_PULVERIZER, SPR_MELTER, SPR_SEPARATOR, SPR_DISASSEMBLER, SPR_CRYOMIXER, SPR_INCINERATOR, SPR_RPUMP, SPR_IPUMP, SPR_WEXTRACTOR, SPR_LCONTAINER, SPR_LTANK, SPR_PCONDUIT, SPR_PLCONDUIT, SPR_PHCONDUIT, SPR_BLASTDRILL, SPR_PHBRIDGE, SPR_ARMORED, SPR_DIFF, SPR_RTG, SPR_REACTOR, SPR_IMPACT, SPR_BIGSOLAR, SPR_SURGETOWER, SPR_SCHUGE, SPR_SCGIANT, SPR_NAVAL, SPR_EXPONENTIAL, SPR_TETRATIVE, SPR_FOUNDATION, SPR_NUCLEUS, SPR_ADVPAD, SPR_LANDPAD, SPR_ACCELERATOR, SPR_MASSDRIVER, SPR_STACK, SPR_DUCT, SPR_DROUTER, SPR_DBRIDGE, SPR_DOVERFLOW, SPR_BORE, SPR_CRUSHER, SPR_CONDENSER, SPR_BEAMNODE, SPR_BEWALL, SPR_BEBIG, SPR_BREACH, SPR_ARCFURNACE, SPR_TANKFAB, SPR_RCONDUIT, SPR_VCONDENSER, SPR_IMPACTDRILL, SPR_TUWALL, SPR_TUBIG, SPR_DIFFUSE, SPR_SHIPFAB, SPR_MECHFAB, SPR_ELECTROLYZER, SPR_TANKREFAB, SPR_MECHREFAB, SPR_SHIPREFAB, SPR_ERPUMP, SPR_OXIDATION, SPR_EHEATER, SPR_SLAGHEATER, SPR_PHASEHEATER, SPR_HEATREDIRECTOR, SPR_SMALLREDIRECTOR, SPR_HEATROUTER, SPR_CARBIDE, SPR_SURGECRUCIBLE, SPR_PHASESYNTH, SPR_CONCENTRATOR, SPR_CYANOGEN, SPR_SUBLIMATE, SPR_TITAN, SPR_DISPERSE, SPR_AFFLICT, SPR_LUSTRE, SPR_SCATHE, SPR_SMITE, SPR_MALIGN, SPR_PRIMEREFAB, SPR_TANKASSEMBLER, SPR_SHIPASSEMBLER, SPR_MECHASSEMBLER, SPR_ASMMODULE, SPR_BLASTDOOR, SPR_ERSUWALL, SPR_ERSUBIG, SPR_SHIELDWALL, SPR_CAWALL, SPR_CABIG, SPR_ERLJUNCTION, SPR_ERBCONDUIT, SPR_ERLROUTER, SPR_ERLCONTAINER, SPR_ERLTANK, SPR_ERCONTAINER, SPR_ERVAULT, SPR_DUNLOADER, SPR_SLAGINCINERATOR, SPR_ADUCT, SPR_SURGEBELT, SPR_SURGEROUTER, SPR_DUNDERFLOW, SPR_LBORE, SPR_ERUPTION, SPR_LCRUSHER, SPR_CHEMGEN, SPR_PYROGEN, SPR_FLUXGEN, SPR_NEOGEN, SPR_BEAMTOWER, SPR_BEAMLINK, SPR_UNITTOWER, SPR_REGEN, SPR_BUILDTOWER, SPR_SHOCKTOWER, SPR_CITADEL, SPR_ACROPOLIS, SPR_PAYCONVEYOR, SPR_PAYROUTER, SPR_PAYDRIVER, SPR_LPAYDRIVER, SPR_LOADPAY, SPR_UNLOADPAY, SPR_CONSTRUCTOR, SPR_LCONSTRUCTOR, SPR_SDECONSTRUCTOR, SPR_DECONSTRUCTOR, SPR_CARGOLOADER, SPR_CARGOPOINT, SPR_THERMAL, SPR_DIODE, SPR_RADAR};
+        SPR_PYRATITE, SPR_BLASTMIXER, SPR_CULTIVATOR, SPR_SPOREPRESS, SPR_CENTRIFUGE, SPR_MULTIPRESS, SPR_CRUCIBLE, SPR_PULVERIZER, SPR_MELTER, SPR_SEPARATOR, SPR_DISASSEMBLER, SPR_CRYOMIXER, SPR_INCINERATOR, SPR_RPUMP, SPR_IPUMP, SPR_WEXTRACTOR, SPR_LCONTAINER, SPR_LTANK, SPR_PCONDUIT, SPR_PLCONDUIT, SPR_PHCONDUIT, SPR_BLASTDRILL, SPR_PHBRIDGE, SPR_ARMORED, SPR_DIFF, SPR_RTG, SPR_REACTOR, SPR_IMPACT, SPR_BIGSOLAR, SPR_SURGETOWER, SPR_SCHUGE, SPR_SCGIANT, SPR_NAVAL, SPR_EXPONENTIAL, SPR_TETRATIVE, SPR_FOUNDATION, SPR_NUCLEUS, SPR_ADVPAD, SPR_LANDPAD, SPR_ACCELERATOR, SPR_MASSDRIVER, SPR_STACK, SPR_DUCT, SPR_DROUTER, SPR_DBRIDGE, SPR_DOVERFLOW, SPR_BORE, SPR_CRUSHER, SPR_CONDENSER, SPR_BEAMNODE, SPR_BEWALL, SPR_BEBIG, SPR_BREACH, SPR_ARCFURNACE, SPR_TANKFAB, SPR_RCONDUIT, SPR_VCONDENSER, SPR_IMPACTDRILL, SPR_TUWALL, SPR_TUBIG, SPR_DIFFUSE, SPR_SHIPFAB, SPR_MECHFAB, SPR_ELECTROLYZER, SPR_TANKREFAB, SPR_MECHREFAB, SPR_SHIPREFAB, SPR_ERPUMP, SPR_OXIDATION, SPR_EHEATER, SPR_SLAGHEATER, SPR_PHASEHEATER, SPR_HEATREDIRECTOR, SPR_SMALLREDIRECTOR, SPR_HEATROUTER, SPR_CARBIDE, SPR_SURGECRUCIBLE, SPR_PHASESYNTH, SPR_CONCENTRATOR, SPR_CYANOGEN, SPR_SUBLIMATE, SPR_TITAN, SPR_DISPERSE, SPR_AFFLICT, SPR_LUSTRE, SPR_SCATHE, SPR_SMITE, SPR_MALIGN, SPR_PRIMEREFAB, SPR_TANKASSEMBLER, SPR_SHIPASSEMBLER, SPR_MECHASSEMBLER, SPR_ASMMODULE, SPR_BLASTDOOR, SPR_ERSUWALL, SPR_ERSUBIG, SPR_SHIELDWALL, SPR_CAWALL, SPR_CABIG, SPR_ERLJUNCTION, SPR_ERBCONDUIT, SPR_ERLROUTER, SPR_ERLCONTAINER, SPR_ERLTANK, SPR_ERCONTAINER, SPR_ERVAULT, SPR_DUNLOADER, SPR_SLAGINCINERATOR, SPR_ADUCT, SPR_SURGEBELT, SPR_SURGEROUTER, SPR_DUNDERFLOW, SPR_LBORE, SPR_ERUPTION, SPR_LCRUSHER, SPR_CHEMGEN, SPR_PYROGEN, SPR_FLUXGEN, SPR_NEOGEN, SPR_BEAMTOWER, SPR_BEAMLINK, SPR_UNITTOWER, SPR_REGEN, SPR_BUILDTOWER, SPR_SHOCKTOWER, SPR_CITADEL, SPR_ACROPOLIS, SPR_PAYCONVEYOR, SPR_PAYROUTER, SPR_PAYDRIVER, SPR_LPAYDRIVER, SPR_LOADPAY, SPR_UNLOADPAY, SPR_CONSTRUCTOR, SPR_LCONSTRUCTOR, SPR_SDECONSTRUCTOR, SPR_DECONSTRUCTOR, SPR_CARGOLOADER, SPR_CARGOPOINT, SPR_THERMAL, SPR_DIODE, SPR_RADAR, SPR_MESSAGE, SPR_SWITCH, SPR_MICRO, SPR_LOGIC, SPR_HYPER, SPR_MEMCELL, SPR_MEMBANK, SPR_DISPLAY, SPR_BIGDISPLAY, SPR_RMESSAGE};
     int layers = isDrill(tool + 1) ? 3 : isTurret(tool + 1) && tool != TOOL_DUO ? 2
                : tool == TOOL_DUO || tool == TOOL_SCATTER || tool == TOOL_SCORCH
                || tool == TOOL_CONDUIT || tool == TOOL_LROUTER || tool == TOOL_HAIL || tool == TOOL_SALVO
@@ -845,7 +853,7 @@ static const char *BLOCK_NAMES[2][TOOL_COUNT] = {{"Conveyor", "Mechanical Drill"
     "Titanium Conveyor", "Bridge Conveyor", "Sorter", "Inverted Sorter", "Overflow Gate", "Underflow Gate", "Distributor",
     "Container", "Vault", "Unloader", "Bridge Conduit", "Battery", "Large Battery", "Large Power Node", "Solar Panel",
     "Wave", "Tsunami", "Parallax", "Segment", "Swarmer", "Cyclone", "Spectre", "Meltdown", "Foreshadow", "Shock Mine", "Door", "Large Door", "Scrap Wall", "Large Scrap Wall", "Plastanium Wall", "Large Plastanium Wall", "Surge Wall", "Large Surge Wall", "Phase Wall", "Large Phase Wall", "Mend Projector", "Overdrive Projector", "Overdrive Dome", "Force Projector", "Repair Point", "Repair Turret", "Oil Extractor", "Plastanium Compressor", "Surge Smelter", "Phase Weaver",
-    "Pyratite Mixer", "Blast Mixer", "Cultivator", "Spore Press", "Coal Centrifuge", "Multi-Press", "Silicon Crucible", "Pulverizer", "Melter", "Separator", "Disassembler", "Cryofluid Mixer", "Incinerator", "Rotary Pump", "Impulse Pump", "Water Extractor", "Liquid Container", "Liquid Tank", "Pulse Conduit", "Plated Conduit", "Phase Conduit", "Airblast Drill", "Phase Conveyor", "Armored Conveyor", "Differential Generator", "RTG Generator", "Thorium Reactor", "Impact Reactor", "Large Solar Panel", "Surge Tower", "Huge Scrap Wall", "Gigantic Scrap Wall", "Naval Factory", "Exponential Reconstructor", "Tetrative Reconstructor", "Core: Foundation", "Core: Nucleus", "Launch Pad", "Landing Pad", "Interplanetary Accelerator", "Mass Driver", "Plastanium Conveyor", "Duct", "Duct Router", "Duct Bridge", "Overflow Duct", "Plasma Bore", "Cliff Crusher", "Turbine Condenser", "Beam Node", "Beryllium Wall", "Large Beryllium Wall", "Breach", "Silicon Arc Furnace", "Tank Fabricator", "Reinforced Conduit", "Vent Condenser", "Impact Drill", "Tungsten Wall", "Large Tungsten Wall", "Diffuse", "Ship Fabricator", "Mech Fabricator", "Electrolyzer", "Tank Refabricator", "Mech Refabricator", "Ship Refabricator", "Reinforced Pump", "Oxidation Chamber", "Electric Heater", "Slag Heater", "Phase Heater", "Heat Redirector", "Small Heat Redirector", "Heat Router", "Carbide Crucible", "Surge Crucible", "Phase Synthesizer", "Atmospheric Concentrator", "Cyanogen Synthesizer", "Sublimate", "Titan", "Disperse", "Afflict", "Lustre", "Scathe", "Smite", "Malign", "Prime Refabricator", "Tank Assembler", "Ship Assembler", "Mech Assembler", "Assembler Module", "Blast Door", "Reinforced Surge Wall", "Large Surge Wall", "Shielded Wall", "Carbide Wall", "Large Carbide Wall", "Reinforced Junction", "Reinforced Bridge", "Reinforced Router", "Reinforced Tank", "Large Reinforced Tank", "Reinforced Container", "Reinforced Vault", "Duct Unloader", "Slag Incinerator", "Armored Duct", "Surge Conveyor", "Surge Router", "Underflow Duct", "Large Plasma Bore", "Eruption Drill", "Large Cliff Crusher", "Combustion Chamber", "Pyrolysis Generator", "Flux Reactor", "Neoplasia Reactor", "Beam Tower", "Beam Link", "Unit Repair Tower", "Regen Projector", "Build Tower", "Shockwave Tower", "Citadel Core", "Acropolis Core", "Payload Conveyor", "Payload Router", "Payload Driver", "Large Payload Driver", "Payload Loader", "Payload Unloader", "Constructor", "Large Constructor", "Deconstructor", "Large Deconstructor", "Cargo Loader", "Cargo Unload Point"},
+    "Pyratite Mixer", "Blast Mixer", "Cultivator", "Spore Press", "Coal Centrifuge", "Multi-Press", "Silicon Crucible", "Pulverizer", "Melter", "Separator", "Disassembler", "Cryofluid Mixer", "Incinerator", "Rotary Pump", "Impulse Pump", "Water Extractor", "Liquid Container", "Liquid Tank", "Pulse Conduit", "Plated Conduit", "Phase Conduit", "Airblast Drill", "Phase Conveyor", "Armored Conveyor", "Differential Generator", "RTG Generator", "Thorium Reactor", "Impact Reactor", "Large Solar Panel", "Surge Tower", "Huge Scrap Wall", "Gigantic Scrap Wall", "Naval Factory", "Exponential Reconstructor", "Tetrative Reconstructor", "Core: Foundation", "Core: Nucleus", "Launch Pad", "Landing Pad", "Interplanetary Accelerator", "Mass Driver", "Plastanium Conveyor", "Duct", "Duct Router", "Duct Bridge", "Overflow Duct", "Plasma Bore", "Cliff Crusher", "Turbine Condenser", "Beam Node", "Beryllium Wall", "Large Beryllium Wall", "Breach", "Silicon Arc Furnace", "Tank Fabricator", "Reinforced Conduit", "Vent Condenser", "Impact Drill", "Tungsten Wall", "Large Tungsten Wall", "Diffuse", "Ship Fabricator", "Mech Fabricator", "Electrolyzer", "Tank Refabricator", "Mech Refabricator", "Ship Refabricator", "Reinforced Pump", "Oxidation Chamber", "Electric Heater", "Slag Heater", "Phase Heater", "Heat Redirector", "Small Heat Redirector", "Heat Router", "Carbide Crucible", "Surge Crucible", "Phase Synthesizer", "Atmospheric Concentrator", "Cyanogen Synthesizer", "Sublimate", "Titan", "Disperse", "Afflict", "Lustre", "Scathe", "Smite", "Malign", "Prime Refabricator", "Tank Assembler", "Ship Assembler", "Mech Assembler", "Assembler Module", "Blast Door", "Reinforced Surge Wall", "Large Surge Wall", "Shielded Wall", "Carbide Wall", "Large Carbide Wall", "Reinforced Junction", "Reinforced Bridge", "Reinforced Router", "Reinforced Tank", "Large Reinforced Tank", "Reinforced Container", "Reinforced Vault", "Duct Unloader", "Slag Incinerator", "Armored Duct", "Surge Conveyor", "Surge Router", "Underflow Duct", "Large Plasma Bore", "Eruption Drill", "Large Cliff Crusher", "Combustion Chamber", "Pyrolysis Generator", "Flux Reactor", "Neoplasia Reactor", "Beam Tower", "Beam Link", "Unit Repair Tower", "Regen Projector", "Build Tower", "Shockwave Tower", "Citadel Core", "Acropolis Core", "Payload Conveyor", "Payload Router", "Payload Driver", "Large Payload Driver", "Payload Loader", "Payload Unloader", "Constructor", "Large Constructor", "Deconstructor", "Large Deconstructor", "Cargo Loader", "Cargo Unload Point", "Thermal Generator", "Diode", "Radar", "Message", "Switch", "Micro Processor", "Logic Processor", "Hyper Processor", "Memory Cell", "Memory Bank", "Logic Display", "Large Logic Display", "Reinforced Message"},
     {"Convoyeur", "Foreuse méca.", "Duo", "Mur de cuivre", "Routeur",
     "Jonction", "Grand mur", "Scatter", "Scorch", "Presse graphite", "Foreuse pneu.",
     "Nœud électrique", "Générateur", "Réparateur",
@@ -855,7 +863,7 @@ static const char *BLOCK_NAMES[2][TOOL_COUNT] = {{"Conveyor", "Mechanical Drill"
     "Convoyeur titane", "Pont", "Trieur", "Trieur inversé", "Trop-plein", "Sous-plein", "Distributeur",
     "Conteneur", "Coffre-fort", "Déchargeur", "Pont à eau", "Batterie", "Grande batterie", "Grand nœud", "Panneau solaire",
     "Vague", "Tsunami", "Parallaxe", "Segment", "Essaim", "Cyclone", "Spectre", "Fusion", "Présage", "Mine à arcs", "Porte", "Grande porte", "Mur de ferraille", "Grand mur ferraille", "Mur de plastanium", "Grand mur plastanium", "Mur superchargé", "Grand mur superchargé", "Mur phasé", "Grand mur phasé", "Projecteur soin", "Accélérateur", "Dôme accélérateur", "Champ de force", "Point de réparation", "Tourelle réparation", "Extracteur pétrole", "Compresseur plastanium", "Fonderie alliage", "Tisseuse de phase",
-    "Mélangeur pyratite", "Mélangeur explosif", "Cultivateur", "Presse à spores", "Centrifugeuse", "Presse multiple", "Creuset à silicium", "Pulvérisateur", "Fonderie scories", "Séparateur", "Désassembleur", "Mélangeur cryofluide", "Incinérateur", "Pompe rotative", "Pompe à impulsions", "Extracteur d'eau", "Conteneur liquide", "Réservoir", "Conduit à impulsions", "Conduit blindé", "Conduit phasé", "Foreuse à souffle", "Pont phasé", "Convoyeur blindé", "Générateur différentiel", "Générateur RTG", "Réacteur au thorium", "Réacteur à impact", "Grand panneau solaire", "Tour à surtension", "Très grand mur ferraille", "Mur ferraille géant", "Usine navale", "Reconstructeur exponentiel", "Reconstructeur tétratif", "Noyau : Fondation", "Noyau : Épicentre", "Rampe de lancement", "Aire d'atterrissage", "Accélérateur interplanétaire", "Catapulte électromagnétique", "Convoyeur au plastanium", "Conduit", "Routeur de conduit", "Pont de conduit", "Conduit à débordement", "Foreuse à plasma", "Broyeur de falaise", "Condenseur à turbine", "Transmetteur à faisceau", "Mur en béryllium", "Grand mur en béryllium", "Brèche", "Four à arc", "Fabricateur de chars", "Conduit renforcé", "Condenseur d'évent", "Foreuse à impact", "Mur en tungstène", "Grand mur en tungstène", "Diffuseur", "Fabricateur de vaisseaux", "Fabricateur de robots", "Électrolyseur", "Refabricateur de chars", "Refabricateur de robots", "Refabricateur de vaisseaux", "Pompe renforcée", "Chambre d'oxydation", "Chauffage électrique", "Chauffage à scories", "Chauffage à phase", "Conducteur de chaleur", "Petit conducteur de chaleur", "Routeur de chaleur", "Creuset à carbure", "Creuset à surtension", "Synthétiseur de phase", "Concentrateur atmosphérique", "Synthétiseur de cyanogène", "Sublimate", "Titan", "Disperse", "Afflict", "Lustre", "Scathe", "Smite", "Malign", "Refabricateur primaire", "Assembleur de chars", "Assembleur de vaisseaux", "Assembleur de robots", "Module d'assemblage", "Porte blindée", "Mur à surtension renforcé", "Grand mur à surtension renforcé", "Mur à bouclier", "Mur de carbure", "Grand mur de carbure", "Jonction renforcée", "Pont renforcé", "Routeur renforcé", "Réservoir renforcé", "Grand réservoir renforcé", "Conteneur renforcé", "Coffre renforcé", "Déchargeur de conduit", "Incinérateur à scories", "Conduit blindé", "Convoyeur à surtension", "Routeur à surtension", "Sous-déversoir", "Grande foreuse à plasma", "Foreuse à éruption", "Grand broyeur de falaise", "Chambre de combustion", "Générateur à pyrolyse", "Réacteur à flux", "Réacteur néoplasique", "Tour à faisceaux", "Liaison à faisceau", "Tour de réparation", "Projecteur régénérant", "Tour de construction", "Tour à onde de choc", "Noyau citadelle", "Noyau acropole", "Convoyeur de charges", "Routeur de charges", "Catapulte de charges", "Grande catapulte", "Chargeur de charges", "Déchargeur de charges", "Constructeur", "Grand constructeur", "Déconstructeur", "Grand déconstructeur", "Chargeur de fret", "Point de déchargement"}};
+    "Mélangeur pyratite", "Mélangeur explosif", "Cultivateur", "Presse à spores", "Centrifugeuse", "Presse multiple", "Creuset à silicium", "Pulvérisateur", "Fonderie scories", "Séparateur", "Désassembleur", "Mélangeur cryofluide", "Incinérateur", "Pompe rotative", "Pompe à impulsions", "Extracteur d'eau", "Conteneur liquide", "Réservoir", "Conduit à impulsions", "Conduit blindé", "Conduit phasé", "Foreuse à souffle", "Pont phasé", "Convoyeur blindé", "Générateur différentiel", "Générateur RTG", "Réacteur au thorium", "Réacteur à impact", "Grand panneau solaire", "Tour à surtension", "Très grand mur ferraille", "Mur ferraille géant", "Usine navale", "Reconstructeur exponentiel", "Reconstructeur tétratif", "Noyau : Fondation", "Noyau : Épicentre", "Rampe de lancement", "Aire d'atterrissage", "Accélérateur interplanétaire", "Catapulte électromagnétique", "Convoyeur au plastanium", "Conduit", "Routeur de conduit", "Pont de conduit", "Conduit à débordement", "Foreuse à plasma", "Broyeur de falaise", "Condenseur à turbine", "Transmetteur à faisceau", "Mur en béryllium", "Grand mur en béryllium", "Brèche", "Four à arc", "Fabricateur de chars", "Conduit renforcé", "Condenseur d'évent", "Foreuse à impact", "Mur en tungstène", "Grand mur en tungstène", "Diffuseur", "Fabricateur de vaisseaux", "Fabricateur de robots", "Électrolyseur", "Refabricateur de chars", "Refabricateur de robots", "Refabricateur de vaisseaux", "Pompe renforcée", "Chambre d'oxydation", "Chauffage électrique", "Chauffage à scories", "Chauffage à phase", "Conducteur de chaleur", "Petit conducteur de chaleur", "Routeur de chaleur", "Creuset à carbure", "Creuset à surtension", "Synthétiseur de phase", "Concentrateur atmosphérique", "Synthétiseur de cyanogène", "Sublimate", "Titan", "Disperse", "Afflict", "Lustre", "Scathe", "Smite", "Malign", "Refabricateur primaire", "Assembleur de chars", "Assembleur de vaisseaux", "Assembleur de robots", "Module d'assemblage", "Porte blindée", "Mur à surtension renforcé", "Grand mur à surtension renforcé", "Mur à bouclier", "Mur de carbure", "Grand mur de carbure", "Jonction renforcée", "Pont renforcé", "Routeur renforcé", "Réservoir renforcé", "Grand réservoir renforcé", "Conteneur renforcé", "Coffre renforcé", "Déchargeur de conduit", "Incinérateur à scories", "Conduit blindé", "Convoyeur à surtension", "Routeur à surtension", "Sous-déversoir", "Grande foreuse à plasma", "Foreuse à éruption", "Grand broyeur de falaise", "Chambre de combustion", "Générateur à pyrolyse", "Réacteur à flux", "Réacteur néoplasique", "Tour à faisceaux", "Liaison à faisceau", "Tour de réparation", "Projecteur régénérant", "Tour de construction", "Tour à onde de choc", "Noyau citadelle", "Noyau acropole", "Convoyeur de charges", "Routeur de charges", "Catapulte de charges", "Grande catapulte", "Chargeur de charges", "Déchargeur de charges", "Constructeur", "Grand constructeur", "Déconstructeur", "Grand déconstructeur", "Chargeur de fret", "Point de déchargement", "Générateur thermique", "Diode", "Radar", "Bloc de Message", "Interrupteur", "Micro Processeur", "Processeur", "Hyper Processeur", "Cellule de mémoire", "Banque de mémoire", "Écran", "Grand Écran", "Message Renforcé"}};
 
 
 // "85 [copper] 45 [lead]": each resource of a cost, red when there is not enough of it.
@@ -954,6 +962,10 @@ static void drawHovered(C2D_SpriteSheet sheet) {
         return;
     }
     int shown = 0;
+    if (kind == CELL_MESSAGE || kind == CELL_RMESSAGE) {
+        const Message *m = gameMessage(&game, cell);
+        if (m) text(PANEL_X + 10, 52, 0.4f, WHITE, m->text);
+    }
     if (belt) {
         const Conveyor *c = &game.conveyors[index];
         int count[ITEM_COUNT] = {0};
@@ -1116,6 +1128,31 @@ static void drawCommandBar(C2D_SpriteSheet sheet_icons, bool paused) {
 }
 
 #include "schematics_ui.inc"
+#include "logic_ui.inc"
+
+// The pictures a display's draw image paints, read once from the game's files.
+static uint16_t *icons;
+static int iconCount[4];
+static const uint16_t *iconFor(int type, int id) {
+    int group = type == V_ITEM ? 0 : type == V_FLUID ? 1 : type == V_UNITTYPE ? 2 : type == V_BLOCK ? 3 : -1;
+    if (group < 2 && group >= 0) id--;                        // items and fluids count from one
+    if (!icons || group < 0 || id < 0 || id >= iconCount[group]) return NULL;
+    for (int i = 0; i < group; i++) id += iconCount[i];
+    return icons + id * ICON_SIDE * ICON_SIDE;
+}
+static void loadIcons(void) {
+    FILE *f = fopen("romfs:/logic_icons.bin", "rb");
+    if (!f) return;
+    uint16_t counts[4];
+    if (fread(counts, sizeof counts, 1, f) == 1) {
+        size_t total = 0;
+        for (int i = 0; i < 4; i++) total += iconCount[i] = counts[i];
+        icons = malloc(total * ICON_SIDE * ICON_SIDE * 2);
+        if (icons && fread(icons, ICON_SIDE * ICON_SIDE * 2, total, f) != total) { free(icons); icons = NULL; }
+    }
+    fclose(f);
+    gameSetIcons(iconFor);
+}
 
 static void drawToolbar(C2D_SpriteSheet sheet, int tool, bool erasing, int dir, bool paused, bool palette, int tab) {
     static const float TURN[4] = {0, (float)M_PI / 2, (float)M_PI, -(float)M_PI / 2};
@@ -1805,6 +1842,7 @@ static void drawSectorList(bool loading) {
 
 int main(void) {
     romfsInit();
+    loadIcons();
     gfxInitDefault();
     C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
     C2D_Init(12288);
@@ -1993,6 +2031,7 @@ int main(void) {
             continue;
         }
         if (down & KEY_START) {             // back to the sector screen, game saved
+            logicView = LU_OFF;
             if (!ok) break;
             C3D_FrameBegin(C3D_FRAME_SYNCDRAW);           // say why it stops for a moment
             C2D_TextBufClear(textBuf);
@@ -2009,6 +2048,15 @@ int main(void) {
             continue;
         }
 
+        bool inLogic = ok && buildMode && logicView;
+        if (inLogic) {                                  // it has the stylus and the buttons
+            touchPosition t = {0};
+            bool touched = down & KEY_TOUCH;
+            if (touched) hidTouchRead(&t);
+            logicInput(down, touched, t.px, t.py, (int)camX, (int)camY);
+            down &= KEY_TOUCH | KEY_START;
+            drawing = false;
+        }
         if (ok) {
             bool look = false, toggle = (down & KEY_R) && !commanding;
             float lookX = 0, lookY = 0;
@@ -2042,14 +2090,14 @@ int main(void) {
                 if (buildMode) gameLine(&game, tool, erasing, &dir, startX, startY, curX, curY);
                 drawing = false;
             }
-            if (!buildMode) schem = SCHEM_OFF;
+            if (!buildMode) schem = SCHEM_OFF, logicView = LU_OFF;
             if (schem && !(held & KEY_TOUCH)) schemLift();
             if (buildMode && schem && (down & KEY_Y)) gameTurnSchematic(&held_schem);
             if (buildMode && schem && (held & KEY_TOUCH)) {
                 touchPosition t;
                 hidTouchRead(&t);
                 schemTouch(t.px, t.py, down & KEY_TOUCH, (int)camX, (int)camY);
-            } else if (buildMode && !schem && (held & KEY_TOUCH)) {
+            } else if (buildMode && !schem && !inLogic && (held & KEY_TOUCH)) {
                 touchPosition t;
                 hidTouchRead(&t);
                 bool fresh = down & KEY_TOUCH;
@@ -2079,7 +2127,11 @@ int main(void) {
                     ty = ty < 2 ? 2 : ty > mapH - 1 ? mapH - 1 : ty;
                     int px = (int)(wx / TILE), py = (int)(wy / TILE);       // the tile under the stylus
                     int under = px >= 0 && py >= 0 && px < game.w && py < game.h ? game.kind[py * game.w + px] : CELL_EMPTY;
-                    if (fresh && !erasing && (under == CELL_DOOR || under == CELL_BIGDOOR || under == CELL_BLASTDOOR)) {
+                    if (fresh && !erasing && isLogicBlock(under)) {                 // open it
+                        int at = game.index[py * game.w + px];
+                        logicOpen(game.defenses[at].y * game.w + game.defenses[at].x);
+                        window = -1;
+                    } else if (fresh && !erasing && (under == CELL_DOOR || under == CELL_BIGDOOR || under == CELL_BLASTDOOR || under == CELL_SWITCH)) {
                         gameConfigure(&game, px, py, !game.defenses[game.index[py * game.w + px]].item);
                     } else if (fresh && !erasing && isWindow(px, py)) {             // look into it
                         window = game.index[py * game.w + px];
@@ -2165,7 +2217,7 @@ int main(void) {
             }
 
             game.mineOff = buildMode || commanding || !(held & KEY_A);
-            if (!paused && !card) {
+            if (!paused && !card && !(buildMode && logicPauses())) {
                 int before = game.state;
                 campaignStock();
                 gameTick(&game);
@@ -2213,7 +2265,9 @@ int main(void) {
             drawPending((int)camX, (int)camY);
             drawFog((int)camX, (int)camY);
             drawWeather((int)camX, (int)camY, frame);
-            if (buildMode && schem) schemDraw(sheet, (int)camX, (int)camY);
+            if (buildMode && logicView == LU_LINKS) drawLinks((int)camX, (int)camY);
+            else if (buildMode && logicView) drawLogic();
+            else if (buildMode && schem) schemDraw(sheet, (int)camX, (int)camY);
             else if (buildMode) {
                 if (drawing) drawLine(sheet, tool, erasing, startX, startY, curX, curY, dir, (int)camX, (int)camY);
                 else drawCursor(sheet, tool, curX, curY, dir, (int)camX, (int)camY);
