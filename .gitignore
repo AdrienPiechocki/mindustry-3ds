@@ -7,3 +7,4 @@ romfs/gfx/
 /*.zip
 preview-full.png
 __pycache__/
+*.cia

@@ -302,6 +302,12 @@ Tests de la logique sur PC :
 
     gcc -std=gnu11 tests/test_game.c source/game.c -lm -o test_game && ./test_game
 
+## Paquet .cia (menu HOME)
+
+Après `make`, `tools/make_cia.sh` fabrique `mindustry-3ds.cia` (il faut `makerom` et `bannertool`). Copie-le sur
+la carte SD et installe-le avec FBI. Les sauvegardes sont celles de la version `.3dsx`
+(`3ds/mindustry-3ds/`).
+
 ## Régénérer les fichiers dérivés du jeu
 Inutile pour compiler. Avec une copie du code de Mindustry (Python 3 et Pillow) :
 
