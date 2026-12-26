@@ -1001,8 +1001,10 @@ static void drawChosen(C2D_SpriteSheet sheet, int tool) {
     int size = gameSize(tool);
     snprintf(line, sizeof line, L("Size %dx%d", "Taille %dx%d"), size, size);
     text(PANEL_X + 10, 46, 0.4f, GRAY, line);
-    drawCost(sheet, PANEL_X + 10, 60, BLOCKS[tool].cost, game.inventory, 3);
-    wrapped(PANEL_X + 10, 100, 0.38f, WHITE, BLOCK_INFO[settings.french][tool], 154);
+    drawCost(sheet, PANEL_X + 10, 60, BLOCKS[tool].cost, game.inventory, 2);    // two fit in the frame
+    int parts = 0;
+    for (int i = 1; i < ITEM_COUNT; i++) parts += BLOCKS[tool].cost[i] != 0;
+    wrapped(PANEL_X + 10, 68 + (parts + 1) / 2 * 11, 0.38f, WHITE, BLOCK_INFO[settings.french][tool], 154);
 }
 
 static void drawMenu(C2D_SpriteSheet sheet, bool paused, int chosen) {
