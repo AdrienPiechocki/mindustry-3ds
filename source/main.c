@@ -1283,7 +1283,7 @@ static bool banked;                   // this game's resources already added to 
 
 // Each planet keeps its own reserve.
 static int *reserveHere(void) { return progress.reserve[SECTORS[game.sector].planet]; }
-static int *reserveFor(int tool) { return progress.reserve[tool >= TOOL_DUCT]; }
+static int *reserveFor(int tool) { return progress.reserve[EREKIR_BLOCK[tool]]; }
 static C2D_SpriteSheet mini;
 
 static void savePath(char *path, size_t size, int sector) { snprintf(path, size, "%s/save%d.bin", saveDir(), sector); }
@@ -1657,7 +1657,7 @@ static void layoutTree(int planet) {                  // each planet has its own
     treeRows = treeRight = 0;
     for (int i = 0; i < TOOL_COUNT; i++) NODE[i][0] = NODE[i][1] = -1000;       // the other planet's stay out of sight
     for (int i = 0; i < TOOL_COUNT; i++)
-        if (RESEARCH[i].parent < 0 && (i >= TOOL_DUCT) == planet) { placeNode(i, 0); treeRows++; }
+        if (RESEARCH[i].parent < 0 && EREKIR_BLOCK[i] == planet) { placeNode(i, 0); treeRows++; }
 }
 
 static void scrollTree(int by) {
@@ -1945,7 +1945,7 @@ int main(void) {
                     if (t.py >= 206 && t.px >= 8 && t.px < 104) screen = SCREEN_CAMPAIGN;
                     if (t.py >= 206 && t.px >= 112 && t.px < 168) treeCard = !treeCard;
                     if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, reserveFor(node))) {
-                        layoutTree(node >= TOOL_DUCT);      // what it opens comes into view
+                        layoutTree(EREKIR_BLOCK[node]);      // what it opens comes into view
                         click(SND_UI_UNLOCK);
                         writeProgress();
                     }
@@ -2013,7 +2013,7 @@ int main(void) {
                 if (t.py >= 206 && t.px >= 8 && t.px < 104) treeInGame = false;
                 if (t.py >= 206 && t.px >= 112 && t.px < 168) treeCard = !treeCard;
                 if (t.py >= 206 && t.px >= 176 && researchSpend(&progress, node, game.inventory)) {
-                    layoutTree(node >= TOOL_DUCT);      // what it opens comes into view
+                    layoutTree(EREKIR_BLOCK[node]);      // what it opens comes into view
                     game.unlocked = gameSectorBlocks(&progress, game.sector);
                     click(SND_UI_UNLOCK);
                     writeProgress();

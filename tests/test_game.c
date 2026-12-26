@@ -98,6 +98,14 @@ static void testSupply(void) {
 static void testAbilities(void);
 static void testGround(void);
 int main(void) {
+    {                                       // the logic blocks are Serpulo's, though they end the list
+        static Progress all;
+        memset(&all.researched, 255, sizeof all.researched);
+        Bits serpulo = gameSectorBlocks(&all, 0), erekir = gameSectorBlocks(&all, 98);
+        for (int t = TOOL_MESSAGE; t <= TOOL_BIGDISPLAY; t++) assert(bitHas(&serpulo, t) && !bitHas(&erekir, t));
+        assert(bitHas(&serpulo, TOOL_THERMAL) && bitHas(&serpulo, TOOL_DIODE) && bitHas(&erekir, TOOL_RADAR) && bitHas(&erekir, TOOL_RMESSAGE));
+        assert(!bitHas(&serpulo, TOOL_RADAR) && bitHas(&erekir, TOOL_DUCT) && bitHas(&serpulo, TOOL_CONVEYOR));
+    }
     for (int y = 9; y <= 10; y++) for (int x = 2; x <= 3; x++) tiles[y * 32 + x] = ITEM_COPPER;
     gameInit(&g, 32, 32, 12, 10, tiles);
     assert(g.inventory[ITEM_COPPER] == 100);

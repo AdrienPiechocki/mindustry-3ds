@@ -335,8 +335,14 @@ def walk(node, parent):
     tree[node["content"]] = (parent, node)
     for child in node["children"]:
         walk(child, node["content"])
+erekir = set()
 for top in json.load(z.open("techtree.json")):
+    before = set(tree)
     walk(top, None)
+    if top["content"] == "core-bastion":
+        erekir = set(tree) - before
+# which planet each block belongs to: the tree it hangs in, not its place in the list
+out.append("static const unsigned char EREKIR_BLOCK[] = {" + ", ".join(str(int(n in erekir)) for n in NAMES) + "};")
 out.append("typedef struct { int cost[ITEM_COUNT], parent, sector; } ResearchDef;  // parent: a tool; -1: none")
 out.append(f"static const ResearchDef RESEARCH[{len(NAMES)}] = {{")
 for n in NAMES:

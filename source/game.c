@@ -534,7 +534,7 @@ Bits gameSectorBlocks(const Progress *p, int sector) {
     Bits b = with.researched;
     bool erekir = SECTORS[sector].planet == 1;
     for (int t = 0; t < TOOL_COUNT; t++)
-        if ((t >= TOOL_DUCT) != erekir) b.word[t / 32] &= ~(1u << (t % 32));
+        if (EREKIR_BLOCK[t] != erekir) b.word[t / 32] &= ~(1u << (t % 32));
     return b;
 }
 
